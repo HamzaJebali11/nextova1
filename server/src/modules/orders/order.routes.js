@@ -17,6 +17,7 @@ import { attributionFilter, adKeyOf } from '../../utils/attribution.js'
 import { liveEvent } from '../events/event.routes.js'
 import { qatarPhoneField } from '../../utils/phone.js'
 import { orderFlags, isFlagged, FLAGGED } from '../../utils/orderFlags.js'
+import { isActive, isLimited, reserveAddon, releaseAddon, retakeAddon, missingChoice, MAX_ADDON_QTY, MAX_ADDONS } from '../../utils/addons.js'
 
 const router = Router()
 
@@ -45,6 +46,13 @@ const createSchema = z.object({
     productId: z.string().length(24),
     variantName: z.string().max(100).optional(),
     qty: z.number().int().min(1).max(MAX_LINE),
+    // paid add-ons for this line: only the id and quantity are used (price and name always come from the database)
+    addons: z.array(z.object({
+      id: z.string().regex(/^[a-f0-9]{24}$/i),
+      qty: z.number().int().min(1).max(MAX_ADDON_QTY),
+    })).max(MAX_ADDONS).optional(),
+    // add-ons the customer said "Without" to (ids only)
+    declined: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).max(MAX_ADDONS).optional(),
   })).min(1).max(30),
   offer: z.boolean().optional(), // the "leaving" discount (only works if you switched it on)
   source: z.enum(['website', 'whatsapp']).default('website'),
@@ -81,6 +89,14 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
   if (Array.isArray(req.body?.items) && req.body.items.some((i) => !Number.isInteger(i?.qty) || i.qty < 1 || i.qty > MAX_LINE)) {
     throw httpError(400, 'Please choose a quantity of at least 1 piece.', 'يرجى اختيار كمية قطعة واحدة على الأقل.')
   }
+  // a clear answer for a wrong add-on (not a list, unknown id format, quantity not a whole number from 1)
+  const badAddon = (a) => !a || typeof a !== 'object' || Array.isArray(a) || typeof a.id !== 'string' || !/^[a-f0-9]{24}$/i.test(a.id)
+    || !Number.isInteger(a.qty) || a.qty < 1 || a.qty > MAX_ADDON_QTY
+  const badDeclined = (d) => d !== undefined && (!Array.isArray(d) || d.length > MAX_ADDONS || d.some((x) => typeof x !== 'string' || !/^[a-f0-9]{24}$/i.test(x)))
+  if (Array.isArray(req.body?.items) && req.body.items.some((i) => (i?.addons !== undefined
+    && (!Array.isArray(i.addons) || i.addons.length > MAX_ADDONS || i.addons.some(badAddon))) || badDeclined(i?.declined))) {
+    throw httpError(400, 'One of the extras you chose is not valid. Please choose it again.', 'إحدى الإضافات التي اخترتها غير صالحة. يرجى اختيارها مرة أخرى.')
+  }
   const data = createSchema.parse(req.body)
   if (data.website) return res.status(201).json({ orderNumber: 'NX-0000', total: 0 }) // bot: fake success
 
@@ -92,7 +108,7 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
 
   try {
     const ids = [...new Set(data.items.map((i) => i.productId))]
-    const products = await Product.find({ _id: { $in: ids }, isActive: true }).select('+costPrice +variants.cost')
+    const products = await Product.find({ _id: { $in: ids }, isActive: true }).select('+costPrice +variants.cost +addons.cost')
     const byId = new Map(products.map((p) => [String(p._id), p]))
 
     // 1) check every line
@@ -107,9 +123,48 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
         if (bad) throw httpError(bad.status, bad.en, bad.ar)
         if (!variant) throw httpError(400, `Please choose an option for ${product.name.en}`, `يرجى اختيار خيار لـ ${product.name.ar || product.name.en}`)
       }
+      // paid add-ons: they must belong to this product and be switched on (stock is checked when it is taken)
+      const extras = []
+      for (const want of it.addons || []) {
+        const a = (product.addons || []).find((x) => String(x._id) === want.id.toLowerCase())
+        if (!a || !isActive(a)) {
+          throw httpError(409, `Sorry, an extra for ${product.name.en} is no longer available. Please check your order.`,
+            `عذراً، إحدى إضافات ${product.name.ar || product.name.en} لم تعد متوفرة. يرجى التحقق من طلبك.`)
+        }
+        const same = extras.find((x) => String(x.a._id) === String(a._id))
+        if (same) same.qty += want.qty
+        else extras.push({ a, qty: want.qty })
+      }
+      // "Without <add-on>": must belong to this product; never both with and without; no price, no stock
+      const declined = []
+      for (const id of new Set((it.declined || []).map((x) => x.toLowerCase()))) {
+        const a = (product.addons || []).find((x) => String(x._id) === id)
+        if (!a || extras.some((x) => String(x.a._id) === id)) {
+          throw httpError(400, 'One of the extras you chose is not valid. Please choose it again.', 'إحدى الإضافات التي اخترتها غير صالحة. يرجى اختيارها مرة أخرى.')
+        }
+        if (isActive(a)) declined.push(a)
+      }
       // a variant with its own price is sold at that price, without pack offers
-      return { it, product, variant, pooled: !(variant && variant.price) }
+      return { it, product, variant, pooled: !(variant && variant.price), extras, declined }
     })
+
+    // "Customer must choose": every such add-on answered (with or without) for its product
+    const missing = missingChoice(rows)
+    if (missing) throw httpError(400, missing.en, missing.ar)
+
+    // each add-on: at most its "maximum quantity per order" (all lines of the order together)
+    const addonQty = new Map()
+    for (const r of rows) {
+      for (const x of r.extras) {
+        const k = String(x.a._id)
+        addonQty.set(k, (addonQty.get(k) || 0) + x.qty)
+        const max = x.a.maxQty || 1
+        if (addonQty.get(k) > max) {
+          throw httpError(400, `You can add at most ${max} × ${x.a.name.en} per order.`,
+            `يمكنك إضافة ${max} × ${x.a.name.ar || x.a.name.en} كحد أقصى في الطلب الواحد.`)
+        }
+      }
+    }
 
     // 2) lines of the same product share the pack offers (1 red + 1 blue counts as 2 for "2 packs")
     const allQty = {}
@@ -145,7 +200,25 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
           `عذراً، ${r.product.name.ar || r.product.name.en}${r.variant ? ` (${ar})` : ''} غير متوفر حالياً`)
       }
       reserved.push({ id: r.product._id, variantName: r.variant?.name, qty: r.it.qty })
+      // add-ons with a limited stock are taken together with the product (all or nothing: see the catch below)
+      const addons = []
+      for (const x of r.extras) {
+        const tracked = isLimited(x.a)
+        if (tracked) {
+          if (!(await reserveAddon(r.product._id, x.a._id, x.qty))) {
+            throw httpError(409, `Sorry, ${x.a.name.en} is sold out. Please remove it and order again.`,
+              `عذراً، نفدت كمية ${x.a.name.ar || x.a.name.en}. يرجى إزالتها وإعادة الطلب.`)
+          }
+          reserved.push({ id: r.product._id, addonId: x.a._id, qty: x.qty })
+        }
+        addons.push({
+          addon: x.a._id, name: x.a.name.en, nameAr: x.a.name.ar || undefined,
+          price: x.a.price, cost: x.a.cost || 0, qty: x.qty, tracked: tracked || undefined,
+        })
+      }
       lines.push({
+        ...(addons.length ? { addons } : {}),
+        ...(r.declined.length ? { declined: r.declined.map((a) => ({ addon: a._id, name: a.name.en, nameAr: a.name.ar || undefined })) } : {}),
         product: r.product._id,
         name: r.product.name.en,
         variantName: r.variant?.name,
@@ -195,8 +268,10 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
       }
     }
     const afterDiscount = r2(subtotal - discount)
+    // paid add-ons: flat prices, never discounted; they count toward free delivery like any paid item
+    const addonsTotal = r2(lines.reduce((s, l) => s + (l.addons || []).reduce((t, a) => t + a.price * a.qty, 0), 0))
     const freeFrom = settings.freeDeliveryThreshold || 0
-    const deliveryFee = freeFrom > 0 && afterDiscount >= freeFrom ? 0 : settings.deliveryFee || 0
+    const deliveryFee = freeFrom > 0 && r2(afterDiscount + addonsTotal) >= freeFrom ? 0 : settings.deliveryFee || 0
 
     // sales event label (display only: it is looked up after every price above is final and changes none of them)
     const live = await liveEvent().catch(() => null)
@@ -208,7 +283,8 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
     order = await Order.create({
       event: live ? { id: live._id, name: live.name?.en } : undefined,
       customer: data.customer, items: lines, subtotal, discount, couponCode, deliveryFee,
-      total: r2(afterDiscount + deliveryFee), shippingCost: Number(settings.shippingCostPerOrder) || 0,
+      ...(addonsTotal > 0 || lines.some((l) => l.addons) ? { addonsTotal } : {}),
+      total: r2(afterDiscount + addonsTotal + deliveryFee), shippingCost: Number(settings.shippingCostPerOrder) || 0,
       source: data.source, ip: req.ip,
       utm: data.utm || (data.attribution && {
         source: data.attribution.source, medium: data.attribution.medium, campaign: data.attribution.campaign,
@@ -224,7 +300,10 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
     })
   } catch (err) {
     // only undo the stock if the order was NOT saved
-    for (const r of reserved) await releaseStock(r.id, r.variantName, r.qty)
+    for (const r of reserved) {
+      if (r.addonId) await releaseAddon(r.id, r.addonId, r.qty)
+      else await releaseStock(r.id, r.variantName, r.qty)
+    }
     throw err
   }
 
@@ -457,20 +536,39 @@ export async function applyStatus(order, status, note, opts = {}) {
   const toClosed = CLOSED.includes(status)
 
   if (toClosed && order.stockTaken !== false && !released && restock) {
-    for (const it of order.items) if (it.product) await releaseStock(it.product, it.variantName, it.qty) // put items back
+    for (const it of order.items) {
+      if (!it.product) continue
+      await releaseStock(it.product, it.variantName, it.qty) // put items back
+      for (const a of it.addons || []) if (a.tracked) await releaseAddon(it.product, a.addon, a.qty) // and their add-ons
+    }
     order.stockReleased = true
   }
   // re-opening an order whose units went back to stock: take them again
   // (all or nothing; if something is no longer in stock the status is not changed)
   if (!toClosed && order.stockTaken !== false && released) {
     const taken = []
+    const undo = async () => {
+      for (const t of taken) {
+        if (t.addon) await releaseAddon(t.product, t.addon, t.qty)
+        else await releaseStock(t.product, t.variantName, t.qty)
+      }
+    }
     for (const it of order.items) {
       if (!it.product) continue
       if (!(await reserveStock(it.product, it.variantName, it.qty))) {
-        for (const t of taken) await releaseStock(t.product, t.variantName, t.qty)
+        await undo()
         throw httpError(409, `Not enough stock to re-open ${order.orderNumber}: ${it.name}${it.variantName ? ` (${it.variantName})` : ''}`)
       }
-      taken.push(it)
+      taken.push({ product: it.product, variantName: it.variantName, qty: it.qty })
+      for (const a of it.addons || []) {
+        if (!a.tracked) continue
+        const got = await retakeAddon(it.product, a.addon, a.qty)
+        if (got === false) {
+          await undo()
+          throw httpError(409, `Not enough stock to re-open ${order.orderNumber}: ${a.name} (add-on)`)
+        }
+        if (got === 'taken') taken.push({ product: it.product, addon: a.addon, qty: a.qty })
+      }
     }
     order.stockReleased = false
   }

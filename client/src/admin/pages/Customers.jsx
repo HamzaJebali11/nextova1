@@ -9,6 +9,7 @@ import { normalizeQatarPhone, waDigits } from '../../lib/phone'
 import { FilterChip, ListTable, PageHeader, Pager, SearchBox, SidePanel, Tag, Th, Toolbar } from '../components/ListKit'
 import { btn } from '../components/listStyles'
 import StatusBadge from '../components/StatusBadge'
+import { choiceLines } from '../../lib/addonChoice'
 import { WhatsAppIcon } from '../../store/components/icons'
 
 const FILTERS = [
@@ -83,7 +84,7 @@ function CustomerPanel({ k, onClose, onChanged }) {
                     <span className="ms-auto">{money(o.total)}</span>
                   </div>
                   <div className="text-xs text-gray-600">
-                    {o.items.filter((i) => i.price > 0).map((i) => `${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}`).join(' · ')}
+                    {o.items.filter((i) => i.price > 0).flatMap((i) => [`${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}`, ...choiceLines(i)]).join(' · ')}
                     {o.customer?.zone ? ` · Zone ${o.customer.zone}` : ''}
                   </div>
                   {o.failure?.reason && <div className="text-xs text-red-700">Failed: {reasonLabel(o.failure.reason)}{o.failure.note ? ` (${o.failure.note})` : ''}</div>}

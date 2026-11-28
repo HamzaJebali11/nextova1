@@ -14,6 +14,7 @@ const FIELDS = [
   'units', 'factoryPerUnit', 'packagingPerUnit', 'cartons', 'unitsPerCarton', 'kgPerCarton',
   'shippingTotal', 'shippingPerKg', 'deliveryPerOrder', 'failedCost', 'otherCosts',
   'price1', 'price2', 'price3', 'mix1', 'mix2', 'mix3', 'deliveryRate', 'targetPct',
+  'addonRate', 'addonPrice', 'addonCost', // optional paid add-on (empty or 0% = no effect)
 ]
 
 const numOrEmpty = (v, k, max = 1e9) => {
@@ -26,6 +27,8 @@ const numOrEmpty = (v, k, max = 1e9) => {
 function clean(body = {}) {
   const out = {}
   for (const k of FIELDS) out[k] = numOrEmpty(body[k], k)
+  // the variant chosen in the Planner (only for products whose variants have different costs)
+  if (typeof body.variant === 'string' && body.variant.trim()) out.variant = body.variant.trim().slice(0, 100)
   // the pack rows of the product (Step 46): size (pieces), selling price, share of orders %, optional label.
   // Plans saved before have no rows: they keep working from price1..3 / mix1..3 (sizes 1, 2, 3).
   if (body.packRows !== undefined) {

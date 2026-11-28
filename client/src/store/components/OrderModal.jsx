@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { optimizeImg } from '../../lib/image'
 import { useStore } from '../storeContext'
 import OrderForm from './OrderForm'
+import AddonLines from './AddonLines'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -138,8 +139,9 @@ export default function OrderModal({ open, onClose, lines }) {
                     {l.giftQty > 0 && (
                       <div className="text-xs font-semibold text-ink">🎁 {t('freeGift')} × {l.giftQty}</div>
                     )}
+                    <AddonLines line={l} className="mt-1" />
                   </div>
-                  <div className="font-semibold">{money(Math.round(l.price * l.qty * 100) / 100)}</div>
+                  <div className="self-start font-semibold">{money(Math.round(l.price * l.qty * 100) / 100)}</div>
                 </li>
               ))}
             </ul>

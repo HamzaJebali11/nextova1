@@ -53,6 +53,21 @@ export function productsToPrepare(list) {
       row.units += Number(it.qty) || 0
       row.orders += 1
       map.set(key, row)
+      // paid add-ons (for example the pump): their own line, so they are packed too ("PUMP: YES")
+      for (const a of it.addons || []) {
+        const k = `${a.name}||addon`
+        const r = map.get(k) || { name: a.name, variant: '', gift: false, addon: true, units: 0, orders: 0 }
+        r.units += Number(a.qty) || 0
+        r.orders += 1
+        map.set(k, r)
+      }
+      // add-ons the customer declined ("PUMP: NO"): orders only, nothing to pack
+      for (const d of it.declined || []) {
+        const k = `${d.name}||declined`
+        const r = map.get(k) || { name: d.name, variant: '', gift: false, addon: true, declined: true, units: 0, orders: 0 }
+        r.orders += 1
+        map.set(k, r)
+      }
     }
   }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name) || natural(a.variant, b.variant) || Number(a.gift) - Number(b.gift))

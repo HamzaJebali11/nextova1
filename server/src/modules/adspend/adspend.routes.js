@@ -6,7 +6,8 @@ import Product from '../products/product.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { httpError } from '../../utils/httpError.js'
 import { protect } from '../../middleware/auth.js'
-import { realCostMap } from '../../utils/realCost.js'
+import { realCostMap, lineCost } from '../../utils/realCost.js'
+import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
 
 const router = Router()
 router.use(protect)
@@ -51,7 +52,7 @@ router.get('/by-product', asyncHandler(async (req, res) => {
     { $match: { 'items.price': { $gt: 0 } } },
     {
       $group: {
-        _id: '$items.product',
+        _id: { p: '$items.product', v: '$items.variantName' },
         units: { $sum: '$items.qty' },
         revenue: { $sum: { $multiply: ['$items.price', '$items.qty'] } },
         cogs: { $sum: { $multiply: [{ $ifNull: ['$items.cost', 0] }, '$items.qty'] } },
@@ -60,7 +61,27 @@ router.get('/by-product', asyncHandler(async (req, res) => {
     },
   ])
 
-  const byProduct = Object.fromEntries(sales.map((s) => [String(s._id), s]))
+  // paid add-ons sold with each product in the period: their price and saved cost (ads are never spread on them)
+  const extras = await Order.aggregate([
+    { $match: { createdAt: { $gte: new Date(`${from}T00:00:00+03:00`) }, status: { $nin: ['cancelled', 'returned'] }, 'items.addons.0': { $exists: true } } },
+    { $unwind: '$items' },
+    { $unwind: '$items.addons' },
+    { $group: { _id: '$items.product', revenue: { $sum: { $multiply: ['$items.addons.price', '$items.addons.qty'] } }, cost: { $sum: { $multiply: [{ $ifNull: ['$items.addons.cost', 0] }, '$items.addons.qty'] } } } },
+  ])
+  const extraOf = Object.fromEntries(extras.map((x) => [String(x._id), x]))
+
+  // one row per product (its variants together); the cost of each variant is kept apart so variants with their
+  // own cost per unit are costed with it (products without variant costs: the same numbers as before)
+  const byProduct = {}
+  for (const s of sales) {
+    const id = String(s._id.p)
+    const b = (byProduct[id] ||= { units: 0, revenue: 0, cogs: 0, orderIds: new Set(), parts: [] })
+    b.units += s.units
+    b.revenue += s.revenue
+    b.cogs += s.cogs
+    for (const o of s.orderIds) b.orderIds.add(String(o))
+    b.parts.push({ variantName: s._id.v, units: s.units, cogs: s.cogs })
+  }
   const ids = [...new Set([...Object.keys(spend), ...Object.keys(byProduct)])].filter((id) => mongoose.isValidObjectId(id))
   const [names, costs] = await Promise.all([
     Product.find({ _id: { $in: ids } }).select('name').lean(),
@@ -72,11 +93,16 @@ router.get('/by-product', asyncHandler(async (req, res) => {
     const s = byProduct[id]
     const ad = spend[id] || 0
     const units = s?.units || 0
-    const orders = s?.orderIds?.length || 0
-    const revenue = s?.revenue || 0
+    const orders = s?.orderIds?.size || 0
+    const revenue = (s?.revenue || 0) + (extraOf[id]?.revenue || 0) // + paid add-ons
     const c = costs.get(id) // today's real cost (deleted product: the cost saved on its orders)
     const realCost = c ? c.realCost : units ? (s?.cogs || 0) / units : 0
-    const profit = revenue - realCost * units // ads are inside the real cost, so they are not taken off again
+    // ads are inside the real cost, so they are not taken off again
+    const hasOwn = s && c && Object.keys(c.variantCosts || {}).length > 0
+    const cost = hasOwn
+      ? s.parts.reduce((sum, x) => sum + lineCost({ product: id, variantName: x.variantName, cost: x.units ? x.cogs / x.units : 0 }, costs) * x.units, 0)
+      : realCost * units
+    const profit = revenue - cost - (extraOf[id]?.cost || 0)
     return {
       id,
       name: nameOf[id] || 'Deleted product',

@@ -12,6 +12,8 @@ import DescriptionImages from './DescriptionImages'
 import ProductVideoField from './ProductVideo'
 import ProductOptions from './ProductOptions'
 import { optionsPayload, optionsToForm } from './optionsForm'
+import ProductAddons from './ProductAddons'
+import { addonsToForm, addonsPayload, addonsError } from './addonsForm'
 
 const blank = {
   name: { en: '', ar: '' },
@@ -44,6 +46,7 @@ const blank = {
   packs: [],
   freeGift: { enabled: false, product: '', minQty: 1, qty: 1 },
   angles: [],
+  addons: [],
 }
 
 const cleanImages = (list) => (list || []).map(({ url, publicId, title, text }) => ({
@@ -79,7 +82,7 @@ function toForm(p) {
     images: p.images || [],
     // with option types the variants are the combinations (edited in Options), not this plain list
     variants: p.optionTypes?.length ? [] : (p.variants || []).map((v) => ({
-      name: v.name, price: v.price ?? '', stock: v.stock ?? 0, image: v.image || '',
+      name: v.name, price: v.price ?? '', stock: v.stock ?? 0, image: v.image || '', cost: v.cost ?? '',
     })),
     ...optionsToForm(p),
     tags: (p.tags || []).join(', '),
@@ -101,6 +104,7 @@ function toForm(p) {
       badge: { en: x.badge?.en || '', ar: x.badge?.ar || '' },
     })),
     angles: anglesToForm(p.angles),
+    addons: addonsToForm(p.addons),
     freeGift: {
       enabled: !!p.freeGift?.enabled,
       product: p.freeGift?.product?._id || p.freeGift?.product || '',
@@ -167,6 +171,21 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
       setSaving(false)
       return
     }
+    // variant costs: 0 or more, at most 2 decimals (the server checks it too)
+    const badCost = (grouped ? Object.entries(f.combos).map(([name, c]) => ({ name, cost: c.cost })) : f.variants)
+      .find((v) => v.cost !== '' && v.cost !== undefined && v.cost !== null
+        && (!(Number(v.cost) >= 0) || Math.abs(Math.round(Number(v.cost) * 100) - Number(v.cost) * 100) > 1e-6))
+    if (badCost) {
+      setError(`Cost per unit of "${badCost.name}": enter an amount of 0 or more with at most 2 decimals (or leave it empty).`)
+      setSaving(false)
+      return
+    }
+    const addonProblem = addonsError(f.addons)
+    if (addonProblem) {
+      setError(addonProblem)
+      setSaving(false)
+      return
+    }
     const opts = grouped ? optionsPayload(f) : null
     const variants = grouped ? opts.variants : f.variants
       .filter((v) => v.name.trim())
@@ -175,6 +194,8 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
         price: v.price === '' ? undefined : Number(v.price),
         stock: Number(v.stock) || 0,
         image: v.image || undefined,
+        // private cost per unit of this variant (empty = the product cost; then not sent, so nothing changes)
+        cost: v.cost === '' || v.cost === undefined || v.cost === null ? undefined : Number(v.cost),
       }))
 
     const payload = {
@@ -210,6 +231,8 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
         .filter((x) => Number(x.qty) >= 2 && x.price !== '' && Number(x.price) >= 0)
         .map((x) => ({ qty: Number(x.qty), price: Number(x.price), badge: x.badge })),
       angles: anglesToPayload(f.angles),
+      // only sent when the product has (or had) add-ons: other products are saved exactly as before
+      ...(f.addons.length || product?.addons?.length ? { addons: addonsPayload(f.addons) } : {}),
       freeGift: {
         enabled: !!(f.freeGift.enabled && f.freeGift.product),
         product: f.freeGift.product || undefined,
@@ -387,16 +410,22 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
           {!grouped && <section>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="font-semibold">Variants <span className="text-xs font-normal text-gray-500">(colors, sizes… optional)</span></h3>
-              <button type="button" onClick={() => set('variants', [...f.variants, { name: '', price: '', stock: 0, image: '' }])}
+              <button type="button" onClick={() => set('variants', [...f.variants, { name: '', price: '', stock: 0, image: '', cost: '' }])}
                 className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-gray-100"><Plus size={16} /> Add variant</button>
             </div>
 
             {f.variants.map((v, i) => (
               <div key={i} className="mb-3 rounded-xl border p-3">
-                <div className="grid grid-cols-[1fr_6rem_6rem_auto] items-center gap-2">
-                  <input placeholder="Name (e.g. Red)" className={inputCls} value={v.name} onChange={(e) => setVariant(i, 'name', e.target.value)} />
-                  <input placeholder="Price" type="number" min="0" className={inputCls} value={v.price} onChange={(e) => setVariant(i, 'price', e.target.value)} />
-                  <input placeholder="Stock" type="number" min="0" className={inputCls} value={v.stock} onChange={(e) => setVariant(i, 'stock', e.target.value)} />
+                <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_6rem_6rem_7rem_auto]">
+                  <label className="col-span-2 block sm:col-span-1"><span className="mb-0.5 block text-[11px] text-gray-500">Name</span>
+                    <input placeholder="Name (e.g. Red)" className={inputCls} value={v.name} onChange={(e) => setVariant(i, 'name', e.target.value)} /></label>
+                  <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Price</span>
+                    <input placeholder="Price" type="number" min="0" className={inputCls} value={v.price} onChange={(e) => setVariant(i, 'price', e.target.value)} /></label>
+                  <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Stock</span>
+                    <input placeholder="Stock" type="number" min="0" className={inputCls} value={v.stock} onChange={(e) => setVariant(i, 'stock', e.target.value)} /></label>
+                  <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Cost per unit (QAR)</span>
+                    <input type="number" min="0" step="0.01" placeholder="product" aria-label={`${v.name || 'Variant'} cost per unit`}
+                      data-variant-cost className={inputCls} value={v.cost ?? ''} onChange={(e) => setVariant(i, 'cost', e.target.value)} /></label>
                   <button type="button" onClick={() => set('variants', f.variants.filter((_, j) => j !== i))}
                     className="rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
                 </div>
@@ -421,7 +450,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
               </div>
             ))}
 
-            {hasVariants && <p className="text-xs text-gray-500">Variant price is optional. Leave it empty to use the main price (and the pack offers).</p>}
+            {hasVariants && <p className="text-xs text-gray-500">Variant price is optional. Leave it empty to use the main price (and the pack offers). Cost per unit is private. Empty = product cost.</p>}
           </section>}
 
           <section className="grid gap-4 sm:grid-cols-2">
@@ -442,6 +471,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
           </section>
 
           <ProductOffers f={f} set={set} selfId={product?._id} />
+          <ProductAddons list={f.addons} onChange={(list) => set('addons', list)} photos={f.images} />
           <ProductAngles angles={f.angles} onChange={(list) => set('angles', list)} productSlug={product?.slug} photos={f.images} />
           <ProductExtras f={f} set={set}
             adSpendTotal={product?.adSpendTotal || 0}

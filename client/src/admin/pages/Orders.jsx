@@ -15,12 +15,13 @@ import { FilterMenu, MenuOption, ProductPicker, ActiveChip } from '../components
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { FlagChips, FailureChip, FailedDialog } from '../components/OrderFlags'
 import { waDigits } from '../../lib/phone'
+import { choiceLines } from '../../lib/addonChoice'
 import { openPrint } from '../../lib/print'
 
 const itemsSummary = (o) =>
   o.items
     .filter((i) => i.price > 0)
-    .map((i) => `${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}`)
+    .flatMap((i) => [`${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}`, ...choiceLines(i)])
     .join('  ·  ')
 
 const waLink = (o) =>
@@ -291,7 +292,7 @@ function Drawer({ order, onClose, onChanged }) {
           <h3 className="mb-2 font-semibold">Items</h3>
           <ul className="divide-y text-sm">
             {order.items.map((it, i) => (
-              <li key={i} className="flex items-center gap-3 py-2">
+              <li key={i} className="flex flex-wrap items-center gap-3 py-2">
                 {it.image && <img src={it.image} alt="" className="h-14 w-14 rounded-lg object-cover" />}
                 <div className="flex-1">
                   <div className="font-medium">{it.name}</div>
@@ -302,11 +303,28 @@ function Drawer({ order, onClose, onChanged }) {
                   )}
                 </div>
                 <div className="text-right">{it.qty} × {it.price === 0 ? 'FREE' : money(it.price)}</div>
+                {/* the add-on choice of this line: "With …" (price and cost saved on the order) / "Without …" */}
+                {((it.addons || []).length > 0 || (it.declined || []).length > 0) && (
+                  <ul className="basis-full space-y-0.5 ps-[4.25rem] text-sm" data-order-addons>
+                    {(it.addons || []).map((a) => (
+                      <li key={String(a.addon)} className="flex justify-between gap-3">
+                        <span>With {a.name} <span className="rounded bg-gray-100 px-1.5 text-[11px] font-semibold text-gray-700">add-on</span></span>
+                        <span>{a.qty} × {money(a.price)}</span>
+                      </li>
+                    ))}
+                    {(it.declined || []).map((d) => (
+                      <li key={`no-${d.addon}`} className="font-semibold">Without {d.name}</li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>
           <div className="mt-3 space-y-1 border-t pt-3 text-sm">
             <div className="flex justify-between"><span>Subtotal</span><span>{money(order.subtotal)}</span></div>
+            {order.addonsTotal > 0 && (
+              <div className="flex justify-between"><span>Add-ons</span><span>{money(order.addonsTotal)}</span></div>
+            )}
             {order.discount > 0 && (
               <div className="flex justify-between text-green-700"><span>Discount</span><span>− {money(order.discount)}</span></div>
             )}

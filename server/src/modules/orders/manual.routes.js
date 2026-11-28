@@ -11,6 +11,7 @@ import { liveEvent } from '../events/event.routes.js'
 import { normalizeQatarPhone, PHONE_MESSAGE } from '../../utils/phone.js'
 import { orderFlags, isFlagged } from '../../utils/orderFlags.js'
 import Settings from '../settings/settings.model.js'
+import { isLimited, reserveAddon, releaseAddon, MAX_ADDONS, MAX_ADDON_QTY } from '../../utils/addons.js'
 
 const router = Router()
 router.use(protect)
@@ -25,6 +26,12 @@ const itemSchema = z.object({
   qty: z.number().int().min(1).max(1000),
   price: z.number().min(0).max(1000000),
   cost: z.number().min(0).max(1000000).optional(),
+  // paid add-ons of the product (price: what you charged; empty = the add-on price)
+  addons: z.array(z.object({
+    id: z.string().regex(/^[a-f0-9]{24}$/i),
+    qty: z.number().int().min(1).max(MAX_ADDON_QTY),
+    price: z.number().min(0).max(1000000).optional(),
+  })).max(MAX_ADDONS).optional(),
 })
 
 const schema = z.object({
@@ -71,7 +78,7 @@ router.post('/', asyncHandler(async (req, res) => {
 
   try {
     const ids = [...new Set(data.items.map((i) => i.productId))]
-    const products = await Product.find({ _id: { $in: ids } }).select('+costPrice +variants.cost')
+    const products = await Product.find({ _id: { $in: ids } }).select('+costPrice +variants.cost +addons.cost')
     const byId = new Map(products.map((p) => [String(p._id), p]))
 
     const lines = []
@@ -92,7 +99,23 @@ router.post('/', asyncHandler(async (req, res) => {
         reserved.push({ id: p._id, variantName: variant?.name, qty: it.qty })
       }
 
+      const addons = []
+      for (const want of it.addons || []) {
+        const a = (p.addons || []).find((x) => String(x._id) === want.id.toLowerCase())
+        if (!a) throw httpError(400, `An add-on of ${p.name.en} was not found`)
+        const tracked = takeStock && isLimited(a)
+        if (tracked) {
+          if (!(await reserveAddon(p._id, a._id, want.qty))) throw httpError(409, `Not enough stock: ${a.name.en} (add-on of ${p.name.en})`)
+          reserved.push({ id: p._id, addonId: a._id, qty: want.qty })
+        }
+        addons.push({
+          addon: a._id, name: a.name.en, nameAr: a.name.ar || undefined, price: want.price ?? a.price,
+          cost: a.cost || 0, qty: want.qty, tracked: tracked || undefined,
+        })
+      }
+
       lines.push({
+        ...(addons.length ? { addons } : {}),
         product: p._id,
         name: p.name.en,
         variantName: variant?.name,
@@ -106,6 +129,7 @@ router.post('/', asyncHandler(async (req, res) => {
 
     const subtotal = r2(lines.reduce((s, l) => s + l.price * l.qty, 0))
     const discount = Math.min(data.discount, subtotal)
+    const addonsTotal = r2(lines.reduce((s, l) => s + (l.addons || []).reduce((t, a) => t + a.price * a.qty, 0), 0))
     const when = past ? new Date(`${data.date}T12:00:00+03:00`) : null
 
     // orders taken now (not past sales) are labelled with the live sales event, if any (display only)
@@ -120,9 +144,10 @@ router.post('/', asyncHandler(async (req, res) => {
       customer: data.customer,
       items: lines,
       subtotal,
+      ...(lines.some((l) => l.addons) ? { addonsTotal } : {}),
       discount,
       deliveryFee: data.deliveryFee,
-      total: r2(subtotal - discount + data.deliveryFee),
+      total: r2(subtotal - discount + addonsTotal + data.deliveryFee),
       shippingCost: data.shippingCost,
       status: hold ? 'on_hold' : data.status,
       source: data.source,
@@ -143,7 +168,10 @@ router.post('/', asyncHandler(async (req, res) => {
 
     res.status(201).json({ id: order._id, orderNumber: order.orderNumber, total: order.total, flags: order.flags, status: order.status })
   } catch (err) {
-    for (const r of reserved) await releaseStock(r.id, r.variantName, r.qty)
+    for (const r of reserved) {
+      if (r.addonId) await releaseAddon(r.id, r.addonId, r.qty)
+      else await releaseStock(r.id, r.variantName, r.qty)
+    }
     throw err
   }
 }))

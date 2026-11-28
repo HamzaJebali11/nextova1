@@ -9,7 +9,9 @@ import { isValidQatarPhone, normalizeQatarPhone } from '../../lib/phone'
 const SOURCES = [['whatsapp', 'WhatsApp'], ['messenger', 'Messenger'], ['instagram', 'Instagram'], ['phone', 'Phone call'], ['other', 'Other']]
 const inputCls = 'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 const today = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10)
-const blankItem = () => ({ productId: '', variantName: '', qty: 1, price: '', cost: '' })
+const blankItem = () => ({ productId: '', variantName: '', qty: 1, price: '', cost: '', addons: {} })
+// add-ons ticked on an item: { addonId: { qty, price } }
+const addonsTotalOf = (it) => Object.values(it.addons || {}).reduce((s, a) => s + (Number(a.qty) || 0) * (Number(a.price) || 0), 0)
 const blankCustomer = { name: '', phone: '', area: '', zone: '', street: '', building: '', address: '', notes: '' }
 
 function Field({ label, children, className = '' }) {
@@ -68,6 +70,7 @@ export default function NewOrder() {
       variantName: v?.name || '',
       price: String(v?.price || p.price),
       cost: String(v?.cost ?? p.costPrice ?? 0), // a combination's own cost, else the product cost
+      addons: {}, // add-ons belong to the product: start empty
     })
   }
 
@@ -79,7 +82,16 @@ export default function NewOrder() {
 
   const subtotal = items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0)
   const disc = Math.min(Number(discount) || 0, subtotal)
-  const total = subtotal - disc + (Number(deliveryFee) || 0)
+  const addonsSum = items.reduce((s, it) => s + addonsTotalOf(it), 0)
+  const total = subtotal - disc + addonsSum + (Number(deliveryFee) || 0)
+  const toggleAddon = (i, a, on) => setItems((list) => list.map((x, j) => {
+    if (j !== i) return x
+    const next = { ...(x.addons || {}) }
+    if (on) next[a._id] = { qty: 1, price: String(a.price) }
+    else delete next[a._id]
+    return { ...x, addons: next }
+  }))
+  const setAddon = (i, id, patch) => setItems((list) => list.map((x, j) => (j === i ? { ...x, addons: { ...x.addons, [id]: { ...x.addons[id], ...patch } } } : x)))
 
   async function submit(e) {
     e.preventDefault()
@@ -109,6 +121,9 @@ export default function NewOrder() {
             qty: Number(it.qty),
             price: Number(it.price),
             cost: it.cost === '' ? undefined : Number(it.cost),
+            ...(Object.keys(it.addons || {}).length ? {
+              addons: Object.entries(it.addons).map(([id, a]) => ({ id, qty: Math.max(1, Math.round(Number(a.qty) || 1)), price: a.price === '' ? undefined : Number(a.price) })),
+            } : {}),
           })),
           deliveryFee: Number(deliveryFee) || 0,
           discount: disc,
@@ -253,6 +268,32 @@ export default function NewOrder() {
               <input type="number" min="0" step="0.01" className={inputCls} value={it.cost} onChange={(e) => setItem(i, { cost: e.target.value })} placeholder="Unit cost" title="Your unit cost" />
               <button type="button" disabled={items.length === 1} onClick={() => setItems((l) => l.filter((_, j) => j !== i))}
                 className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:opacity-30"><Trash2 size={16} /></button>
+              {/* paid add-ons of this product (price filled from the product, change it if you charged another price) */}
+              {p?.addons?.length > 0 && (
+                <div className="space-y-1.5 sm:col-span-6" data-manual-addons>
+                  <div className="text-xs font-semibold text-gray-600">Add-ons</div>
+                  {p.addons.map((a) => {
+                    const sel = it.addons?.[a._id]
+                    return (
+                      <div key={a._id} className="flex flex-wrap items-center gap-2 text-sm">
+                        <label className="flex min-w-[12rem] items-center gap-2">
+                          <input type="checkbox" checked={!!sel} onChange={(e) => toggleAddon(i, a, e.target.checked)} />
+                          {a.name?.en}{a.active === false ? ' (off)' : ''}
+                          <span className="text-xs text-gray-500">{money(a.price)}{typeof a.stock === 'number' ? ` · stock ${a.stock}` : ''}</span>
+                        </label>
+                        {sel && (
+                          <>
+                            <input type="number" min="1" className={`${inputCls} w-20`} value={sel.qty} title="Add-on quantity" aria-label={`${a.name?.en} quantity`}
+                              onChange={(e) => setAddon(i, a._id, { qty: e.target.value })} />
+                            <input type="number" min="0" step="0.01" className={`${inputCls} w-24`} value={sel.price} title="Add-on price" aria-label={`${a.name?.en} price`}
+                              onChange={(e) => setAddon(i, a._id, { price: e.target.value })} />
+                          </>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           )
         })}

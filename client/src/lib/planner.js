@@ -5,6 +5,8 @@ export const DEFAULTS = {
   units: '', factoryPerUnit: '', packagingPerUnit: '', cartons: '', unitsPerCarton: '', kgPerCarton: '',
   shippingTotal: '', shippingPerKg: '', deliveryPerOrder: '', failedCost: '', otherCosts: '',
   price1: '', price2: '', price3: '', mix1: 75, mix2: 20, mix3: 5, deliveryRate: 80, targetPct: 70,
+  // optional paid add-on: share of orders that take it, its price and cost (0% or empty = no effect at all)
+  addonRate: '', addonPrice: '', addonCost: '',
 }
 
 const num = (v) => Math.max(0, Number(v) || 0) // empty = 0
@@ -39,6 +41,18 @@ export function packRowsFor(product) {
   return rows.map((r, i) => ({ ...r, share: shares[i] }))
 }
 
+// Variants whose cost per unit differs (own cost, or the product cost when empty). Empty list = all variants cost
+// the same (or the product has none): then the Planner shows no "Variant" selector and nothing changes.
+export function variantCostOptions(product) {
+  const base = Number(product?.costPrice) || 0
+  const list = (product?.variants || []).filter((v) => v?.name && v.enabled !== false).map((v) => {
+    const c = v.cost
+    const own = c === '' || c === null || c === undefined || !Number.isFinite(Number(c)) ? null : Number(c)
+    return { name: v.name, cost: own ?? base, own: own !== null }
+  })
+  return new Set(list.map((v) => v.cost)).size > 1 ? list : []
+}
+
 // does the product have option prices (price per size)? (the planner then uses the base price)
 export const hasOptionPrices = (product) => (product?.variants || []).some((v) => Number(v.price) > 0)
 
@@ -46,9 +60,12 @@ export const hasOptionPrices = (product) => (product?.variants || []).some((v) =
 export function defaultsFor(product) {
   const price = Number(product?.price) || 0
   const pack = (q) => product?.packs?.find((p) => Number(p.qty) === q)?.price
+  // the product's first switched-on add-on prefills the add-on price and cost (take rate stays 0: no effect)
+  const addon = (product?.addons || []).find((a) => a.active !== false)
   return {
     ...DEFAULTS, price1: price || '', price2: pack(2) ?? (price ? price * 2 : ''), price3: pack(3) ?? (price ? price * 3 : ''),
     packRows: packRowsFor(product),
+    ...(addon ? { addonPrice: addon.price ?? '', addonCost: addon.cost ?? '' } : {}),
   }
 }
 
@@ -83,6 +100,12 @@ export function calc(input) {
   const avgUnits = share.reduce((sum, s, k) => sum + s * sizes[k], 0)
   const aov = share.reduce((sum, s, k) => sum + s * prices[k], 0)
 
+  // paid add-on: taken by r of the orders, flat price Pa and cost Ca per order that takes it (no ads on it).
+  // r = 0 adds exactly 0 everywhere, so every plan without an add-on gives the same numbers as before.
+  const addonRate = Math.min(100, num(i.addonRate)) / 100
+  const addonRevenue = addonRate * num(i.addonPrice)
+  const addonCost = addonRate * num(i.addonCost)
+
   const D = num(i.deliveryPerOrder)
   const F = i.failedCost === '' || i.failedCost === null || i.failedCost === undefined ? D : num(i.failedCost)
   const t = num(i.targetPct) / 100
@@ -90,7 +113,7 @@ export function calc(input) {
   // profit per PLACED order before ads at delivery rate d (returned units go back to stock)
   const atRate = (pct) => {
     const d = pct / 100
-    const beforeAds = d * (aov - avgUnits * landed - D) - (1 - d) * F
+    const beforeAds = d * (aov + addonRevenue - avgUnits * landed - addonCost - D) - (1 - d) * F
     const breakEven = down(beforeAds)
     const target = breakEven > 0 ? down(t * breakEven) : 0
     const profitAtTarget = breakEven > 0 ? down(breakEven - target) : breakEven
@@ -115,12 +138,14 @@ export function calc(input) {
   })
 
   // green = healthy, amber = thin (break-even CPA under 15% of the order value), red = no profit possible
-  const status = main.breakEven <= 0 ? 'red' : aov > 0 && main.breakEven < 0.15 * aov ? 'amber' : 'green'
+  const aovAll = aov + addonRevenue
+  const status = main.breakEven <= 0 ? 'red' : aovAll > 0 && main.breakEven < 0.15 * aovAll ? 'amber' : 'green'
 
   return {
     U, totalKg, cartonUnits, cartonsMismatch: cartons > 0 && cartonUnits !== U, shipping: up(shipping), other,
     totalCost: up(totalCost), landed, sizes, prices, mix, mixTotal, mixOk: Math.abs(mixTotal - 100) < 0.001,
-    avgUnits: Math.round(avgUnits * 1000) / 1000, aov: down(aov), D, F, targetPct: num(i.targetPct),
+    avgUnits: Math.round(avgUnits * 1000) / 1000, aov: down(aovAll), D, F, targetPct: num(i.targetPct),
+    addonRate: addonRate * 100, addonRevenue: down(addonRevenue), addonProfit: down(addonRevenue - addonCost),
     main, rates: DELIVERY_RATES.map(atRate), perUnit, status,
   }
 }

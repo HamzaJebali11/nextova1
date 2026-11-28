@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Info, RotateCcw } from 'lucide-react'
 import { api } from '../../lib/api'
 import { money } from '../../lib/constants'
-import { calc, defaultsFor, DEFAULTS, hasOptionPrices, rowsOf } from '../../lib/planner'
+import { calc, defaultsFor, DEFAULTS, hasOptionPrices, rowsOf, variantCostOptions } from '../../lib/planner'
 
 const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
@@ -105,6 +105,12 @@ export default function Planner() {
 
   const r = useMemo(() => calc(f), [f])
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }))
+  // variants with different costs: choose one, its cost becomes the factory cost per unit (still editable)
+  const variantList = useMemo(() => variantCostOptions(product), [product])
+  const chooseVariant = (name) => {
+    const v = variantList.find((x) => x.name === name)
+    setF((s) => (v ? { ...s, variant: name, factoryPerUnit: v.cost } : { ...s, variant: '' }))
+  }
   const rows = rowsOf(f)
   const setRow = (idx, k, v) => setF((s) => ({ ...s, packRows: rowsOf(s).map((row, j) => (j === idx ? { ...row, [k]: v } : row)) }))
   // "Balance to 100%": the last row takes whatever the other rows leave (never below 0)
@@ -155,6 +161,16 @@ export default function Planner() {
           <div className="min-w-0 space-y-4">
             <Card title="Stock and product cost" note="Landed cost per unit = (factory × units + packaging × units + China shipping + other) ÷ units. Empty fields count as 0.">
               <div className="grid gap-3 sm:grid-cols-3">
+                {variantList.length > 0 && (
+                  <label className="block sm:col-span-3" data-planner-variant>
+                    <span className="mb-1 block text-xs font-medium text-gray-700">Variant (their costs differ)</span>
+                    <select className={`${inputCls} min-h-11`} value={f.variant || ''} onChange={(e) => chooseVariant(e.target.value)}>
+                      <option value="">Choose a variant…</option>
+                      {variantList.map((v) => <option key={v.name} value={v.name}>{v.name} · cost {money(v.cost)}{v.own ? '' : ' (product cost)'}</option>)}
+                    </select>
+                    <span className="mt-1 block text-[11px] text-gray-500">Choosing a variant puts its cost per unit in “Factory cost per unit” (you can still change it).</span>
+                  </label>
+                )}
                 <Num label="Units ordered in total" k="units" f={f} set={set} />
                 <Num label="Factory cost per unit" k="factoryPerUnit" f={f} set={set} suffix="QAR" />
                 <Num label="Packaging cost per unit" k="packagingPerUnit" f={f} set={set} suffix="QAR" />
@@ -250,6 +266,17 @@ export default function Planner() {
                   </>
                 )}
               </div>
+            </Card>
+
+            <Card title="Add-on (optional)" note="Share of orders that also take a paid add-on (for example a pump), its price and your cost. It adds to the order value and to the profit per order; ads are not spread on it. 0% = no effect.">
+              <div className="grid gap-3 sm:grid-cols-3" data-planner-addon>
+                <Num label="Add-on take rate" k="addonRate" f={f} set={set} suffix="%" />
+                <Num label="Add-on price" k="addonPrice" f={f} set={set} suffix="QAR" />
+                <Num label="Add-on cost" k="addonCost" f={f} set={set} suffix="QAR" />
+              </div>
+              {r.addonRate > 0 && (
+                <p className="text-xs text-gray-700">Per placed order: + {money(r.addonRevenue)} order value, + {money(r.addonProfit)} before delivery rate.</p>
+              )}
             </Card>
 
             <Card title="Ads target" note="Target CPA = target % × break-even CPA. Default 70%.">

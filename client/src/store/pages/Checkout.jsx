@@ -8,13 +8,14 @@ import { usePageMeta } from '../../lib/seo'
 import { useCart } from '../../cart/cartContext'
 import QtyStepper from '../components/QtyStepper'
 import OrderForm from '../components/OrderForm'
+import AddonLines from '../components/AddonLines'
 import Recommendations from '../components/Recommendations'
 import { cartMax } from '../../lib/pricing'
 
 export default function Checkout() {
   const { t, pick, money, settings } = useStore()
   usePageMeta({ title: t('checkoutTitle'), robots: 'noindex' })
-  const { items, setQty, remove, clear } = useCart()
+  const { items, setQty, remove, removeAddon, clear } = useCart()
   const has = items.length > 0
 
   useEffect(() => {
@@ -55,6 +56,7 @@ export default function Checkout() {
                       <Trash2 size={16} />
                     </button>
                   </div>
+                  <AddonLines line={i} onRemove={(id) => removeAddon(i.key, id)} className="mt-1" />
                   {i.giftQty > 0 && (
                     <div className="mt-2 flex items-center gap-2 rounded-xl bg-emerald-50 p-2 text-xs text-emerald-800">
                       {i.gift.image && (

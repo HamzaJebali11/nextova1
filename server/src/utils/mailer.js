@@ -29,7 +29,17 @@ export async function sendOrderEmail(order, settings = {}) {
       <td style="padding:8px;border-bottom:1px solid #eee">${esc(i.name)}${i.variantName ? ` <b>(${esc(i.variantName)})</b>` : ''}</td>
       <td style="padding:8px;border-bottom:1px solid #eee;text-align:center">${i.qty}</td>
       <td style="padding:8px;border-bottom:1px solid #eee;text-align:right">${i.price === 0 ? 'FREE' : `${cur} ${r2(i.price * i.qty)}`}</td>
-    </tr>`).join('')
+    </tr>${(i.addons || []).map((a) => `
+    <tr>
+      <td style="padding:8px;border-bottom:1px solid #eee;padding-left:22px">With ${esc(a.name)} <span style="color:#777">(add-on)</span></td>
+      <td style="padding:8px;border-bottom:1px solid #eee;text-align:center">${a.qty}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee;text-align:right">${cur} ${r2(a.price * a.qty)}</td>
+    </tr>`).join('')}${(i.declined || []).map((d) => `
+    <tr>
+      <td style="padding:8px;border-bottom:1px solid #eee;padding-left:22px">Without ${esc(d.name)}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee;text-align:center">–</td>
+      <td style="padding:8px;border-bottom:1px solid #eee;text-align:right">–</td>
+    </tr>`).join('')}`).join('')
 
   const html = `
   <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#111">

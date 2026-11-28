@@ -7,7 +7,7 @@ import { WhatsAppIcon } from '../components/icons'
 import Recommendations from '../components/Recommendations'
 
 export default function OrderSuccess() {
-  const { t, money, settings } = useStore()
+  const { t, money, settings, pick } = useStore()
   usePageMeta({ title: `${t('thankYou')} | ${settings.storeName || 'Nextova'}`, robots: 'noindex' })
   const [sp] = useSearchParams()
   const number = sp.get('n')
@@ -17,9 +17,10 @@ export default function OrderSuccess() {
 
   // products of the order just placed (saved by the order form for this tab), left out of the row below
   let orderedIds = []
+  let choices = []
   try {
     const last = JSON.parse(sessionStorage.getItem('nx_last_order'))
-    if (last?.n === number) orderedIds = last.ids || []
+    if (last?.n === number) { orderedIds = last.ids || []; choices = last.choices || [] }
   } catch { /* none */ }
 
   const wa = settings.whatsappNumber
@@ -43,6 +44,18 @@ export default function OrderSuccess() {
             <div className="mt-2 text-sm text-gray-600">
               {t('totalToPay')}: <b>{money(total)}</b>
             </div>
+          )}
+          {/* the add-on choices of this order (orders without add-ons show nothing extra) */}
+          {choices.length > 0 && (
+            <ul className="mt-2 space-y-0.5 text-sm text-gray-700" data-success-choices>
+              {choices.map((c, i) => (
+                <li key={i}>
+                  {c.no
+                    ? t('addonWithout').replace('{name}', pick(c.name))
+                    : <>{t('addonWith').replace('{name}', `${c.qty > 1 ? `${c.qty} × ` : ''}${pick(c.name)}`)} <span dir="ltr">+ {money(c.amount)}</span></>}
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 

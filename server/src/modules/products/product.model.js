@@ -18,6 +18,26 @@ const variantSchema = new mongoose.Schema({
   cost: { type: Number, min: 0, select: false }, // private: own cost per unit; empty = the product cost
 })
 
+// a PAID ADD-ON (for example an electric pump): the customer can tick it under the packs; it is added to the
+// order at its own flat price (see utils/addons.js). Older products have no "addons" field and are never rewritten.
+const addonSchema = new mongoose.Schema({
+  name: { en: { type: String, required: true, trim: true }, ar: { type: String, trim: true } },
+  description: { en: { type: String, trim: true }, ar: { type: String, trim: true } },
+  image: String, // the card picture (= images[0] when there are several)
+  images: { type: [String], default: undefined }, // up to 3: shown in the product gallery while the add-on is chosen
+  price: { type: Number, required: true, min: 0 },
+  cost: { type: Number, min: 0, select: false }, // private: your cost per unit
+  maxQty: { type: Number, default: 1, min: 1, max: 20 }, // maximum quantity per order
+  stock: { type: Number, min: 0 }, // empty = not limited; a number = limited (kept apart from the product stock)
+  active: { type: Boolean, default: true },
+  // the customer must answer "with" or "without" before ordering (new add-ons: on; older add-ons have no field = off)
+  mustChoose: Boolean,
+  position: { type: String, enum: ['before', 'after'] }, // product page: before or after the packs (empty = after)
+  declineLabel: { en: { type: String, trim: true }, ar: { type: String, trim: true } }, // empty = "Without <name>"
+  note: { en: { type: String, trim: true }, ar: { type: String, trim: true } }, // empty = "<name> not included"
+  showNote: Boolean, // show the "not included" note under the price (older add-ons: no field = hidden)
+})
+
 // an option type (Size, Color) and its values, each with an optional picture
 const optionTypeSchema = new mongoose.Schema({
   name: { en: { type: String, required: true, trim: true }, ar: { type: String, trim: true } },
@@ -74,6 +94,13 @@ const productSchema = new mongoose.Schema({
     type: [optionTypeSchema],
     default: undefined,
     validate: { validator: (list) => !list || list.length <= 2, message: 'At most 2 option types' },
+  },
+
+  // paid add-ons (at most 5). Empty or missing = none (older products).
+  addons: {
+    type: [addonSchema],
+    default: undefined,
+    validate: { validator: (list) => !list || list.length <= 5, message: 'At most 5 add-ons per product' },
   },
 
   // pack offers: price is the TOTAL for that many units (qty 1 is the normal price)

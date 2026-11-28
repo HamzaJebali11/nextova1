@@ -7,6 +7,7 @@ import { protect } from '../../middleware/auth.js'
 import { attributionFilter } from '../../utils/attribution.js'
 import { routeSort } from '../../utils/deliveryRoute.js'
 import { FAIL_REASONS } from '../orders/order.model.js'
+import { choiceTexts } from '../../utils/addons.js'
 import { FLAGGED } from '../../utils/orderFlags.js'
 
 const router = Router()
@@ -98,7 +99,9 @@ router.get('/orders.xlsx', asyncHandler(async (req, res) => {
 
   for (const o of orders) {
     const items = o.items
-      .map((i) => `${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}${i.price === 0 ? ' (free gift)' : ''}`)
+      .map((i) => [`${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}${i.price === 0 ? ' (free gift)' : ''}`,
+        // the add-on choice on its own line under the product ("With ... + QAR 30" / "Without ...")
+        ...choiceTexts(i).map((t) => `   ${t}`)].join('\n'))
       .join('\n')
     const row = ws.addRow({
       orderNumber: o.orderNumber,

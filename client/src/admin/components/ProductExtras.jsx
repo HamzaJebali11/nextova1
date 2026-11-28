@@ -15,6 +15,21 @@ export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits =
   const unit = price - realCost
   const margin = price > 0 ? Math.round((unit / price) * 100) : 0
 
+  // variants (plain list or combinations): shown one per row only when at least one has its own cost
+  const own = (c) => (c === '' || c === null || c === undefined || !Number.isFinite(Number(c)) ? null : Number(c))
+  const list = f.optionTypes?.length
+    ? Object.entries(f.combos || {}).map(([name, c]) => ({ name, cost: c.cost, price: c.price }))
+    : (f.variants || []).filter((v) => v.name?.trim()).map((v) => ({ name: v.name.trim(), cost: v.cost, price: v.price }))
+  const variantRows = list.some((v) => own(v.cost) !== null)
+    ? list.map((v) => {
+      const base = own(v.cost) ?? cost
+      const sell = Number(v.price) > 0 ? Number(v.price) : price
+      const real = r2(base + adPerUnit)
+      const profit = r2(sell - real)
+      return { name: v.name, own: own(v.cost) !== null, base: r2(base), real, price: sell, profit, margin: sell > 0 ? Math.round((profit / sell) * 100) : 0 }
+    })
+    : []
+
   const setFaq = (i, key, lang, v) =>
     set('faqs', f.faqs.map((x, j) => (j === i ? { ...x, [key]: { ...x[key], [lang]: v } } : x)))
   const setRow = (i, key, lang, v) =>
@@ -53,6 +68,41 @@ export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits =
             <b className={unit >= 0 ? 'text-ink' : 'text-red-600'}>{money(r2(unit))}</b> <span className="text-xs">({margin}%)</span>
           </div>
         </div>
+        {variantRows.length > 0 && (
+          <div className="mt-3 overflow-x-auto rounded-xl bg-white p-3" data-variant-costs>
+            <div className="mb-1 text-xs font-semibold text-gray-600">Per variant</div>
+            <table className="w-full min-w-[34rem] text-sm">
+              <thead>
+                <tr className="text-xs text-gray-500">
+                  <th className="py-1 text-start font-medium">Variant</th>
+                  <th className="text-end font-medium">Base cost</th>
+                  <th className="text-end font-medium">Ads per unit</th>
+                  <th className="text-end font-medium">Real cost</th>
+                  <th className="text-end font-medium">Selling price</th>
+                  <th className="text-end font-medium">Profit per unit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {variantRows.map((v) => (
+                  <tr key={v.name} data-variant-row={v.name}>
+                    <td className="py-1.5 font-medium">{v.name}{!v.own && <span className="ms-1 text-[11px] font-normal text-gray-500">(product cost)</span>}</td>
+                    <td className="text-end">{money(v.base)}</td>
+                    <td className="text-end">{money(r2(adPerUnit))}</td>
+                    <td className="text-end font-semibold">{money(v.real)}</td>
+                    <td className="text-end">{money(v.price)}</td>
+                    <td className={`text-end font-semibold ${v.profit < 0 ? 'text-red-600' : ''}`}>{money(v.profit)} <span className="text-xs font-normal">({v.margin}%)</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {variantRows.some((v) => v.base > v.price) && (
+              <p className="mt-2 text-xs font-semibold text-red-600" role="status">
+                Warning: {variantRows.filter((v) => v.base > v.price).map((v) => v.name).join(', ')} cost more than the selling price.
+              </p>
+            )}
+            <p className="mt-1 text-[11px] text-gray-500">Ads are spread over all units of the product: every variant gets the same ads per unit.</p>
+          </div>
+        )}
         {adSpendTotal > 0 && units <= 0 && (
           <p className="mt-2 text-xs font-semibold text-red-600">This product has ad spend but no units: enter the units purchased.</p>
         )}

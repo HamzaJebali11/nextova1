@@ -6,6 +6,7 @@ import { optimizeImg } from '../../lib/image'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useStore } from '../storeContext'
 import { useCart } from '../../cart/cartContext'
+import AddonLines from './AddonLines'
 import QtyStepper from './QtyStepper'
 import Recommendations from './Recommendations'
 import { liveCart } from '../../lib/live'
@@ -13,7 +14,7 @@ import { cartMax } from '../../lib/pricing'
 
 export default function CartDrawer() {
   const { t, lang, pick, money, settings } = useStore()
-  const { items, open, setOpen, setQty, remove, subtotal } = useCart()
+  const { items, open, setOpen, setQty, remove, removeAddon, subtotal } = useCart()
   const navigate = useNavigate()
   const panel = useRef(null)
   useDialogFocus(panel, open)
@@ -85,6 +86,7 @@ export default function CartDrawer() {
                           <button onClick={() => remove(i.key)} aria-label={t('remove')}
                             className="tap-44 rounded-full p-2 text-red-500 hover:bg-red-50"><Trash2 size={18} /></button>
                         </div>
+                        <AddonLines line={i} onRemove={(id) => removeAddon(i.key, id)} className="mt-1" />
                         {i.giftQty > 0 && (
                           <div className="mt-2 flex items-center gap-2 rounded-xl bg-emerald-50 p-2 text-xs text-emerald-800">
                             {i.gift.image && (

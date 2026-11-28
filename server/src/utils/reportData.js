@@ -2,6 +2,7 @@ import Order from '../modules/orders/order.model.js'
 import Product from '../modules/products/product.model.js'
 import AdSpend from '../modules/adspend/adspend.model.js'
 import Settings from '../modules/settings/settings.model.js'
+import { lineAddonsCost, lineAddonsTotal } from './addons.js'
 
 // All dates are Qatar calendar days (UTC+3). Keys are 'YYYY-MM-DD'.
 const OFFSET = 3 * 60 * 60 * 1000
@@ -96,12 +97,13 @@ export async function profitReport(period) {
       const id = String(it.product || 'deleted')
       const p = prod.get(id)
       const unitCost = it.cost || p?.costPrice || 0
-      const c = unitCost * (it.qty || 0)
+      // + paid add-ons of the line: their cost saved on the order (their price is already in the order total)
+      const c = unitCost * (it.qty || 0) + lineAddonsCost(it)
       baseCost += c
       if (d) d.baseCost += c
       const r = row(id, p?.name?.en || it.name || 'Deleted product')
       r.units += it.qty || 0
-      r.revenue += (it.price || 0) * (it.qty || 0)
+      r.revenue += (it.price || 0) * (it.qty || 0) + lineAddonsTotal(it)
       r.baseCost += c
       if (!seen.has(id)) { r.deliveredOrders += 1; seen.add(id) }
     }

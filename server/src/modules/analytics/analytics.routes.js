@@ -5,6 +5,7 @@ import AdSpend from '../adspend/adspend.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
 import { realCostMap, lineCostParts } from '../../utils/realCost.js'
+import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
 
 const router = Router()
 
@@ -81,7 +82,7 @@ router.get('/', protect, asyncHandler(async (req, res) => {
       { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: TZ } }, orders: { $sum: 1 } } },
     ]),
     Order.find({ status: 'delivered', $or: [{ deliveredAt: { $gte: since } }, { deliveredAt: null, updatedAt: { $gte: since } }] })
-      .select('total shippingCost deliveredAt updatedAt items.product items.name items.qty items.price items.cost')
+      .select('total shippingCost deliveredAt updatedAt items.product items.name items.variantName items.qty items.price items.cost items.addons')
       .limit(50000).lean(),
     Order.aggregate([
       { $match: { status: { $in: ['new', 'confirmed', 'processing', 'out_for_delivery'] } } },
@@ -105,14 +106,15 @@ router.get('/', protect, asyncHandler(async (req, res) => {
     d.shipping += o.shippingCost || 0
     for (const it of o.items) {
       const part = lineCostParts(it, costs)
-      d.cogs += part.base
+      const addCost = lineAddonsCost(it) // paid add-ons: their saved cost (no ads on them)
+      d.cogs += part.base + addCost
       d.adCost += part.ad
       if (new Date(o.deliveredAt || o.updatedAt) >= rangeStart) {
         const id = String(it.product || it.name)
         const t = top.get(id) || { id: it.product, name: it.name?.replace(/ \(free gift\)$/, ''), units: 0, revenue: 0, cogs: 0, adCost: 0 }
         t.units += it.price > 0 ? it.qty : 0
-        t.revenue += (it.price || 0) * it.qty
-        t.cogs += part.base
+        t.revenue += (it.price || 0) * it.qty + lineAddonsTotal(it)
+        t.cogs += part.base + addCost
         t.adCost += part.ad
         top.set(id, t)
       }

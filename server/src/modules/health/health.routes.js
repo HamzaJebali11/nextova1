@@ -6,6 +6,7 @@ import Product from '../products/product.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
 import { realCostMap, lineCost } from '../../utils/realCost.js'
+import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
 
 const router = Router()
 
@@ -19,10 +20,10 @@ const r2 = (n) => Math.round(n * 100) / 100
 const pct = (a, b) => (b ? r1((a / b) * 100) : null)
 const FAIL = ['returned', 'cancelled']
 
-// profit of a delivered order = total - units x real cost per unit - shipping cost
-// (real cost per unit = base cost + product ad spend / units purchased, see utils/realCost.js)
+// profit of a delivered order = total - units x real cost per unit - add-on costs (saved on the order) - shipping cost
+// (real cost per unit = base cost + product ad spend / units purchased, see utils/realCost.js; add-ons get no ads)
 const orderProfit = (o, costs) =>
-  (o.total || 0) - (o.items || []).reduce((sum, it) => sum + lineCost(it, costs) * (it.qty || 0), 0) - (o.shippingCost || 0)
+  (o.total || 0) - (o.items || []).reduce((sum, it) => sum + lineCost(it, costs) * (it.qty || 0) + lineAddonsCost(it), 0) - (o.shippingCost || 0)
 
 function summarize(list, costs = new Map()) {
   const s = { placed: list.length, delivered: 0, returned: 0, cancelled: 0, open: 0, revenue: 0, profit: 0 }
@@ -66,7 +67,7 @@ router.get('/', protect, asyncHandler(async (req, res) => {
   const from = new Date(`${fromKey}T00:00:00+03:00`)
 
   const orders = await Order.find({ createdAt: { $gte: from } })
-    .select('status source utm attribution customer.area customer.phone total shippingCost items.product items.qty items.cost createdAt deliveredAt')
+    .select('status source utm attribution customer.area customer.phone total shippingCost items.product items.variantName items.qty items.cost items.addons createdAt deliveredAt')
     .limit(20000).lean()
   const costs = await realCostMap(orders.flatMap((o) => (o.items || []).map((i) => i.product)).filter(Boolean))
 

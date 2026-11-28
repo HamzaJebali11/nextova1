@@ -16,6 +16,34 @@ import { optionTypesProblem, priceRange } from '../../utils/options.js'
 import { httpError } from '../../utils/httpError.js'
 import rateLimit from 'express-rate-limit'
 import { heroProducts } from '../../utils/heroProducts.js'
+import { addonsProblem } from '../../utils/addons.js'
+
+// the add-ons as they are saved (only the known fields; an existing add-on keeps its id, so carts keep working)
+const optText = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : undefined)
+const optNum = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v))
+function cleanAddons(list) {
+  return list.map((a) => ({
+    ...(a._id && mongoose.isValidObjectId(String(a._id)) ? { _id: String(a._id) } : {}),
+    name: { en: String(a.name.en).trim().slice(0, 80), ar: optText(a.name?.ar)?.slice(0, 80) },
+    description: { en: optText(a.description?.en), ar: optText(a.description?.ar) },
+    // up to 3 pictures (http/https only); the first is also the card picture. Older add-ons: only "image".
+    ...(() => {
+      const list = (Array.isArray(a.images) ? a.images : a.image ? [a.image] : [])
+        .map((u) => (typeof u === 'string' ? u.trim() : '')).filter((u) => /^https?:\/\//i.test(u)).slice(0, 3)
+      return list.length ? { image: list[0], images: list } : { image: undefined, images: undefined }
+    })(),
+    price: Number(a.price),
+    cost: optNum(a.cost),
+    maxQty: optNum(a.maxQty) ?? 1,
+    stock: optNum(a.stock) ?? null, // null = not limited
+    active: a.active !== false,
+    mustChoose: a.mustChoose === true,
+    position: a.position === 'before' ? 'before' : 'after',
+    declineLabel: { en: optText(a.declineLabel?.en)?.slice(0, 120), ar: optText(a.declineLabel?.ar)?.slice(0, 120) },
+    note: { en: optText(a.note?.en)?.slice(0, 120), ar: optText(a.note?.ar)?.slice(0, 120) },
+    showNote: a.showNote === true,
+  }))
+}
 
 const router = Router()
 
@@ -30,7 +58,7 @@ const SORTS = {
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // admin view of a product: private cost fields + the real cost per unit (base cost + ads per unit)
-const PRIVATE = '+costPrice +unitsPurchased +variants.cost'
+const PRIVATE = '+costPrice +unitsPurchased +variants.cost +addons.cost'
 async function adminView(id) {
   const [p, ads] = await Promise.all([
     Product.findById(id).select(PRIVATE).populate('category', 'name slug').lean(),
@@ -247,19 +275,38 @@ router.get('/:id/variant-usage', protect, asyncHandler(async (req, res) => {
   res.json(Object.fromEntries(rows.map((r) => [r._id, r.orders.length])))
 }))
 
+// private cost per unit of a variant: empty, or a number of at least 0 with at most 2 decimals
+function variantCostProblem(body) {
+  for (const v of body?.variants || []) {
+    const c = v?.cost
+    if (c === undefined || c === null || c === '') continue
+    const n = Number(c)
+    if (typeof c === 'boolean' || !Number.isFinite(n) || n < 0 || n > 1e6 || Math.abs(Math.round(n * 100) - n * 100) > 1e-6) {
+      return `Cost per unit of "${v.name}": enter an amount of 0 or more with at most 2 decimals (or leave it empty)`
+    }
+  }
+  return null
+}
+
 router.post('/', protect, asyncHandler(async (req, res) => {
-  const bad = optionTypesProblem(req.body)
+  const bad = optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
   if (bad) throw httpError(400, bad)
   const slug = await uniqueSlug(Product, req.body.slug || req.body.name?.en)
-  const doc = await Product.create({ ...req.body, slug })
+  const body = { ...req.body }
+  if (Array.isArray(body.addons)) body.addons = body.addons.length ? cleanAddons(body.addons) : undefined
+  else delete body.addons
+  const doc = await Product.create({ ...body, slug })
   invalidateSearch(); refreshBestSellers()
   res.status(201).json(await adminView(doc._id))
 }))
 
 router.put('/:id', protect, asyncHandler(async (req, res) => {
-  const bad = optionTypesProblem(req.body)
+  const bad = optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
   if (bad) throw httpError(400, bad)
   const update = { ...req.body }
+  // add-ons are only sent by the form when the product has (or had) some: other products are saved as before
+  if (Array.isArray(update.addons)) update.addons = cleanAddons(update.addons)
+  else delete update.addons
   if (update.slug) update.slug = await uniqueSlug(Product, update.slug, req.params.id)
   const doc = await Product.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after', runValidators: true })
   if (!doc) return res.status(404).json({ message: 'Product not found' })

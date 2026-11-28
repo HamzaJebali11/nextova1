@@ -7,6 +7,7 @@ import { optimizeImg } from '../../lib/image'
 import { cartMax, packLabel } from '../../lib/pricing'
 import { useStore } from '../storeContext'
 import { useCart } from '../../cart/cartContext'
+import AddonLines from './AddonLines'
 import Recommendations from './Recommendations'
 
 // Cart icon + quick view (header). Hover opens it on desktop, a tap or the keyboard toggles it.
@@ -14,7 +15,7 @@ import Recommendations from './Recommendations'
 // pricing code): line total = line price x quantity, total = cart subtotal. Nothing is recalculated here.
 export default function CartQuickView({ headerHidden = false }) {
   const { t, lang, pick, money, settings } = useStore()
-  const { items, count, subtotal, setQty, remove, setOpen: openDrawer } = useCart()
+  const { items, count, subtotal, setQty, remove, removeAddon, setOpen: openDrawer } = useCart()
   const navigate = useNavigate()
   const reduce = useReducedMotion()
   const [open, setOpen] = useState(false)
@@ -167,6 +168,7 @@ export default function CartQuickView({ headerHidden = false }) {
                           </div>
                         </div>
                       </div>
+                      <AddonLines line={i} onRemove={(id) => removeAddon(i.key, id)} className="mt-1" />
                       {i.giftQty > 0 && (
                         <div className="mt-2 flex items-center gap-2 rounded-xl bg-quiet p-2 text-xs">
                           {i.gift?.image && <img src={optimizeImg(i.gift.image, 80)} alt="" width={28} height={28} className="h-7 w-7 rounded-lg object-cover" />}

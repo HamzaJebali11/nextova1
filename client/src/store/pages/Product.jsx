@@ -33,6 +33,10 @@ import ShareButton from '../components/ShareButton'
 import BestSellerChip from '../components/BestSellerChip'
 import { liveProduct } from '../../lib/live'
 import { WhatsAppIcon } from '../components/icons'
+import AddonPicker, { AddonTotal } from '../components/AddonPicker'
+import { activeAddons, addonMax, addonPictures, addonSoldOut, isMust, loadAddonChoice, noteOf, saveAddonChoice } from '../../lib/addons'
+import { imgSrcSet } from '../../lib/image'
+import { GALLERY_SIZES } from '../../lib/prefetch'
 
 const r2 = (n) => Math.round(n * 100) / 100
 // a new number each time a picture is asked for (the gallery shows it even if it is the same picture again)
@@ -106,6 +110,37 @@ function ProductView({ product }) {
   const { addMany } = useCart()
   const [sp] = useSearchParams()
 
+  // paid add-ons (for example a pump): unticked by default; the choice survives pack, option, quantity and
+  // language changes, closing the order pop-up and a reload (kept for this tab, like the order form)
+  const addonList = activeAddons(product)
+  const [addonChoice, setAddonChoice] = useState(() => {
+    if (!addonList.length) return {}
+    const saved = loadAddonChoice(product._id)
+    const out = {}
+    for (const a of addonList) {
+      // "Without" (must choose) is kept as an explicit choice: 'no'
+      if (saved[a._id] === 'no' && isMust(a)) { out[a._id] = 'no'; continue }
+      const q = Math.min(Math.floor(Number(saved[a._id]) || 0), addonMax(a))
+      if (q > 0 && !addonSoldOut(a)) out[a._id] = q
+    }
+    return out
+  })
+  useEffect(() => { if (addonList.length) saveAddonChoice(product._id, addonChoice) }, [addonChoice, addonList.length, product._id])
+  // "Customer must choose": add-ons not answered yet (Add to cart / Order now wait for them)
+  const unanswered = addonList.filter((a) => isMust(a) && addonChoice[a._id] === undefined)
+  const [addonAlert, setAddonAlert] = useState(false)
+  const addonsBefore = addonList.filter((a) => a.position === 'before')
+  const addonsAfter = addonList.filter((a) => a.position !== 'before')
+  function ensureAddons() {
+    if (!unanswered.length) return true
+    setAddonAlert(true)
+    const group = document.querySelector(`[data-addon-group="${unanswered[0]._id}"]`)
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    group?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+    group?.querySelector('input')?.focus({ preventScroll: true })
+    return false
+  }
+
   const variants = product.variants || []
   // option types (Size, Color): each variant is one combination; empty for older products
   const types = optionTypesOf(product)
@@ -152,7 +187,11 @@ function ProductView({ product }) {
   const [parts, setParts] = useState(() => (grouped ? fitParts(product, types, [], startQty) : []))
   const [missing, setMissing] = useState(() => new Set()) // "unit:type" groups to highlight
   const groupEls = useRef({})
-  const [focus, setFocus] = useState(null)
+  // the gallery picture to show; after a reload with an add-on chosen: that add-on's picture (as before the reload)
+  const [focus, setFocus] = useState(() => {
+    const a = addonList.find((x) => addonChoice[x._id] > 0 && !addonSoldOut(x) && addonPictures(x).length)
+    return a ? { url: addonPictures(a)[0], n: nextFocus(), keep: true } : null
+  })
   const [notifyFor, setNotifyFor] = useState(null)
   const [formOpen, setFormOpen] = useState(false)
   const closeForm = useCallback(() => setFormOpen(false), [])
@@ -303,11 +342,26 @@ function ProductView({ product }) {
         },
       ]
 
-  const priced = repriceCart(lines)
+  const pricedProducts = repriceCart(lines)
 
   const total = r2(
-    priced.reduce((sum, line) => sum + line.price * line.qty, 0)
+    pricedProducts.reduce((sum, line) => sum + line.price * line.qty, 0)
   )
+
+  // the ticked add-ons ride on the first line (flat price, once per order line, not per piece)
+  const chosenAddons = addonList
+    .filter((a) => addonChoice[a._id] > 0 && !addonSoldOut(a))
+    .map((a) => ({ id: a._id, qty: addonChoice[a._id], price: a.price, name: a.name, image: addonPictures(a)[0], max: addonMax(a), ...(isMust(a) ? { must: true } : {}) }))
+  // "Without <add-on>": an explicit answer, saved on the line (no price, no stock)
+  const declinedAddons = addonList.filter((a) => isMust(a) && addonChoice[a._id] === 'no').map((a) => ({ id: a._id, name: a.name }))
+  const priced = chosenAddons.length || declinedAddons.length
+    ? pricedProducts.map((line, i) => (i === 0 ? {
+      ...line, ...(chosenAddons.length ? { addons: chosenAddons } : {}), ...(declinedAddons.length ? { declined: declinedAddons } : {}),
+    } : line))
+    : pricedProducts
+  const extrasTotal = r2(chosenAddons.reduce((s, a) => s + a.price * a.qty, 0))
+  // product total + add-ons (shown on Order now and in the sticky bar; the value sent to the Pixel)
+  const grandTotal = r2(total + extrasTotal)
 
   const gifts = priced.reduce(
     (sum, line) => sum + (line.giftQty || 0),
@@ -354,11 +408,54 @@ function ProductView({ product }) {
     ? ((angle.bullets?.[lang]?.length ? angle.bullets[lang] : angle.bullets?.en) || []).filter((b) => b && b.trim())
     : []
 
-  const galleryImages = [
-    ...(angle?.image ? [{ url: angle.image }] : []),
-    ...images.filter((im) => im.url !== angle?.image),
-    ...extra.map((url) => ({ url })),
-  ]
+  // the gallery: the angle picture first, the product pictures, the pictures of the CHOSEN add-ons (only while chosen,
+  // named after the add-on), then the variant pictures (every picture once)
+  const galleryOf = (choice) => {
+    const own = [...(angle?.image ? [{ url: angle.image }] : []), ...images.filter((im) => im.url !== angle?.image)]
+    const seen = new Set(own.map((im) => im.url))
+    const add = []
+    for (const a of addonList) {
+      if (!(choice[a._id] > 0) || addonSoldOut(a)) continue
+      for (const url of addonPictures(a)) if (!seen.has(url)) { seen.add(url); add.push({ url, alt: pick(a.name) }) }
+    }
+    return [...own, ...add, ...extra.filter((url) => !seen.has(url)).map((url) => ({ url }))]
+  }
+  const galleryImages = galleryOf(addonChoice)
+
+  // choosing "With <add-on>" shows its picture (the variant mechanism); "Without" / unticking goes back to the
+  // picture shown before, else the variant picture, else the first picture
+  const shownUrl = useRef(null)
+  const restoreUrl = useRef(null)
+  const onShow = useCallback((url) => { shownUrl.current = url }, [])
+  function changeAddons(next) {
+    const had = (a) => addonChoice[a._id] > 0 && !addonSoldOut(a)
+    const has = (a) => next[a._id] > 0 && !addonSoldOut(a)
+    const added = addonList.find((a) => has(a) && !had(a) && addonPictures(a).length)
+    const removed = addonList.some((a) => had(a) && !has(a) && addonPictures(a).length)
+    setAddonChoice(next)
+    if (added) {
+      if (restoreUrl.current === null) restoreUrl.current = shownUrl.current
+      setFocus({ url: addonPictures(added)[0], n: nextFocus(), keep: true })
+    } else if (removed) {
+      const urls = new Set(galleryOf(next).map((im) => im.url))
+      const variantPic = variants.find((v) => v.name === unitPicks[0])?.image
+      const target = [restoreUrl.current, variantPic, galleryOf(next)[0]?.url].find((u) => u && urls.has(u))
+      if (!addonList.some((a) => has(a) && addonPictures(a).length)) restoreUrl.current = null
+      if (target) setFocus({ url: target, n: nextFocus(), keep: true })
+    }
+  }
+  // the first picture of each add-on is loaded as soon as the card is on the page, so the switch is instant
+  const preload = addonList.map((a) => addonPictures(a)[0]).filter(Boolean).join('|')
+  useEffect(() => {
+    if (!preload) return
+    const links = preload.split('|').map((url) => {
+      const l = document.createElement('link')
+      l.rel = 'preload'; l.as = 'image'; l.setAttribute('imagesrcset', imgSrcSet(url)); l.setAttribute('imagesizes', GALLERY_SIZES)
+      document.head.appendChild(l)
+      return l
+    })
+    return () => links.forEach((l) => l.remove())
+  }, [preload])
 
   // Saving shown once, on the main picture (display only; no price is changed here)
   const hasPacks = packOffers.length > 0
@@ -433,6 +530,7 @@ function ProductView({ product }) {
 
   function addToCart(e) {
     if (!ensureChosen()) return
+    if (!ensureAddons()) return
     const lines = priced
     const button = e?.currentTarget
 
@@ -450,7 +548,7 @@ function ProductView({ product }) {
       content_ids: [product._id],
       content_name: product.name?.en || '',
       content_type: 'product',
-      value: total,
+      value: grandTotal,
       currency: 'QAR',
     })
   }
@@ -471,6 +569,7 @@ function ProductView({ product }) {
   function openForm() {
     if (out) return
     if (!ensureChosen()) return
+    if (!ensureAddons()) return // the sticky bar button comes here too: it scrolls to the choice
     setFormOpen(true)
 
     if (checkoutTracked.current === product._id) return
@@ -478,7 +577,7 @@ function ProductView({ product }) {
     track('InitiateCheckout', {
       content_ids: [product._id],
       content_type: 'product',
-      value: total,
+      value: grandTotal,
       num_items: priced.reduce((n, line) => n + line.qty, 0),
       currency: 'QAR',
     })
@@ -507,6 +606,8 @@ function ProductView({ product }) {
           videoPosition={product.videoPosition}
           alt={pick(product.name)}
           focus={focus}
+          onShow={onShow}
+          keepThumbs={addonList.some((x) => !addonSoldOut(x) && addonPictures(x).length > 0)}
           badge={
             savePct > 0 || event ? (
               <div className="absolute start-3 top-3 z-[var(--z-content)] flex max-w-[70%] flex-wrap gap-2">
@@ -593,11 +694,38 @@ function ProductView({ product }) {
               </p>
             )}
 
+            {/* "not included" notes under the price / pack prices (the place stays when hidden: no jump) */}
+            {!out && !hasPacks && addonList.some((a) => a.showNote) && (
+              <div className="-mt-2 flex flex-col gap-0.5" data-addon-notes>
+                {addonList.filter((a) => a.showNote).map((a) => (
+                  <p key={a._id} className={`text-sm font-medium text-gray-700 ${addonChoice[a._id] > 0 ? 'invisible' : ''}`} aria-hidden={addonChoice[a._id] > 0}>
+                    {noteOf(a, lang)}
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {/* add-ons placed before the pack cards */}
+            {!out && addonsBefore.length > 0 && (
+              <AddonPicker addons={addonsBefore} choice={addonChoice} onChange={changeAddons} alert={addonAlert} showTotal={false} />
+            )}
+
             {!out && (
               <PackOffers base={grouped ? cardBase : product.price} compareAt={grouped ? compareAt : product.compareAtPrice}
                 packs={grouped ? cardPacks : packOffers}
                 qty={safeQty} max={maxQty} onPick={changeQty} />
             )}
+            {/* "not included" notes under the pack prices (the place stays when hidden: no jump) */}
+            {!out && hasPacks && addonList.some((a) => a.showNote) && (
+              <div className="-mt-2 flex flex-col gap-0.5" data-addon-notes>
+                {addonList.filter((a) => a.showNote).map((a) => (
+                  <p key={a._id} className={`text-sm font-medium text-gray-700 ${addonChoice[a._id] > 0 ? 'invisible' : ''}`} aria-hidden={addonChoice[a._id] > 0}>
+                    {noteOf(a, lang)}
+                  </p>
+                ))}
+              </div>
+            )}
+
 
             {/* more than the largest pack: any number of pieces (priced by the pack rule, lib/pricing.js priceFor) */}
             {!out && hasPacks && (() => {
@@ -665,6 +793,13 @@ function ProductView({ product }) {
             )}
           </div>
 
+          {/* paid add-ons: under the packs and options, above Order now (the total line always stays here) */}
+          {!out && addonsAfter.length > 0 && (
+            <AddonPicker addons={addonsAfter} choice={addonChoice} onChange={changeAddons} alert={addonAlert}
+              productTotal={showFrom ? 0 : total} extraTotal={extrasTotal} />
+          )}
+          {!out && addonList.length > 0 && !addonsAfter.length && <AddonTotal productTotal={showFrom ? 0 : total} extra={extrasTotal} />}
+
           {/* 3. actions */}
           <div className="flex flex-col gap-2">
             {/* quantity + Add to cart: with packs, the packs ARE the quantity (no separate selector) */}
@@ -687,7 +822,7 @@ function ProductView({ product }) {
             <button ref={ctaRef} onClick={openForm} disabled={out}
               className="btn-primary-glass min-h-14 w-full px-4 py-4 text-[17px]">
               <Zap size={20} aria-hidden="true" />
-              {out ? t('outOfStock') : `${t('orderShort')} · ${showFrom ? fromText : money(total)}`}
+              {out ? t('outOfStock') : `${t('orderShort')} · ${showFrom ? fromText : money(grandTotal)}`}
             </button>
 
             {waHref && (
@@ -749,8 +884,8 @@ function ProductView({ product }) {
         >
           <div className="nx-sticky-inner glass glass-float flex items-center gap-3 rounded-2xl p-2.5 ps-4">
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-xs text-gray-600">{(hasPacks && safeQty > 1 ? `${packLabel(safeQty, lang)} · ` : '')}{t('total')}</div>
-              <div className="text-lg font-extrabold">{showFrom ? fromText : money(total)}</div>
+              <div className="truncate text-xs text-gray-600">{(hasPacks && safeQty > 1 ? `${packLabel(safeQty, lang)} · ` : '')}{chosenAddons.length ? `+ ${chosenAddons.map((a) => pick(a.name)).join(', ')} · ` : ''}{t('total')}</div>
+              <div className="text-lg font-extrabold">{showFrom ? fromText : money(grandTotal)}</div>
             </div>
             <button onClick={openForm}
               className="btn-primary-glass ms-auto flex-1 px-5 sm:max-w-xs">

@@ -177,6 +177,9 @@ export default function Products() {
                   <td className="p-3 text-end">
                     <b>{money(p.realCost ?? p.costPrice ?? 0)}</b>
                     {p.adPerUnit > 0 && <div className="text-[11px] text-gray-500">+{money(p.adPerUnit)} ads</div>}
+                    {Object.keys(p.variantCosts || {}).length > 0 && (
+                      <div className="text-[11px] text-gray-500" title="Base cost of the variants that have their own cost">variants: {Object.values(p.variantCosts).map((c) => money(c)).join(' / ')}</div>
+                    )}
                     {p.needsUnits && <div className="text-[11px] font-semibold text-red-600">Set units purchased</div>}
                   </td>
                   <td className={`p-3 text-end font-semibold ${profit < 0 ? 'text-red-700' : 'text-ink'}`}>

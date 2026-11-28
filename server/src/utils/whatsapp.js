@@ -21,7 +21,11 @@ export async function sendOrderWhatsApp(order) {
   const to = String(order.customer.phone).replace(/\D/g, '')
   const firstName = clean(String(order.customer.name).split(/\s+/)[0], 30) || 'there'
   const products =
-    clean(order.items.filter((i) => i.price > 0).map((i) => i.name).slice(0, 3).join(', '), 80) || 'your order'
+    clean(order.items.filter((i) => i.price > 0).map((i) => {
+      // the add-on choice next to the product: "Vacuum bags (with Electric pump)" / "(without Electric pump)"
+      const c = [...(i.addons || []).map((a) => `with ${a.name}`), ...(i.declined || []).map((d) => `without ${d.name}`)]
+      return c.length ? `${i.name} (${c.join(', ')})` : i.name
+    }).slice(0, 3).join(', '), 80) || 'your order'
 
   const res = await fetch(`https://graph.facebook.com/${version}/${phoneId}/messages`, {
     signal: AbortSignal.timeout(10000), // a provider that never answers must not hang the request (10 s)

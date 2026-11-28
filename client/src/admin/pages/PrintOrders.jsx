@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { addressParts } from '../../lib/address'
+import { packLines } from '../../lib/addonChoice'
 import { routeSort } from '../../lib/deliveryRoute'
 
 // Printable packing slips (A4, 2 per page) and labels (100 x 150 mm, or A4 with 4 per page).
@@ -9,11 +10,11 @@ import { routeSort } from '../../lib/deliveryRoute'
 // (zone number, then oldest first).
 const money = (n) => `QAR ${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
 const day = (d) => new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Qatar' })
-const lines = (o) => (o.items || []).map((i) => ({
+const lines = (o) => (o.items || []).flatMap((i) => [{
   qty: i.qty,
   text: `${i.name}${i.variantName ? ` (${i.variantName})` : ''}`,
   gift: i.price === 0,
-}))
+}, ...packLines(i).map((text) => ({ qty: '', text, gift: false, bold: true }))])
 const units = (o) => (o.items || []).reduce((n, i) => n + (i.qty || 0), 0)
 
 const PAGE_CSS = {
@@ -54,7 +55,7 @@ function Slip({ o, store }) {
         <thead><tr className="border-b border-black text-start text-[11px] uppercase"><th className="w-12 py-1 text-start">Qty</th><th className="py-1 text-start">Item (option)</th><th className="w-8 py-1">✓</th></tr></thead>
         <tbody>
           {lines(o).map((l, i) => (
-            <tr key={i} className="border-b border-gray-400"><td className="py-1 text-lg font-bold">{l.qty}</td><td className="py-1">{l.text}{l.gift ? ' · FREE GIFT' : ''}</td><td className="py-1"><span className="inline-block h-4 w-4 border border-black" /></td></tr>
+            <tr key={i} className="border-b border-gray-400"><td className="py-1 text-lg font-bold">{l.qty}</td><td className="py-1">{l.bold ? <b className="text-base" data-pack-choice>{l.text}</b> : l.text}{l.gift ? ' · FREE GIFT' : ''}</td><td className="py-1"><span className="inline-block h-4 w-4 border border-black" /></td></tr>
           ))}
         </tbody>
       </table>
@@ -69,7 +70,9 @@ function Slip({ o, store }) {
 
 function Label({ o }) {
   const c = o.customer || {}
-  const short = lines(o).map((l) => `${l.qty}× ${l.text}${l.gift ? ' (gift)' : ''}`).join(', ')
+  const short = lines(o).map((l, i) => (
+    <span key={i}>{i > 0 && ', '}{l.bold ? <b data-pack-choice>{l.text}</b> : `${l.qty}× ${l.text}${l.gift ? ' (gift)' : ''}`}</span>
+  ))
   return (
     <article className="label">
       <div className="border-b-2 border-black pb-1 text-center text-[34px] font-extrabold leading-tight">{o.orderNumber}</div>

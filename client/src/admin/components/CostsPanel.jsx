@@ -4,8 +4,10 @@ import { money } from '../../lib/constants'
 export default function CostsPanel({ order, onChanged }) {
   // today's real cost per unit (base cost + product ads per unit); the cost saved on the order if the product was deleted
   const cogs = Math.round(order.items.reduce((s, i) => s + (i.realCost ?? i.cost ?? 0) * i.qty, 0) * 100) / 100
+  // paid add-ons: the cost saved on the order (no ads on them)
+  const addonCost = Math.round(order.items.reduce((s, i) => s + (i.addons || []).reduce((t, a) => t + (a.cost || 0) * a.qty, 0), 0) * 100) / 100
   const ship = order.shippingCost || 0
-  const profit = Math.round((order.total - cogs - ship) * 100) / 100
+  const profit = Math.round((order.total - cogs - addonCost - ship) * 100) / 100
 
   async function save(v) {
     try {
@@ -21,6 +23,7 @@ export default function CostsPanel({ order, onChanged }) {
       <div className="space-y-1">
         <div className="flex justify-between"><span>Revenue (incl. delivery fee)</span><span>{money(order.total)}</span></div>
         <div className="flex justify-between"><span>Product real cost (incl. product ads)</span><span>− {money(cogs)}</span></div>
+        {addonCost > 0 && <div className="flex justify-between"><span>Add-on cost</span><span>− {money(addonCost)}</span></div>}
         <div className="flex items-center justify-between">
           <span>Shipping cost (what you pay)</span>
           <input key={ship} type="number" min="0" defaultValue={ship}

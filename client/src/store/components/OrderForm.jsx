@@ -11,6 +11,7 @@ import { AREAS } from '../areas'
 import { useStore } from '../storeContext'
 import { friendlyError } from '../friendlyError'
 import { isValidQatarPhone, toLocalDigits } from '../../lib/phone'
+import { addonsTotalOf } from '../../lib/addons'
 
 const EMPTY = { name: '', phone: '', area: '', zone: '', street: '', building: '', address: '', notes: '', website: '' }
 const DRAFT = 'nx_order_draft' // what the customer typed, kept for this tab until the order is placed
@@ -46,7 +47,7 @@ const inputCls = (err) =>
 
 // lines: [{ productId, variantName, qty, price }]
 export default function OrderForm({ lines, onPlaced }) {
-  const { t, lang, money, settings } = useStore()
+  const { t, lang, money, settings, pick } = useStore()
   const navigate = useNavigate()
   // the form comes back filled after closing the pop-up, a reload or a failed request (never lost)
   const [f, setF] = useState(loadDraft)
@@ -72,8 +73,11 @@ export default function OrderForm({ lines, onPlaced }) {
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0)
   const percent = settings.exitOffer?.enabled && hasOffer() ? Number(settings.exitOffer.percent) || 0 : 0
   const discount = percent ? Math.round(subtotal * percent) / 100 : 0
-  const delivery = deliveryFor(subtotal - discount, settings)
-  const total = subtotal - discount + delivery
+  // paid add-ons: never discounted, they count toward free delivery (same rule as the server)
+  const extras = addonsTotalOf(lines)
+  const extraLines = lines.flatMap((l) => l.addons || [])
+  const delivery = deliveryFor(Math.round((subtotal - discount + extras) * 100) / 100, settings)
+  const total = subtotal - discount + extras + delivery
   const linesKey = lines.map((l) => `${l.productId}|${l.variantName || ''}|${l.qty}`).join(',')
 
   // remember an unfinished order once a valid phone number has been typed
@@ -88,7 +92,7 @@ export default function OrderForm({ lines, onPlaced }) {
         name: f.name.trim() || undefined,
         area: AREAS.find((a) => a.id === f.area)?.en,
         items: current.map((l) => ({ productId: l.productId, variantName: l.variantName || undefined, qty: l.qty })),
-        total: Math.round(current.reduce((s, l) => s + l.price * l.qty, 0) * 100) / 100,
+        total: Math.round((current.reduce((s, l) => s + l.price * l.qty, 0) + addonsTotalOf(current)) * 100) / 100,
         utm: getUtm(),
         angle: getAngle(),
         website: f.website,
@@ -135,7 +139,12 @@ export default function OrderForm({ lines, onPlaced }) {
             address: f.address.trim() || undefined,
             notes: f.notes.trim() || undefined,
           },
-          items: lines.map((l) => ({ productId: l.productId, variantName: l.variantName || undefined, qty: l.qty })),
+          items: lines.map((l) => ({
+            productId: l.productId, variantName: l.variantName || undefined, qty: l.qty,
+            // add-ons: only the id and quantity (the server takes the price and name from the database)
+            ...(l.addons?.length ? { addons: l.addons.map((a) => ({ id: a.id, qty: a.qty })) } : {}),
+            ...(l.declined?.length ? { declined: l.declined.map((d) => d.id) } : {}),
+          })),
           offer: percent > 0 ? true : undefined,
           source: 'website',
           utm: getUtm(),
@@ -153,7 +162,14 @@ export default function OrderForm({ lines, onPlaced }) {
       try { sessionStorage.removeItem(DRAFT) } catch { /* optional */ }
       // the thank-you page leaves these products out of "add more" (this tab only; nothing is sent anywhere)
       try {
-        sessionStorage.setItem('nx_last_order', JSON.stringify({ n: res.orderNumber, ids: lines.map((l) => l.productId) }))
+        sessionStorage.setItem('nx_last_order', JSON.stringify({
+          n: res.orderNumber, ids: lines.map((l) => l.productId),
+          // the add-on choices, shown on the confirmation page ("With …" / "Without …")
+          choices: lines.flatMap((l) => [
+            ...(l.addons || []).map((a) => ({ name: a.name, qty: a.qty, amount: Math.round(a.price * a.qty * 100) / 100 })),
+            ...(l.declined || []).map((d) => ({ name: d.name, no: true })),
+          ]),
+        }))
       } catch { /* optional */ }
       onPlaced?.()
       navigate(`/order-success?n=${encodeURIComponent(res.orderNumber)}&t=${res.total}`)
@@ -218,6 +234,11 @@ export default function OrderForm({ lines, onPlaced }) {
 
       <div className="glass space-y-1 rounded-2xl p-4 text-sm">
         <div className="flex justify-between"><span>{t('subtotal')}</span><span>{money(subtotal)}</span></div>
+        {extraLines.map((a, i) => (
+          <div key={`${a.id}-${i}`} className="flex justify-between" data-total-addon>
+            <span>{t('addonWith').replace('{name}', `${a.qty > 1 ? `${a.qty} × ` : ''}${pick(a.name)}`)}</span><span dir="ltr">+ {money(Math.round(a.price * a.qty * 100) / 100)}</span>
+          </div>
+        ))}
         {discount > 0 && (
           <div className="flex justify-between text-ink font-semibold">
             <span>{t('discountLine').replace('{n}', percent)}</span><span>− {money(discount)}</span>

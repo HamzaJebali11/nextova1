@@ -15,12 +15,13 @@ import { WhatsAppState } from '../components/OrderBadges'
 import { WhatsAppIcon } from '../../store/components/icons'
 import { FilterChip, PageHeader, SearchBox, SidePanel, Tag, Toolbar } from '../components/ListKit'
 import { btn } from '../components/listStyles'
+import { packLines } from '../../lib/addonChoice'
 import { FilterMenu, ProductPicker } from '../components/FilterMenu'
 
 const OPEN = ['new', 'confirmed', 'processing', 'out_for_delivery']
 const sum = (list) => list.reduce((total, o) => total + (Number(o.total) || 0), 0)
 const itemsText = (o) =>
-  (o.items || []).map((i) => `${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}${i.price === 0 && !/free gift/.test(i.name) ? ' (free gift)' : ''}`)
+  (o.items || []).flatMap((i) => [`${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}${i.price === 0 && !/free gift/.test(i.name) ? ' (free gift)' : ''}`, ...packLines(i).map((text) => ({ text, bold: true }))])
 
 function mapLink(order) {
   if (order.location?.url) return order.location.url
@@ -223,7 +224,7 @@ export default function DeliverySheet() {
             {c.address && <div className="mt-1">{c.address}</div>}
             {c.notes && <div className="italic text-gray-500">"{c.notes}"</div>}
           </div>
-          <ul className="text-sm text-gray-700">{itemsText(o).map((line, i) => <li key={i}>• {line}</li>)}</ul>
+          <ul className="text-sm text-gray-700">{itemsText(o).map((line, i) => <li key={i}>• {typeof line === 'string' ? line : <b data-pack-choice>{line.text}</b>}</li>)}</ul>
           <div className="text-end">
             <div className="text-xs text-gray-500">Amount to collect</div>
             <div className="text-xl font-extrabold">{money(o.total)}</div>
@@ -271,9 +272,11 @@ export default function DeliverySheet() {
         ) : (
           <ul className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
             {prepare.map((p) => (
-              <li key={`${p.name}|${p.variant}|${p.gift}`} className="flex items-baseline justify-between gap-3 border-b border-dashed py-1">
-                <span>{p.name}{p.variant && <span className="text-gray-600"> · {p.variant}</span>}{p.gift && <span className="text-gray-600"> · free gift</span>}</span>
-                <b className="whitespace-nowrap">{p.units} unit{p.units === 1 ? '' : 's'}</b>
+              <li key={`${p.name}|${p.variant}|${p.gift}|${p.addon ? 'addon' : ''}|${p.declined ? 'no' : ''}`} className="flex items-baseline justify-between gap-3 border-b border-dashed py-1">
+                {p.addon
+                  ? <b data-prepare-choice>{String(p.name).toUpperCase()}: {p.declined ? 'NO' : 'YES'}</b>
+                  : <span>{p.name}{p.variant && <span className="text-gray-600"> · {p.variant}</span>}{p.gift && <span className="text-gray-600"> · free gift</span>}</span>}
+                <b className="whitespace-nowrap">{p.declined ? `${p.orders} order${p.orders === 1 ? '' : 's'}` : `${p.units} unit${p.units === 1 ? '' : 's'}`}</b>
               </li>
             ))}
           </ul>
@@ -383,7 +386,7 @@ export default function DeliverySheet() {
               <div className="flex justify-between gap-3"><dt className="text-gray-500">Amount to collect</dt><dd className="text-lg font-extrabold">{money(panel.total)}</dd></div>
             </dl>
             <h3 className="mb-1 font-semibold">Items</h3>
-            <ul className="mb-4 text-sm">{itemsText(panel).map((l, i) => <li key={i}>• {l}</li>)}</ul>
+            <ul className="mb-4 text-sm">{itemsText(panel).map((l, i) => <li key={i}>• {typeof l === 'string' ? l : <b>{l.text}</b>}</li>)}</ul>
             {actions(panel)}
           </SidePanel>
         )}

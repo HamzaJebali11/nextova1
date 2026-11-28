@@ -60,10 +60,18 @@ function variantCostsOf(p) {
   return out
 }
 
-// real cost per unit of one product line: the combination's own cost (when filled in) or the product's
+// real cost per unit of one product line: the variant's own cost (when filled in) or the product's.
+// A product that has variant costs and whose variant was renamed or removed since the order: the base cost
+// saved on the order line (the variant's cost at the time) + today's ads per unit. Products without variant
+// costs are not affected (as before: the product's real cost).
 function costOfLine(c, item) {
   const own = item?.variantName ? c.variantCosts?.[item.variantName] : undefined
-  return own === undefined ? { realCost: c.realCost, baseCost: c.baseCost } : { realCost: r2(own + c.adPerUnit), baseCost: own }
+  if (own !== undefined) return { realCost: r2(own + c.adPerUnit), baseCost: own }
+  const gone = item?.variantName && c.variantNames && !c.variantNames.has(item.variantName)
+  if (gone && Object.keys(c.variantCosts || {}).length && Number.isFinite(Number(item.cost)) && item.cost !== null && item.cost !== undefined) {
+    return { realCost: r2(Number(item.cost) + c.adPerUnit), baseCost: r2(Number(item.cost)) }
+  }
+  return { realCost: c.realCost, baseCost: c.baseCost }
 }
 
 // Map(productId -> realCostOf(...)) for the given ids (or every product)
@@ -73,7 +81,7 @@ export async function realCostMap(ids) {
     Product.find(valid ? { _id: { $in: valid } } : {}).select('+costPrice stock soldCount unitsPurchased variants.name variants.cost').lean(),
     adTotalsByProduct(),
   ])
-  return new Map(products.map((p) => [String(p._id), realCostOf(p, ads[String(p._id)] || 0)]))
+  return new Map(products.map((p) => [String(p._id), { ...realCostOf(p, ads[String(p._id)] || 0), variantNames: new Set((p.variants || []).map((v) => v.name)) }]))
 }
 
 // cost of one order line: today's real cost of the product, or the cost saved on the order

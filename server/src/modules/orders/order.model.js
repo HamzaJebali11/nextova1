@@ -24,6 +24,25 @@ const itemSchema = new mongoose.Schema({
   cost: { type: Number, default: 0 },   // your cost per unit, saved at the time of the order
   qty: { type: Number, min: 1 },
   image: String,
+  // paid add-ons chosen with this line (see utils/addons.js). Older orders and lines without add-ons have none.
+  addons: {
+    type: [{
+      addon: { type: mongoose.Schema.Types.ObjectId }, // the add-on id on the product
+      name: String, // English name at the time of the order
+      nameAr: String,
+      price: Number, // flat price per add-on at the time of the order
+      cost: { type: Number, default: 0 }, // your cost per add-on at the time of the order
+      qty: { type: Number, min: 1 },
+      tracked: Boolean, // its (limited) stock was taken: given back once when the order is closed
+      _id: false,
+    }],
+    default: undefined,
+  },
+  // add-ons the customer explicitly said NO to ("Without electric pump"): no price, no cost, no stock effect
+  declined: {
+    type: [{ addon: { type: mongoose.Schema.Types.ObjectId }, name: String, nameAr: String, _id: false }],
+    default: undefined,
+  },
 }, { _id: false })
 
 const orderSchema = new mongoose.Schema({
@@ -39,7 +58,8 @@ const orderSchema = new mongoose.Schema({
     notes: String,
   },
   items: [itemSchema],
-  subtotal: Number,
+  subtotal: Number, // the products (add-ons are not in it)
+  addonsTotal: Number, // paid add-ons (only on orders that have some): total = subtotal - discount + addonsTotal + deliveryFee
   discount: { type: Number, default: 0 },
   deliveryFee: { type: Number, default: 0 },
   total: Number,
