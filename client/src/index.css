@@ -12,9 +12,6 @@
      accent #2563EB  the only highlight, ALWAYS with WHITE text on it (contrast 5.2:1; hover 6.7:1).
        Blue text on white is also fine (5.2:1), but the highlight is used as a background.
        Storefront: saving %, "In stock", Order now (+ sticky button), price per unit. Admin: Save buttons only. */
-  /* extra breakpoints for wide screens (Step 42): wide = 1440px, ultra = 1920px (rem, so they sort after lg / xl) */
-  --breakpoint-wide: 90rem;
-  --breakpoint-ultra: 120rem;
   --color-ink: #111111;
   --color-paper: #F6F4F1;
   --color-accent: #2563EB;
@@ -77,11 +74,15 @@ body {
   color: var(--color-ink);
 }
 
-/* ---- Page container (Step 42): every storefront section uses .nx-page ----
-   Fluid: full width with side padding; capped at 1920px only so very wide screens do not stretch forever. */
+/* ---- Page container: every storefront section uses .nx-page (header, banners, hero, sections, footer) ----
+   Centred, as before the full-width change (git 74ec2eb^: "mx-auto max-w-[1180px] px-4 md:px-6"): 1180px wide
+   including the side padding, 16px padding on phones, 24px from 768px. Wider screens: plain white on both sides. */
 :root {
-  --page-max: 1920px;                    /* widest content; wider screens keep it centred */
-  --page-pad: clamp(16px, 3vw, 56px);    /* side padding: 16px on phones up to 56px on big screens */
+  --page-max: 1180px;
+  --page-pad: 16px;
+}
+@media (min-width: 768px) {
+  :root { --page-pad: 24px; }
 }
 .nx-page {
   width: 100%;
@@ -140,6 +141,12 @@ body:has(.nx-overlay:not([inert]), .nx-cart-dim) .nx-sticky-bar[data-show='true'
 .nx-wa { transition: bottom 250ms ease; }
 body:has(.nx-sticky-bar[data-show='true']):not(:has(.nx-overlay:not([inert]), .nx-cart-dim)) .nx-wa {
   bottom: calc(96px + env(safe-area-inset-bottom));
+}
+@media (max-width: 767px) {
+  /* phones: the sticky bar is ~56px, so the button sits just above it */
+  body:has(.nx-sticky-bar[data-show='true']):not(:has(.nx-overlay:not([inert]), .nx-cart-dim)) .nx-wa {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
 }
 @media (prefers-reduced-motion: reduce) { .nx-wa { transition: none; } }
 
@@ -351,3 +358,87 @@ body:has(.nx-overlay:not([inert])) .nx-toast { visibility: hidden; }
   .nx-fade-down, .nx-fade-up { isolation: isolate; }
 }
 
+
+/* ---- Phones (Task 4): lighter and tighter. Real sizes in one place (no zoom, no transform: scale); rem, so the
+   phone's text-size setting still works; pinch-zoom stays on. Desktop (768px and up) is not touched. ---- */
+@media (max-width: 767px) {
+  .nx-store {
+    font-size: 0.9375rem;               /* 15px base text */
+    line-height: 1.4;
+    /* softer glass shadows on phones */
+    --glass-shadow-lift: 0 8px 22px rgba(17,17,17,0.07), 0 2px 6px rgba(17,17,17,0.05);
+    --glass-shadow: 0 4px 14px rgba(17,17,17,0.07);
+  }
+  .nx-store .btn-primary-glass { min-height: 44px; font-size: 0.9375rem; }
+  .nx-store .glass-btn { min-height: 44px; font-size: 0.875rem; }
+  .nx-hero-title { font-size: 28px; line-height: 1.12; }
+  .nx-glass-name { font-size: 22px; }
+  .nx-glass-title { padding: 14px 16px; border-radius: 20px; }
+  .nx-glass-count { font-size: 13px; }
+  .nx-hero { padding: 12px; }
+  /* long words (product names, Arabic, prices) wrap instead of overflowing */
+  .nx-store :is(h1, h2, h3, p, li, td, label, dd, dt) { overflow-wrap: anywhere; }
+}
+
+/* ---- Admin motion (Task 5b). Tokens: admin/motion.js (150ms press, 250-350ms entrances, ease (0.22,1,0.36,1)).
+   Only transform and opacity; once on mount (refreshes re-use the DOM, so nothing animates again). ---- */
+.nx-admin { --a-ease: cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes nx-a-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes nx-a-row { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes nx-a-fade { from { opacity: 1; } to { opacity: 0; } }
+@keyframes nx-a-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes nx-a-check { from { opacity: 0; transform: scale(0.6); } 30% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } to { opacity: 0; } }
+@keyframes nx-a-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+/* KPI and chart cards: staggered 50 ms */
+.nx-a-stagger > * { animation: nx-a-in 300ms var(--a-ease) both; }
+.nx-a-stagger > :nth-child(2) { animation-delay: 50ms; } .nx-a-stagger > :nth-child(3) { animation-delay: 100ms; }
+.nx-a-stagger > :nth-child(4) { animation-delay: 150ms; } .nx-a-stagger > :nth-child(5) { animation-delay: 200ms; }
+.nx-a-stagger > :nth-child(6) { animation-delay: 250ms; } .nx-a-stagger > :nth-child(n+7) { animation-delay: 300ms; }
+/* table rows: the first 12 rows only, 20 ms apart (huge tables: the rest just appear) */
+.nx-admin tbody.nx-a-rows > tr:nth-child(-n+12) { animation: nx-a-row 250ms var(--a-ease) both; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(2) { animation-delay: 20ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(3) { animation-delay: 40ms; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(4) { animation-delay: 60ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(5) { animation-delay: 80ms; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(6) { animation-delay: 100ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(7) { animation-delay: 120ms; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(8) { animation-delay: 140ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(9) { animation-delay: 160ms; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(10) { animation-delay: 180ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(11) { animation-delay: 200ms; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(12) { animation-delay: 220ms; }
+/* a new order row flashes softly once (a fading overlay, opacity only) */
+.nx-admin tr.nx-a-flash > td { position: relative; }
+.nx-admin tr.nx-a-flash > td::after { content: ''; position: absolute; inset: 0; background: rgba(37, 99, 235, 0.14); pointer-events: none; animation: nx-a-fade 1.6s var(--a-ease) forwards; }
+/* the live visitors number: a gentle pulse when it changes */
+.nx-a-pulse { display: inline-block; animation: nx-a-pulse 450ms var(--a-ease); }
+/* a short check mark after a status change */
+.nx-a-check { display: inline-grid; animation: nx-a-check 1.4s var(--a-ease) forwards; }
+/* skeletons: a soft shimmer, same size as the content */
+.nx-admin .nx-a-skel { position: relative; overflow: hidden; background: #F1F0EE; }
+.nx-admin .nx-a-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent); animation: nx-a-shimmer 1.3s linear infinite; }
+/* buttons: subtle press and hover */
+.nx-admin :is(button, a) { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 150ms; transition-timing-function: var(--a-ease); }
+.nx-admin button:active:not(:disabled) { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) {
+  .nx-a-stagger > *, .nx-admin tbody.nx-a-rows > tr { animation-name: nx-a-in-fade; }
+  .nx-a-pulse { animation: none; }
+  .nx-admin button:active:not(:disabled) { transform: none; }
+  .nx-admin .nx-a-skel::after { animation: none; }
+}
+@keyframes nx-a-in-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- Storefront motion (Task 7): one set of tokens, the same curve as the admin (EASE in admin/motion.js) ----
+   Rules: only opacity / transform (no layout shift), nothing on the first screen of the first load (LCP untouched),
+   everything off with "reduce motion". */
+:root {
+  --nx-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --nx-dur-press: 120ms;
+  --nx-dur-enter: 240ms;
+  --nx-dur-panel: 320ms;
+}
+/* page change inside the store: a short fade (opacity only: a transform here would move the fixed buy bar) */
+@keyframes nx-route-in { from { opacity: 0; } to { opacity: 1; } }
+.nx-route-in { animation: nx-route-in var(--nx-dur-enter) var(--nx-ease) both; }
+/* press feedback on the main buttons */
+.nx-store :is(.btn-primary-glass, .glass-btn):not(:disabled):active { transform: scale(0.97); transition-duration: var(--nx-dur-press); }
+@media (prefers-reduced-motion: reduce) {
+  .nx-route-in { animation: none; }
+  .nx-store :is(.btn-primary-glass, .glass-btn):active { transform: none; }
+  .nx-store .animate-pulse { animation: none; }
+}

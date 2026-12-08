@@ -116,7 +116,7 @@ export default function Visitors() {
                       <th className="py-2 text-start">Source</th>
                       <th className="text-start">Visitors</th>
                       <th className="text-end">Orders</th>
-                      <th className="text-end">Revenue</th>
+                      <th className="text-end">Revenue (delivered)</th>
                       <th className="text-end">Conversion</th>
                     </tr>
                   </thead>

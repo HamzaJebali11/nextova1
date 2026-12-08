@@ -17,6 +17,7 @@ import { attributionFilter, adKeyOf } from '../../utils/attribution.js'
 import { liveEvent } from '../events/event.routes.js'
 import { qatarPhoneField } from '../../utils/phone.js'
 import { orderFlags, isFlagged, FLAGGED } from '../../utils/orderFlags.js'
+import { OVERDUE_MS } from '../../utils/deliveryRoute.js'
 import { isActive, isLimited, reserveAddon, releaseAddon, retakeAddon, missingChoice, MAX_ADDON_QTY, MAX_ADDONS } from '../../utils/addons.js'
 
 const router = Router()
@@ -348,9 +349,10 @@ router.get('/stats', protect, asyncHandler(async (req, res) => {
   const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0)
   const [byStatus, today] = await Promise.all([
     Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, revenue: { $sum: '$total' } } }]),
+    // today: orders placed today; revenue = orders DELIVERED today
     Order.aggregate([
-      { $match: { createdAt: { $gte: startOfDay }, status: { $nin: ['cancelled', 'returned'] } } },
-      { $group: { _id: null, orders: { $sum: 1 }, revenue: { $sum: '$total' } } },
+      { $match: { $or: [{ createdAt: { $gte: startOfDay } }, { status: 'delivered', deliveredAt: { $gte: startOfDay } }] } },
+      { $group: { _id: null, orders: { $sum: { $cond: [{ $gte: ['$createdAt', startOfDay] }, 1, 0] } }, revenue: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'delivered'] }, { $gte: ['$deliveredAt', startOfDay] }] }, '$total', 0] } } } },
     ]),
   ])
   res.json({ byStatus, today: today[0] || { orders: 0, revenue: 0 } })
@@ -390,7 +392,7 @@ router.get('/new-since', protect, asyncHandler(async (req, res) => {
 // the filters of the admin order list (also used for the product counts); skipProduct leaves the product
 // filter out, so the product dropdown can show how many orders each product has in the current view
 function listFilter(query, { skipProduct = false } = {}) {
-  const { status, q, from, to, zone, source, campaign, ad, angle, event, product, reason, flagged } = query
+  const { status, q, from, to, zone, source, campaign, ad, angle, event, product, reason, flagged, overdue, failedFrom } = query
   const filter = {}
   if (status) {
     const list = String(status).split(',').filter((x) => ORDER_STATUSES.includes(x))
@@ -417,6 +419,15 @@ function listFilter(query, { skipProduct = false } = {}) {
   if (reason === 'any') filter['failure.reason'] = { $exists: true }
   else if (FAIL_REASONS.includes(String(reason))) filter['failure.reason'] = String(reason)
   if (flagged === '1') filter.$and = [...(filter.$and || []), FLAGGED]
+  // Today panel: open orders older than the delivery promise (48 h, as the delivery sheet), failed since a day
+  if (overdue === '1') {
+    filter.status = { $in: ['new', 'on_hold', 'confirmed', 'processing', 'out_for_delivery'] }
+    filter.createdAt = { ...(filter.createdAt || {}), $lt: new Date(Date.now() - OVERDUE_MS) }
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(failedFrom || ''))) {
+    filter.status = 'returned'
+    filter['failure.at'] = { $gte: new Date(`${failedFrom}T00:00:00+03:00`) }
+  }
   // orders that contain the product in any line (any variant, pack or free gift line)
   if (!skipProduct && product && mongoose.isValidObjectId(String(product))) {
     filter['items.product'] = new mongoose.Types.ObjectId(String(product))
@@ -469,15 +480,16 @@ router.get('/by-ad', protect, asyncHandler(async (req, res) => {
   for (const o of orders) {
     const k = adKeyOf(o)
     const id = [k.campaignId || k.campaign, k.adsetId || k.adset, k.adId || k.ad].join('|')
-    const r = rows.get(id) || { ...k, orders: 0, delivered: 0, cancelled: 0, revenue: 0, deliveredRevenue: 0 }
+    // revenue = DELIVERED orders only; pending = orders still open (information only, never revenue)
+    const r = rows.get(id) || { ...k, orders: 0, delivered: 0, cancelled: 0, revenue: 0, deliveredRevenue: 0, pending: 0 }
     r.orders += 1
-    if (o.status === 'delivered') { r.delivered += 1; r.deliveredRevenue += o.total || 0 }
-    if (['cancelled', 'returned'].includes(o.status)) r.cancelled += 1
-    else r.revenue += o.total || 0
+    if (o.status === 'delivered') { r.delivered += 1; r.deliveredRevenue += o.total || 0; r.revenue += o.total || 0 }
+    else if (['cancelled', 'returned'].includes(o.status)) r.cancelled += 1
+    else r.pending += o.total || 0
     rows.set(id, r)
   }
   const list = [...rows.values()]
-    .map((r) => ({ ...r, revenue: r2(r.revenue), deliveredRevenue: r2(r.deliveredRevenue), noAd: !r.campaign && !r.campaignId && !r.ad && !r.adId }))
+    .map((r) => ({ ...r, revenue: r2(r.revenue), deliveredRevenue: r2(r.deliveredRevenue), pending: r2(r.pending), noAd: !r.campaign && !r.campaignId && !r.ad && !r.adId }))
     .sort((a, b) => b.revenue - a.revenue)
   res.json({ days, rows: list })
 }))
@@ -494,7 +506,8 @@ router.get('/by-angle', protect, asyncHandler(async (req, res) => {
         orders: { $sum: 1 },
         delivered: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } },
         cancelled: { $sum: { $cond: [{ $in: ['$status', ['cancelled', 'returned']] }, 1, 0] } },
-        revenue: { $sum: { $cond: [{ $in: ['$status', ['cancelled', 'returned']] }, 0, '$total'] } },
+        revenue: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, '$total', 0] } }, // delivered only
+        pending: { $sum: { $cond: [{ $in: ['$status', ['delivered', 'cancelled', 'returned']] }, 0, '$total'] } },
       },
     },
     { $sort: { revenue: -1 } },
@@ -506,7 +519,7 @@ router.get('/by-angle', protect, asyncHandler(async (req, res) => {
     rows: rows.map((r) => ({
       slug: r._id.slug || null,
       product: r._id.product ? nameOf[String(r._id.product)] || 'Deleted product' : null,
-      orders: r.orders, delivered: r.delivered, cancelled: r.cancelled, revenue: r2(r.revenue),
+      orders: r.orders, delivered: r.delivered, cancelled: r.cancelled, revenue: r2(r.revenue), pending: r2(r.pending),
     })),
   })
 }))

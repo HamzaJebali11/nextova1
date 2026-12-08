@@ -597,9 +597,9 @@ function ProductView({ product }) {
   const showStockBar = !out && totalStock <= stockMax
 
   return (
-    <div className="nx-page pb-10 pt-4 md:pt-8">
+    <div className="nx-page pb-10 pt-2 md:pt-8">
       {/* top: gallery (left) + buy box (right) on wide screens; stacked on phones */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10 lg:grid-cols-[minmax(0,1fr)_clamp(420px,32vw,560px)] lg:gap-16">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:gap-10 lg:grid-cols-[minmax(0,1fr)_clamp(420px,32vw,560px)] lg:gap-16">
         <ProductGallery
           images={galleryImages}
           video={product.video}
@@ -628,10 +628,10 @@ function ProductView({ product }) {
         />
 
         {/* Buy box: glass card (radius 24, sheen), no inner scroll, not sticky. Groups 24px apart, 8px inside a group. */}
-        <div className="glass glass-sheen flex min-w-0 flex-col gap-6 self-start rounded-[24px] p-4 md:p-6">
-          {/* 1. heading + secondary info */}
-          <div className="flex flex-col gap-2">
-            <nav aria-label={t('breadcrumb')} className="truncate text-xs text-gray-500">
+        <div className="glass glass-sheen flex min-w-0 flex-col gap-3 self-start rounded-[20px] p-3 md:gap-6 md:rounded-[24px] md:p-6">
+          {/* 1. heading */}
+          <div className="flex flex-col gap-1.5 md:gap-2">
+            <nav aria-label={t('breadcrumb')} className="truncate text-xs text-gray-500 max-md:hidden">
               <Link to="/shop" className="tap-44 transition duration-150 hover:text-ink hover:underline">{t('shop')}</Link>
               {product.category && (
                 <>{' / '}<Link to={`/shop?category=${product.category.slug}`} className="tap-44 transition duration-150 hover:text-ink hover:underline">{pick(product.category.name)}</Link></>
@@ -649,7 +649,7 @@ function ProductView({ product }) {
               {product.isBestSeller && <BestSellerChip />}
             </span>
 
-            <h1 className="font-display text-[24px] font-bold leading-tight md:text-[28px]">{headline}</h1>
+            <h1 className="font-display text-[22px] font-bold leading-tight md:text-[28px]">{headline}</h1>
             {subline && <p className="text-sm text-gray-600">{subline}</p>}
 
             {/* rating (tap: scroll to the reviews) */}
@@ -662,6 +662,10 @@ function ProductView({ product }) {
               </button>
             )}
 
+          </div>
+
+          {/* 1b. secondary info: phones after the actions (order-1), desktop right under the heading */}
+          <div className="flex flex-col gap-2 empty:hidden max-md:order-1 md:-mt-4">
             {/* ad angle: up to 3 short benefits */}
             {benefits.length > 0 && (
               <ul className="space-y-1 text-sm">
@@ -683,7 +687,7 @@ function ProductView({ product }) {
             {/* price line only when there are no packs (with packs, prices show only in the pack cards) */}
             {!hasPacks && (
               <div className="flex flex-wrap items-baseline gap-x-2.5">
-                <span className="text-[32px] font-extrabold leading-none">{showFrom ? fromText : money(displayBase)}</span>
+                <span className="text-[26px] font-extrabold leading-none md:text-[32px]">{showFrom ? fromText : money(displayBase)}</span>
                 {off > 0 && !showFrom && <s className="text-gray-500">{money(compareAt)}</s>}
               </div>
             )}
@@ -733,7 +737,7 @@ function ProductView({ product }) {
               const plan = sizes.includes(safeQty) || ownUnit ? null : packPlan(safeQty, grouped ? cardBase : product.price, grouped ? cardPacks : packOffers)
               const partText = (p) => (p.size === 1 ? packLabel(p.count, lang) : `${p.count > 1 ? `${p.count} × ` : ''}${packLabel(p.size, lang)}`)
               return (
-                <div className="flex flex-col gap-2" data-more-qty>
+                <div className="flex flex-col gap-2 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-x-3 max-md:gap-y-1" data-more-qty>
                   <span className="text-sm font-semibold">{t('needMore')}</span>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <QtyStepper value={safeQty} onChange={changeQty} max={maxQty} />
@@ -807,7 +811,7 @@ function ProductView({ product }) {
               <div className="flex items-center gap-2">
                 {!hasPacks && <QtyStepper value={safeQty} onChange={changeQty} max={maxQty} />}
                 <button onClick={addToCart}
-                  className="glass-btn min-h-12 flex-1 px-4 text-[15px]">
+                  className="glass-btn min-h-11 flex-1 px-4 text-[15px] md:min-h-12">
                   <ShoppingBag size={19} /> {t('addToCart')}
                 </button>
               </div>
@@ -819,8 +823,9 @@ function ProductView({ product }) {
             )}
 
             {/* main Order now button: the biggest thing in the buy box */}
+            {/* phones: the main Order now comes first (above Add to cart); desktop keeps its place */}
             <button ref={ctaRef} onClick={openForm} disabled={out}
-              className="btn-primary-glass min-h-14 w-full px-4 py-4 text-[17px]">
+              className="btn-primary-glass min-h-12 w-full px-4 py-3 text-[16px] max-md:order-first md:min-h-14 md:py-4 md:text-[17px]">
               <Zap size={20} aria-hidden="true" />
               {out ? t('outOfStock') : `${t('orderShort')} · ${showFrom ? fromText : money(grandTotal)}`}
             </button>
@@ -844,14 +849,16 @@ function ProductView({ product }) {
           </div>
 
           {/* 4. trust row  5. accordions */}
-          <TrustInfo />
-          <ShareButton product={product} />
-          <ProductAccordions product={product} about={about} />
+          <div className="flex flex-col gap-4 max-md:order-2 md:gap-6">
+            <TrustInfo />
+            <ShareButton product={product} />
+            <ProductAccordions product={product} about={about} />
+          </div>
         </div>
       </div>
 
       {/* below: full width, each its own rounded container (the video now lives in the gallery) */}
-      <SectionStack className="mt-12 flex flex-col gap-6 md:mt-16 md:gap-8">
+      <SectionStack className="mt-7 flex flex-col gap-6 md:mt-16 md:gap-8">
         {descImages.length > 0 && (
           <Section title={t('description')}>
             <DescriptionStory images={descImages} alt={pick(product.name)} />
@@ -882,7 +889,7 @@ function ProductView({ product }) {
           inert={!(pastCta && !formOpen)}
           className="nx-sticky-bar nx-page fixed inset-x-0 bottom-0 z-[var(--z-sticky-bar)] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2"
         >
-          <div className="nx-sticky-inner glass glass-float flex items-center gap-3 rounded-2xl p-2.5 ps-4">
+          <div className="nx-sticky-inner glass glass-float flex items-center gap-3 rounded-2xl p-1.5 ps-3 md:p-2.5 md:ps-4">
             <div className="min-w-0 leading-tight">
               <div className="truncate text-xs text-gray-600">{(hasPacks && safeQty > 1 ? `${packLabel(safeQty, lang)} · ` : '')}{chosenAddons.length ? `+ ${chosenAddons.map((a) => pick(a.name)).join(', ')} · ` : ''}{t('total')}</div>
               <div className="text-lg font-extrabold">{showFrom ? fromText : money(grandTotal)}</div>

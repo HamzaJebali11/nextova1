@@ -129,7 +129,7 @@ router.get('/visitors', protect, asyncHandler(async (req, res) => {
     const k = sourceOf(o)
     const t = (ordersBySource[k] ||= { orders: 0, revenue: 0 })
     t.orders += 1
-    if (!['cancelled', 'returned'].includes(o.status)) t.revenue += o.total || 0
+    if (o.status === 'delivered') t.revenue += o.total || 0 // revenue = delivered orders only
   }
 
   const byDay = Object.fromEntries(perDay.map((d) => [d._id, d]))

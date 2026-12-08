@@ -51,7 +51,7 @@ router.get('/', protect, asyncHandler(async (req, res) => {
       $group: {
         _id: '$event.id',
         orders: { $sum: 1 },
-        revenue: { $sum: { $cond: [{ $in: ['$status', ['cancelled', 'returned']] }, 0, '$total'] } },
+        revenue: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, '$total', 0] } }, // delivered orders only
       },
     },
   ])

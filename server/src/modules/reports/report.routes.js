@@ -8,6 +8,7 @@ import {
   periodOf, previousPeriod, profitReport, compare, deliveryReport, realDeliveryRate, qToday, addDays, daysBetween,
 } from '../../utils/reportData.js'
 import { reportEmailHtml } from '../../utils/reportEmail.js'
+import { batchReport } from '../../utils/batch.js'
 import { sendEmail } from '../../utils/email.js'
 
 const router = Router()
@@ -18,7 +19,9 @@ const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))
 async function profitWithCompare(kind, day) {
   const period = periodOf(kind === 'month' ? 'month' : 'week', isDay(day) ? day : qToday())
   const [cur, prev] = await Promise.all([profitReport(period), profitReport(previousPeriod(period))])
-  return { ...cur, previous: { period: prev.period, totals: prev.totals }, change: compare(cur.totals, prev.totals) }
+  // + batch profit (all time): a separate section, it does not change any number of the cash view
+  const batch = await batchReport()
+  return { ...cur, previous: { period: prev.period, totals: prev.totals }, change: compare(cur.totals, prev.totals), batch }
 }
 
 // ---- weekly / monthly profit (cash view) ----
@@ -57,6 +60,19 @@ router.get('/profit.xlsx', asyncHandler(async (req, res) => {
     { header: 'Ad spend', key: 'adSpend', width: 10 }, { header: 'Profit', key: 'profit', width: 12 }]
   for (const d of r.days) dd.addRow(d)
   dd.getRow(1).font = { bold: true }
+  // batch profit (all time): same numbers as the Dashboard, Products and Reports screens (utils/batch.js)
+  const bp = wb.addWorksheet('Batch profit (all time)')
+  bp.columns = [{ header: 'Product', key: 'name', width: 32 }, { header: 'Units purchased', key: 'unitsPurchased', width: 10 },
+    { header: 'Units delivered', key: 'unitsDelivered', width: 10 }, { header: 'Revenue (delivered)', key: 'revenue', width: 14 },
+    { header: 'Full cost', key: 'fullCost', width: 12 }, { header: 'Unit cost', key: 'unitCost', width: 10 }, { header: 'Unit profit', key: 'unitProfit', width: 10 },
+    { header: 'Full profit', key: 'fullProfit', width: 12 }, { header: 'In stock', key: 'stock', width: 9 }, { header: 'Estimated (variant costs)', key: 'est', width: 12 }]
+  for (const row of r.batch.rows) bp.addRow({ ...row, est: row.estimated ? 'yes' : '' })
+  bp.addRow({ name: 'TOTAL', ...r.batch.totals, unitCost: undefined, unitProfit: undefined })
+  bp.addRow({})
+  bp.addRow({ name: 'Full profit = delivered revenue - (base cost x units purchased + ad spend of the product + delivered add-on costs).' })
+  bp.addRow({ name: 'Example: 10 bought at QAR 1 (cost 10), 3 delivered at QAR 2 (revenue 6): full profit = 6 - 10 = -4.' })
+  bp.addRow({ name: `Pending orders value (not delivered yet, information only): QAR ${r.batch.pending.value} (${r.batch.pending.count} orders)` })
+  bp.getRow(1).font = { bold: true }
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
   res.setHeader('Content-Disposition', `attachment; filename="profit-${r.period.kind}-${r.period.from}.xlsx"`)
   await wb.xlsx.write(res)

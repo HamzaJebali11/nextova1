@@ -52,7 +52,7 @@ function Table({ title, rows, overall }) {
                 <th className="text-end">Returned / cancelled</th>
                 <th className="text-end">Open</th>
                 <th className="text-end">Delivery rate</th>
-                <th className="text-end">Revenue</th>
+                <th className="text-end">Revenue (delivered)</th>
                 <th className="text-end" title="Delivered orders: total − units × real cost per unit − shipping">Profit</th>
               </tr>
             </thead>

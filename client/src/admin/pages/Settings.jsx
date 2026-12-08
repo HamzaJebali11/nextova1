@@ -8,6 +8,8 @@ import {
 import { api } from '../../lib/api'
 import { uploadImage } from '../../lib/upload'
 import { optimizeImg } from '../../lib/image'
+import { cleanPixelId, pixelIdProblem } from '../../lib/pixelId'
+import { WA_DEFAULT } from '../whatsapp'
 import HeroProductsSettings, { MAX_HERO } from '../components/HeroProductsSettings'
 
 const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
@@ -89,6 +91,18 @@ const payloadOf = (s) => ({
   returnsInfo: { en: s.returnsInfo?.en || '', ar: s.returnsInfo?.ar || '' },
   pixelId: s.pixelId || '',
   clarityId: s.clarityId || '',
+  // Insights (Task 6): the defaults are the schema defaults, so opening this page changes nothing
+  insights: {
+    lowStockDays: Math.min(90, Math.max(1, Math.round(Number(s.insights?.lowStockDays ?? 7) || 7))),
+    lowStockUnits: Math.max(0, Math.round(Number(s.insights?.lowStockUnits ?? 5) || 0)),
+    alertsOn: s.insights?.alertsOn !== false,
+    alertEmail: !!s.insights?.alertEmail,
+    failRate: Math.min(100, Math.max(1, Math.round(Number(s.insights?.failRate ?? 25) || 25))),
+    stockDays: Math.min(60, Math.max(1, Math.round(Number(s.insights?.stockDays ?? 3) || 3))),
+    dailySummary: !!s.insights?.dailySummary,
+    dailyTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(s.insights?.dailyTime || '') ? s.insights.dailyTime : '08:00',
+  },
+  whatsappTemplate: { en: (s.whatsappTemplate?.en || '').slice(0, 600), ar: (s.whatsappTemplate?.ar || '').slice(0, 600) },
   // home page hero card (Step 39); the defaults are the schema defaults, so opening this page changes nothing
   hero: {
     mode: s.hero?.mode === 'manual' ? 'manual' : 'auto',
@@ -96,6 +110,30 @@ const payloadOf = (s) => ({
     seconds: Math.min(10, Math.max(2, Math.round(Number(s.hero?.seconds) || 3))),
   },
 })
+
+// Meta Pixel ID: a TEXT field (a number field would round or drop digits). A paste is cleaned at once (spaces, invisible
+// right-to-left marks, a "Pixel ID:" label or a whole fbq('init', ...) snippet); the cleaned value and a clear message show.
+function PixelIdInput({ value, onChange }) {
+  const id = cleanPixelId(value)
+  const bad = pixelIdProblem(id)
+  return (
+    <div data-pixel-field>
+      <input type="text" inputMode="numeric" autoComplete="off" spellCheck={false} dir="ltr" className={inputCls}
+        value={value} placeholder="1234567890123456"
+        onChange={(e) => onChange(e.target.value)}
+        onPaste={(e) => { e.preventDefault(); onChange(cleanPixelId(e.clipboardData.getData('text'))) }}
+        onBlur={() => { if (!bad && id !== value) onChange(id) }}
+        aria-invalid={!!bad} aria-describedby="pixel-id-status" />
+      <div id="pixel-id-status" className="mt-1 text-xs" aria-live="polite" data-pixel-status>
+        {value && id !== value && !bad && <div className="text-gray-600">Will be saved as <b dir="ltr">{id}</b></div>}
+        {bad
+          ? <div className="font-semibold text-red-700">{bad.en}<span className="block font-normal" dir="rtl" lang="ar">{bad.ar}</span></div>
+          : id ? <div className="font-semibold text-green-700">✓ Looks valid ({id.length} digits)</div>
+            : <div className="text-gray-500">Empty = the pixel is switched off.</div>}
+      </div>
+    </div>
+  )
+}
 
 export default function Settings() {
   const [s, setS] = useState(null)
@@ -159,9 +197,13 @@ export default function Settings() {
 
   async function save(e) {
     e.preventDefault()
+    // the Pixel ID is cleaned before saving (the server checks the same rule)
+    const pixel = cleanPixelId(s.pixelId)
+    const pixelBad = pixelIdProblem(pixel)
+    if (pixelBad) { setToast({ ok: false, text: pixelBad.en }); return }
     setBusy(true)
     try {
-      const body = payloadOf(s)
+      const body = { ...payloadOf(s), pixelId: pixel }
       await api('/settings', { method: 'PUT', body })
       setSavedJson(JSON.stringify(body))
       setToast({ ok: true, text: 'Settings saved' })
@@ -394,9 +436,38 @@ export default function Settings() {
           <p className="flex items-center gap-1 text-xs text-gray-500"><Mail size={13} aria-hidden="true" /> See <Link to="/admin/system" className="font-semibold underline">System status</Link> for the error list and the health check address.</p>
         </Card>
 
+        <Card icon={Bell} title="Insights and alerts" hint="Low stock, alerts in the admin (bell) and by e-mail, daily summary.">
+          <div className="grid gap-3 sm:grid-cols-2" data-insights-settings>
+            <Field label="Low stock: fewer days left than" hint="Days of stock at the sales pace of the last 14 days (default 7).">
+              <input type="number" min="1" max="90" className={inputCls} value={s.insights?.lowStockDays ?? 7} onChange={(e) => setNested('insights', 'lowStockDays', e.target.value)} />
+            </Field>
+            <Field label="…or fewer units than" hint="Default 5.">
+              <input type="number" min="0" className={inputCls} value={s.insights?.lowStockUnits ?? 5} onChange={(e) => setNested('insights', 'lowStockUnits', e.target.value)} />
+            </Field>
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={s.insights?.alertsOn !== false} onChange={(e) => setNested('insights', 'alertsOn', e.target.checked)} /> Alerts in the admin (bell)</label>
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={!!s.insights?.alertEmail} onChange={(e) => setNested('insights', 'alertEmail', e.target.checked)} /> Also by e-mail (to the alerts address above)</label>
+            <Field label="Alert when failed deliveries go above (%)" hint="Over the last 7 days, at least 5 finished orders. Default 25%.">
+              <input type="number" min="1" max="100" className={inputCls} value={s.insights?.failRate ?? 25} onChange={(e) => setNested('insights', 'failRate', e.target.value)} />
+            </Field>
+            <Field label="Alert when a product has fewer days of stock than" hint="Or is sold out. Default 3.">
+              <input type="number" min="1" max="60" className={inputCls} value={s.insights?.stockDays ?? 3} onChange={(e) => setNested('insights', 'stockDays', e.target.value)} />
+            </Field>
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={!!s.insights?.dailySummary} onChange={(e) => setNested('insights', 'dailySummary', e.target.checked)} /> Daily summary e-mail (yesterday)</label>
+            <Field label="Daily summary time (Qatar)" hint="Sent to the report address (or the alerts address). No customer phones or addresses.">
+              <input type="time" className={inputCls} value={s.insights?.dailyTime || '08:00'} onChange={(e) => setNested('insights', 'dailyTime', e.target.value)} />
+            </Field>
+          </div>
+          <Field label="WhatsApp message on an order (English)" hint={<>Opens WhatsApp with this text (nothing is sent by itself). <code>{'{name}'}</code> <code>{'{order}'}</code> <code>{'{total}'}</code> <code>{'{store}'}</code> are replaced. Empty = the default text.</>}>
+            <textarea rows={2} maxLength={600} className={inputCls} value={s.whatsappTemplate?.en || ''} placeholder={WA_DEFAULT.en} onChange={(e) => setNested('whatsappTemplate', 'en', e.target.value)} />
+          </Field>
+          <Field label="WhatsApp message on an order (Arabic, for customers with an Arabic name)">
+            <textarea dir="rtl" rows={2} maxLength={600} className={inputCls} value={s.whatsappTemplate?.ar || ''} placeholder={WA_DEFAULT.ar} onChange={(e) => setNested('whatsappTemplate', 'ar', e.target.value)} />
+          </Field>
+        </Card>
+
         <Card icon={Radar} title="Tracking" hint="Meta Pixel and Microsoft Clarity.">
           <Field label="Meta Pixel ID" hint={<>For tracking your Facebook ads. Check it on the <Link to="/admin/pixel" className="font-semibold underline">Pixel page</Link>.</>}>
-            <input className={inputCls} value={s.pixelId || ''} onChange={(e) => set('pixelId', e.target.value.trim())} />
+            <PixelIdInput value={s.pixelId || ''} onChange={(v) => set('pixelId', v)} />
           </Field>
           <Field label="Microsoft Clarity project ID" hint="Free heatmaps and recordings (clarity.microsoft.com). Leave empty to switch it off. Your own visits and everything typed in forms are never recorded.">
             <input className={inputCls} value={s.clarityId || ''} onChange={(e) => set('clarityId', e.target.value.trim())} />

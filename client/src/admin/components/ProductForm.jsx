@@ -13,6 +13,7 @@ import ProductVideoField from './ProductVideo'
 import ProductOptions from './ProductOptions'
 import { optionsPayload, optionsToForm } from './optionsForm'
 import ProductAddons from './ProductAddons'
+import { SPRING } from '../motion'
 import { addonsToForm, addonsPayload, addonsError } from './addonsForm'
 
 const blank = {
@@ -265,7 +266,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
       <motion.form onSubmit={submit} onClick={(e) => e.stopPropagation()}
         className="flex h-full w-full max-w-2xl flex-col bg-white shadow-xl"
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
-        transition={{ type: 'tween', duration: 0.25 }}>
+        transition={SPRING}>
         <div className="flex items-center justify-between border-b p-5">
           <h2 className="text-xl font-bold">{product ? 'Edit product' : 'Add product'}</h2>
           <button type="button" onClick={onClose} className="rounded-lg p-2 hover:bg-gray-100"><X size={18} /></button>
@@ -475,6 +476,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
           <ProductAngles angles={f.angles} onChange={(list) => set('angles', list)} productSlug={product?.slug} photos={f.images} />
           <ProductExtras f={f} set={set}
             adSpendTotal={product?.adSpendTotal || 0}
+            batch={product?.batch}
             defaultUnits={(hasVariants ? variantStock : Number(f.stock) || 0) + (product?.soldCount || 0)} />
         </div>
 

@@ -5,6 +5,9 @@ import AdSpend from '../adspend/adspend.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
 import { realCostMap, lineCostParts } from '../../utils/realCost.js'
+import { batchReport } from '../../utils/batch.js'
+import { bestSellers, chartData } from './charts.js'
+import { cached, qToday as qTodayKey } from './charts.js'
 import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
 
 const router = Router()
@@ -18,7 +21,8 @@ const msToKey = (ms) => new Date(ms).toISOString().slice(0, 10)
 const dayKey = (date) => msToKey(new Date(date).getTime() + OFFSET)
 const todayKey = () => dayKey(Date.now())
 const addDays = (k, n) => msToKey(keyToMs(k) + n * DAY)
-const weekStart = (k) => addDays(k, -((new Date(keyToMs(k)).getUTCDay() + 6) % 7)) // Monday
+// weeks start on SATURDAY (Saturday to Friday), the same rule as the Reports (utils/reportData.js)
+const weekStart = (k) => addDays(k, -((new Date(keyToMs(k)).getUTCDay() + 1) % 7))
 const monthStart = (k) => `${k.slice(0, 7)}-01`
 const r2 = (n) => Math.round(n * 100) / 100
 
@@ -62,9 +66,28 @@ function previousStart(period, firstKey) {
   return addDays(firstKey, -30)
 }
 
+// the current period so far and the previous period of the same number of days ([from, to) day keys)
+export function periodSpan(period, today) {
+  const n = (from) => Math.round((keyToMs(today) - keyToMs(from)) / DAY) + 1 // days so far, today included
+  if (period === 'week') {
+    const from = weekStart(today)
+    const prevFrom = addDays(from, -7)
+    return { from, to: addDays(today, 1), prevFrom, prevTo: addDays(prevFrom, n(from)), label: 'this week (Saturday to today)', prevLabel: 'the same days last week' }
+  }
+  if (period === 'month') {
+    const from = monthStart(today)
+    const [y, m] = today.split('-').map(Number)
+    const prevFrom = msToKey(Date.UTC(y, m - 2, 1))
+    const prevEnd = msToKey(Date.UTC(y, m - 1, 1)) // the previous month never runs into this one
+    const prevTo = [addDays(prevFrom, n(from)), prevEnd].sort()[0]
+    return { from, to: addDays(today, 1), prevFrom, prevTo, label: 'this month so far', prevLabel: 'the same days last month' }
+  }
+  return { from: today, to: addDays(today, 1), prevFrom: addDays(today, -1), prevTo: today, label: 'today (from 00:00 Qatar time)', prevLabel: 'yesterday' }
+}
+
 const keyFnFor = (period) => (period === 'week' ? weekStart : period === 'month' ? monthStart : (k) => k)
 
-router.get('/', protect, asyncHandler(async (req, res) => {
+async function dashboardData(req) {
   const period = ['day', 'week', 'month'].includes(req.query.period) ? req.query.period : 'day'
   const today = todayKey()
   const keys = bucketKeys(period, today)
@@ -72,7 +95,11 @@ router.get('/', protect, asyncHandler(async (req, res) => {
 
   const monthStartKey = monthStart(today)
   const prevKey = previousStart(period, keys[0])
-  const sinceKey = prevKey < monthStartKey ? prevKey : monthStartKey
+  // the period buttons (Task 5e): Day = TODAY from 00:00 Qatar, Week = THIS week (Saturday start),
+  // Month = THIS calendar month, each compared with the same number of days of the period just before
+  // (yesterday; the same days of last week; the first days of last month). The chart keeps its trend range.
+  const span = periodSpan(period, today)
+  const sinceKey = [prevKey, monthStartKey, span.prevFrom].sort()[0]
   const since = new Date(keyToMs(sinceKey) - OFFSET)
   const rangeStart = new Date(keyToMs(keys[0]) - OFFSET)
 
@@ -160,12 +187,14 @@ router.get('/', protect, asyncHandler(async (req, res) => {
     return finish(t)
   }
 
-  res.json({
+  return ({
     period,
     buckets,
     // totals of the chart range and of the period of the same length just before it
-    current: sumFrom(keys[0]),
-    previous: sumFrom(prevKey, keys[0]),
+    current: sumFrom(span.from),
+    previous: sumFrom(span.prevFrom, span.prevTo),
+    span,
+    trend: { current: sumFrom(keys[0]), previous: sumFrom(prevKey, keys[0]) },
     kpis: { today: sumFrom(today), week: sumFrom(weekStart(today)), month: sumFrom(monthStartKey) },
     inProgress: inProg[0] ? { count: inProg[0].count, value: inProg[0].value } : { count: 0, value: 0 },
     missingCost,
@@ -174,6 +203,25 @@ router.get('/', protect, asyncHandler(async (req, res) => {
       profit: r2(p.revenue - p.cogs - p.adCost),
     })),
   })
+}
+
+// cached 45 s (same answer for the same request within 45 s: polling and coming back stay fast with many orders)
+router.get('/', protect, asyncHandler(async (req, res) => {
+  res.json(await cached(`dash:${req.query.period}:${qTodayKey()}`, () => dashboardData(req)))
+}))
+
+
+// ---- best seller of a period (Task 5c) and chart data for a date range (Task 5d) ----
+router.get('/best-seller', protect, asyncHandler(async (req, res) => {
+  res.json(await bestSellers(String(req.query.period || 'month')))
+}))
+router.get('/charts', protect, asyncHandler(async (req, res) => {
+  res.json(await chartData(req.query.from, req.query.to))
+}))
+
+// ---- batch profit (all time) per product + totals + pending orders (Task 2 definitions, utils/batch.js) ----
+router.get('/batch', protect, asyncHandler(async (req, res) => {
+  res.json(await batchReport())
 }))
 
 export default router

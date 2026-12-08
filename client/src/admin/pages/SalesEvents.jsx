@@ -125,7 +125,7 @@ export default function SalesEvents() {
           </tr>
         ))}
       </ListTable>
-      <p className="mt-2 text-xs text-gray-500">Orders and revenue: orders placed while the event was live (revenue leaves out cancelled and returned orders).</p>
+      <p className="mt-2 text-xs text-gray-500">Orders and revenue: orders placed while the event was live (revenue = orders of the event that were delivered; orders not delivered yet are not revenue).</p>
 
       <AnimatePresence>
         {editing && (

@@ -77,11 +77,12 @@ export default function CategoryRow({ hidden }) {
     closeTimer.current = setTimeout(() => setOpen(null), 160)
   }
 
-  const linkCls = 'inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-transparent px-3 text-sm font-medium text-gray-700 transition hover:bg-white/80 hover:shadow-[0_2px_8px_rgba(17,17,17,0.08)]'
+  // phones: 36px pills (44px tap area), 13px text; desktop as before
+  const linkCls = 'tap-44 inline-flex min-h-9 items-center whitespace-nowrap rounded-full border border-transparent px-3 text-[13px] font-medium text-gray-700 transition hover:bg-white/80 hover:shadow-[0_2px_8px_rgba(17,17,17,0.08)] md:min-h-11 md:text-sm'
 
   return (
     <nav ref={wrap} aria-label={t('categories')}
-      className="relative z-[var(--z-dropdown)] mt-1.5 flex items-center justify-start gap-1 overflow-x-auto px-1 [scrollbar-width:none] md:flex-wrap md:justify-center md:overflow-visible [&::-webkit-scrollbar]:hidden">
+      className="relative z-[var(--z-dropdown)] mt-1 flex items-center justify-start gap-1 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,#000_82%,transparent)] max-md:rtl:[mask-image:linear-gradient(to_left,#000_82%,transparent)] md:mt-1.5 md:flex-wrap md:justify-center md:overflow-visible md:py-0 [&::-webkit-scrollbar]:hidden">
       <NavLink to="/" end className={({ isActive }) => `${linkCls} ${isActive ? 'glass rounded-full text-ink' : ''}`}>{t('home')}</NavLink>
       {entries.map((e, idx) => {
         const isOpen = shown === e.key

@@ -73,7 +73,7 @@ export default function Shop() {
   )
 
   return (
-    <div className="nx-page py-8">
+    <div className="nx-page py-3 md:py-8">
       {/* Title banner (shop, category pages, search): "LG1" clear liquid glass on the white page, light shadow.
           The look is in .nx-glass-title (index.css); same width as the product grid, nothing behind it. */}
       <div className="glass-orange glass-sheen nx-glass-title mb-8">
@@ -83,7 +83,7 @@ export default function Shop() {
         </div>
       </div>
 
-      <div className="mb-6 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2 md:mb-6">
         <button onClick={() => setShowFilters(!showFilters)}
           className="glass-btn gap-2 px-4 text-sm lg:hidden">
           <SlidersHorizontal size={16} /> {t('filters')}
@@ -101,7 +101,7 @@ export default function Shop() {
         </select>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[clamp(240px,18vw,280px)_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[clamp(240px,18vw,280px)_minmax(0,1fr)] lg:gap-8">
         <aside className={`${showFilters ? 'block' : 'hidden'} glass h-fit space-y-6 rounded-3xl p-5 lg:sticky lg:top-24 lg:block`}>
           <div>
             <h2 className="mb-2 text-base font-semibold">{t('categories')}</h2>

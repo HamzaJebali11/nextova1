@@ -6,6 +6,7 @@ import Product from '../products/product.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
 import { realCostMap, lineCost } from '../../utils/realCost.js'
+import { cached, qToday as qTodayKey } from '../analytics/charts.js'
 import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
 
 const router = Router()
@@ -61,7 +62,7 @@ async function uniqueVisitors(match) {
   return r?.n || 0
 }
 
-router.get('/', protect, asyncHandler(async (req, res) => {
+async function healthData(req) {
   const days = Math.min(180, Math.max(7, Number(req.query.days) || 30))
   const fromKey = addDays(qDay(), -(days - 1))
   const from = new Date(`${fromKey}T00:00:00+03:00`)
@@ -126,7 +127,7 @@ router.get('/', protect, asyncHandler(async (req, res) => {
     .filter((p) => p.stock <= 0 || (p.daysLeft !== null && p.daysLeft <= 10))
     .sort((a, b) => (a.stock <= 0 ? -1 : a.daysLeft) - (b.stock <= 0 ? -1 : b.daysLeft))
 
-  res.json({
+  return ({
     days,
     funnel: { visitors, viewers, websiteOrders, unfinished },
     pipeline: summarize(orders, costs),
@@ -139,6 +140,12 @@ router.get('/', protect, asyncHandler(async (req, res) => {
     byWeekday,
     stockRisk,
   })
+}
+
+// cached 45 s (same answer for the same request within 45 s: polling and coming back stay fast with many orders)
+router.get('/', protect, asyncHandler(async (req, res) => {
+  res.json(await cached(`health:${req.query.days}:${qTodayKey()}`, () => healthData(req)))
 }))
+
 
 export default router

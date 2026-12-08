@@ -22,8 +22,22 @@ import eventRoutes from './modules/events/event.routes.js'
 import sitemapRoutes from './modules/sitemap/sitemap.routes.js'
 import customerRoutes from './modules/customers/customer.routes.js'
 import reportRoutes from './modules/reports/report.routes.js'
+import quickSearchRoutes from './modules/search/quicksearch.routes.js'
+import insightsRoutes from './modules/insights/insights.routes.js'
+import { clearChartsCache } from './modules/analytics/charts.js'
 import systemRoutes from './modules/system/system.routes.js'
 const router = Router()
+
+// numbers cache (Dashboard, charts, Insights, Business health: 45 s) is emptied after every successful change to what
+// the numbers are made of (an order placed or confirmed, a product or its cost, ad spend, settings), so the admin never
+// sees numbers older than its own last action. Visitor traffic (heartbeats, visits, unfinished orders) does not clear it.
+const NUMBERS_FROM = /^\/(orders|manual-orders|products|adspend|settings|customers)(\/|$)/
+router.use((req, res, next) => {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && NUMBERS_FROM.test(req.path)) {
+    res.on('finish', () => { if (res.statusCode < 400) clearChartsCache() })
+  }
+  next()
+})
 
 router.use('/auth', authRoutes)
 router.use('/categories', categoryRoutes)
@@ -48,6 +62,8 @@ router.use('/sitemap.xml', sitemapRoutes) // public, for search engines
 router.use('/events', eventRoutes) // sales events: display only, never change prices
 router.use('/customers', customerRoutes) // admin: customers built from orders + block list
 router.use('/reports', reportRoutes)     // admin: delivery performance and profit reports
+router.use('/insights', insightsRoutes) // admin: Today panel, Insights tabs, alerts
+router.use('/quick-search', quickSearchRoutes) // admin: Ctrl+K search (POST, login, rate limited)
 router.use('/system', systemRoutes)       // errors (client reports are public, rate limited) and admin System status
 
 export default router

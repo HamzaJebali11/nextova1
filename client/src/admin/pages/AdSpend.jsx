@@ -240,9 +240,9 @@ export default function AdSpend() {
                   <th className="text-end">Real cost / unit</th>
                   <th className="text-end">Units purchased</th>
                   <th className="text-end">Ad spend ({days}d)</th>
-                  <th className="text-end">Units sold</th>
-                  <th className="text-end">Orders</th>
-                  <th className="text-end">Revenue</th>
+                  <th className="text-end">Units delivered</th>
+                  <th className="text-end">Delivered orders</th>
+                  <th className="text-end">Revenue (delivered)</th>
                   <th className="text-end">Profit</th>
                   <th className="text-end">Profit / unit</th>
                 </tr>
@@ -310,8 +310,8 @@ export default function AdSpend() {
                   <th className="text-end">Orders</th>
                   <th className="text-end">Delivered</th>
                   <th className="text-end">Cancelled / returned</th>
-                  <th className="text-end">Revenue</th>
-                  <th className="text-end">Delivered revenue</th>
+                  <th className="text-end">Revenue (delivered)</th>
+                  <th className="text-end" title="Orders not delivered yet: information only, never revenue">Pending</th>
                 </tr>
               </thead>
               <tbody>
@@ -339,7 +339,7 @@ export default function AdSpend() {
                       <td className="py-2 text-end">{r.delivered}</td>
                       <td className="py-2 text-end">{r.cancelled}</td>
                       <td className="py-2 text-end font-semibold">{money(r.revenue)}</td>
-                      <td className="py-2 text-end">{money(r.deliveredRevenue)}</td>
+                      <td className="py-2 text-end text-gray-600">{money(r.pending || 0)}</td>
                     </tr>
                   )
                 })}
@@ -367,7 +367,7 @@ export default function AdSpend() {
                   <th className="text-end">Orders</th>
                   <th className="text-end">Delivered</th>
                   <th className="text-end">Cancelled / returned</th>
-                  <th className="text-end">Revenue</th>
+                  <th className="text-end">Revenue (delivered)</th>
                 </tr>
               </thead>
               <tbody>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, Circle, Loader2, Send, XCircle } from 'lucide-react'
 import { api } from '../../lib/api'
+import { cleanPixelId, pixelIdProblem } from '../../lib/pixelId'
 import { initPixel } from '../../lib/pixel'
 
 const SCRIPT = 'https://connect.facebook.net/en_US/fbevents.js'
@@ -45,7 +46,8 @@ export default function Pixel() {
     api('/settings/admin').then((s) => setPixelId(s.pixelId || '')).catch(() => setPixelId(''))
   }, [])
 
-  const formatOk = /^\d{15,16}$/.test(pixelId || '')
+  // same rule as Settings and the server: digits only, 8 to 20 (Meta IDs are usually 15 or 16)
+  const formatOk = !!pixelId && !pixelIdProblem(cleanPixelId(pixelId))
 
   async function runCheck() {
     setTest('')
@@ -120,7 +122,7 @@ export default function Pixel() {
           <Row
             state={pixelId === null ? 'wait' : formatOk ? 'ok' : 'fail'}
             title="Pixel ID saved"
-            detail={pixelId ? `ID ${pixelId}${formatOk ? '' : ' does not look like a pixel ID (15 or 16 digits).'}` : <>No Pixel ID yet. Add it in <Link to="/admin/settings" className="font-semibold underline">Settings › Tracking</Link>.</>}
+            detail={pixelId ? `ID ${pixelId}${formatOk ? '' : ` does not look like a pixel ID: ${pixelIdProblem(cleanPixelId(pixelId))?.en || ''}`}` : <>No Pixel ID yet. Add it in <Link to="/admin/settings" className="font-semibold underline">Settings › Tracking</Link>.</>}
           />
           <Row state={checks.script} title="Meta's script reachable from this browser" detail={detail.script} />
           <Row state={checks.loaded} title="Pixel loads with your ID" detail={detail.loaded} />

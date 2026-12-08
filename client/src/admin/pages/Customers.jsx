@@ -130,7 +130,7 @@ function CustomerPanel({ k, onClose, onChanged }) {
 
 export default function Customers() {
   const [params, setParams] = useSearchParams()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => params.get('q') || '') // ?q= from the quick search
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState('last')
   const [page, setPage] = useState(1)

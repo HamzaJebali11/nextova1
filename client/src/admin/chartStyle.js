@@ -1,0 +1,33 @@
+// ONE CHART STYLE for the whole admin (Dashboard, Reports, Business health, Insights...).
+// Blues for data (#2563EB and lighter / darker), neutral greys for the frame, red ONLY for losses and failures,
+// green only where success is already shown. Colours follow the entity (revenue is always #2563EB).
+export const C = {
+  revenue: '#2563EB',
+  profit: '#1E3A8A', // dashed line
+  orders: '#93C5FD',
+  visitors: '#BFDBFE',
+  placed: '#93C5FD',
+  delivered: '#2563EB',
+  cogs: '#1E3A8A',
+  adCost: '#2563EB',
+  shipping: '#60A5FA',
+  ads: '#BFDBFE',
+  profitBar: '#2563EB',
+  loss: '#DC2626',
+  success: '#15803D',
+  grid: '#E7E5E4',
+  axis: '#6B6864',
+}
+// orders by status (donut): blues by how far the order went, grey / red for the ones that stopped
+export const STATUS_COLORS = {
+  new: '#BFDBFE', on_hold: '#D6D3D1', confirmed: '#93C5FD', processing: '#60A5FA', out_for_delivery: '#3B82F6',
+  delivered: '#1E3A8A', cancelled: '#A8A29E', returned: '#DC2626',
+}
+export const axisProps = { tick: { fontSize: 11, fill: C.axis }, tickLine: false, axisLine: { stroke: C.grid } }
+export const activeDot = (color) => ({ r: 5, fill: color, stroke: '#FFFFFF', strokeWidth: 2 })
+// axis numbers: 1.2k, never long decimals
+export const compact = (v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : Math.round(v * 10) / 10)
+export const pctChange = (now, before) => (before ? Math.round(((now - before) / Math.abs(before)) * 1000) / 10 : null)
+// "8 Dec 2026" for tooltips (day keys are Qatar days)
+export const dayLabel = (key, opts = { day: 'numeric', month: 'short', year: 'numeric' }) =>
+  new Date(`${key}T00:00:00Z`).toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' })

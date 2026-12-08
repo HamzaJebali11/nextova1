@@ -156,7 +156,12 @@ export default function ProductGallery({ images = [], video = null, videoPositio
     if (!el) return
     const next = Math.max(0, Math.min(slidesRef.current.length - 1, i))
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    el.scrollTo({ left: direction() * next * el.clientWidth, behavior: reduce ? 'auto' : 'smooth' })
+    // crossfade (Task 7) when jumping over pictures (thumbnail, add-on) or on a computer; a next-picture move on a
+    // phone keeps its slide, like a swipe. Only after a click / the timer: the first paint is never touched.
+    const now = el.clientWidth ? Math.round(Math.abs(el.scrollLeft) / el.clientWidth) : 0
+    const fade = !reduce && next !== now && (Math.abs(next - now) > 1 || window.matchMedia('(min-width: 768px)').matches)
+    el.scrollTo({ left: direction() * next * el.clientWidth, behavior: reduce || fade ? 'auto' : 'smooth' })
+    if (fade) el.children[next]?.animate?.([{ opacity: 0.3 }, { opacity: 1 }], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
   }, [])
 
   useEffect(() => {
@@ -258,7 +263,7 @@ export default function ProductGallery({ images = [], video = null, videoPositio
           className="flex snap-x snap-mandatory overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {slides.map((s, i) => (
             <div key={keyOf(s)} data-gallery-active={i === cur ? 'true' : undefined}
-              className="aspect-square w-full shrink-0 snap-center">
+              className="aspect-[4/3] w-full shrink-0 snap-center md:aspect-square">
               {s.type === 'video' ? (
                 <GalleryVideo url={s.url} alt={alt} active={i === cur} suspended={zoom !== null}
                   onPlaying={onVideoPlaying} onEnded={onVideoEnded} />
@@ -303,7 +308,7 @@ export default function ProductGallery({ images = [], video = null, videoPositio
         )}
       </div>
 
-      {(many || keepThumbs) && <Thumbs slides={slides} active={cur} alt={alt} onPick={go} keyOf={keyOf} />}
+      {(many || keepThumbs) && <div className="hidden md:contents"><Thumbs slides={slides} active={cur} alt={alt} onPick={go} keyOf={keyOf} /></div>}
 
       <AnimatePresence>
         {zoom !== null && (

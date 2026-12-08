@@ -14,8 +14,9 @@ import { WhatsAppIcon } from '../../store/components/icons'
 import { FilterMenu, MenuOption, ProductPicker, ActiveChip } from '../components/FilterMenu'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { FlagChips, FailureChip, FailedDialog } from '../components/OrderFlags'
-import { waDigits } from '../../lib/phone'
+
 import { choiceLines } from '../../lib/addonChoice'
+import { waLink as baseWaLink } from '../whatsapp'
 import { openPrint } from '../../lib/print'
 
 const itemsSummary = (o) =>
@@ -24,10 +25,10 @@ const itemsSummary = (o) =>
     .flatMap((i) => [`${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}`, ...choiceLines(i)])
     .join('  ·  ')
 
-const waLink = (o) =>
-  `https://wa.me/${waDigits(o.customer.phone)}?text=${encodeURIComponent(
-    `Hello ${o.customer.name}, this is Nextova about your order ${o.orderNumber}.`
-  )}`
+// WhatsApp link with the message template of Settings (admin/whatsapp.js); the settings are loaded once
+let waSettings = {}
+api('/settings/admin').then((x) => { waSettings = { whatsappTemplate: x.whatsappTemplate, storeName: x.storeName } }).catch(() => {})
+const waLink = (o) => baseWaLink(o, waSettings)
 
 // ad attribution: names come from the ad URL parameters (campaign = utm_campaign, ad set = utm_term, ad = utm_content)
 const adOf = (o) => {
@@ -201,11 +202,13 @@ function Drawer({ order, onClose, onChanged }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const [done, setDone] = useState(0)
   async function changeStatus(status) {
     if (status === 'returned') return setFailOpen(true) // a failed delivery needs a reason
     setBusy(true)
     try {
       onChanged(await api(`/orders/${order._id}/status`, { method: 'PATCH', body: { status } }))
+      setDone((d) => d + 1) // a short check mark (a new key each time)
     } catch (e) {
       alert(e.message)
     } finally {
@@ -334,7 +337,9 @@ function Drawer({ order, onClose, onChanged }) {
         </section>
 
         <section className="mb-5">
-          <h3 className="mb-2 font-semibold">Change status</h3>
+          <h3 className="mb-2 flex items-center gap-2 font-semibold">Change status
+            {done > 0 && <span key={done} className="nx-a-check h-5 w-5 place-items-center rounded-full bg-green-600 text-xs text-white" aria-label="Status saved">✓</span>}
+          </h3>
           <div className="flex flex-wrap gap-2">
             {STATUSES.map((s) => (
               <button key={s.value} disabled={busy || s.value === order.status}
@@ -383,8 +388,11 @@ function Drawer({ order, onClose, onChanged }) {
 // ---------------- list ----------------
 
 export default function Orders() {
-  const [status, setStatus] = useState('')
-  const [q, setQ] = useState('')
+  // filters that can come from the URL (Today panel on the Dashboard): ?status=a,b&overdue=1&failedFrom=YYYY-MM-DD
+  const urlStart = new URLSearchParams(window.location.search)
+  const [status, setStatus] = useState(() => urlStart.get('status') || '')
+  const [special, setSpecial] = useState(() => ({ overdue: urlStart.get('overdue') === '1', failedFrom: /^\d{4}-\d{2}-\d{2}$/.test(urlStart.get('failedFrom') || '') ? urlStart.get('failedFrom') : '' }))
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '') // ?q= from the quick search / Today panel
   const [zone, setZone] = useState('')
   const [source, setSource] = useState('')
   const [adFilter, setAdFilter] = useState('') // "c:<campaign>" or "a:<ad>"
@@ -406,6 +414,9 @@ export default function Orders() {
   useDialogFocus(panelRef, panelOpen)
   const [page, setPage] = useState(1)
   const [data, setData] = useState({ items: [], pages: 1, total: 0 })
+  const [fresh, setFresh] = useState(() => new Set()) // orders new since the previous load
+  const shownIds = useRef([])
+  useEffect(() => { shownIds.current = data.items.map((o) => o._id) }, [data])
   const [counts, setCounts] = useState({})
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState(null)
@@ -434,8 +445,10 @@ export default function Orders() {
     if (product && !skipProduct) params.set('product', product.id)
     if (reasonFilter) params.set('reason', reasonFilter)
     if (flaggedOnly) params.set('flagged', '1')
+    if (special.overdue) params.set('overdue', '1')
+    if (special.failedFrom) params.set('failedFrom', special.failedFrom)
     return params
-  }, [status, q, zone, source, adFilter, angleFilter, eventFilter, fromIso, toIso, product, reasonFilter, flaggedOnly])
+  }, [status, q, zone, source, adFilter, angleFilter, eventFilter, fromIso, toIso, product, reasonFilter, flaggedOnly, special])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -443,7 +456,11 @@ export default function Orders() {
     params.set('page', page)
     params.set('limit', 30)
     try {
-      setData(await api(`/orders?${params}`))
+      const next = await api(`/orders?${params}`)
+      // orders that were not on screen at the previous load get a soft one-time flash (none on the first load)
+      const before = new Set(shownIds.current)
+      setFresh(before.size ? new Set(next.items.map((o) => o._id).filter((id) => !before.has(id))) : new Set())
+      setData(next)
     } finally {
       setLoading(false)
     }
@@ -600,7 +617,7 @@ export default function Orders() {
   // active filters, shown as removable chips under the bar
   const active = [
     q.trim() && { key: 'q', label: `Search: ${q.trim()}`, clear: () => pickF(setQ)('') },
-    status && { key: 'status', label: `Status: ${statusLabel}`, clear: () => pickF(setStatus)('') },
+    status && !status.includes(',') && { key: 'status', label: `Status: ${statusLabel}`, clear: () => pickF(setStatus)('') },
     zone.trim() && { key: 'zone', label: `Zone ${zone.trim()}`, clear: () => pickF(setZone)('') },
     product && { key: 'product', label: `Product: ${product.name}`, clear: () => pickF(setProduct)(null) },
     source && { key: 'source', label: `Source: ${sourceLabel}`, clear: () => pickF(setSource)('') },
@@ -610,12 +627,15 @@ export default function Orders() {
     eventFilter && { key: 'event', label: `Event: ${eventLabel}`, clear: () => pickF(setEventFilter)('') },
     reasonFilter && { key: 'reason', label: reasonFilter === 'any' ? 'Failed: any reason' : `Failed: ${reasonLabel(reasonFilter)}`, clear: () => pickF(setReasonFilter)('') },
     flaggedOnly && { key: 'flagged', label: 'Flagged only', clear: () => pickF(setFlaggedOnly)(false) },
+    status.includes(',') && { key: 'statuses', label: `Status: ${status.split(',').map((x) => STATUSES.find((st) => st.value === x)?.label || x).join(' or ')}`, clear: () => pickF(setStatus)('') },
+    special.overdue && { key: 'overdue', label: 'Overdue (older than 2 days, not delivered)', clear: () => pickF(setSpecial)((x) => ({ ...x, overdue: false })) },
+    special.failedFrom && { key: 'failedFrom', label: `Failed since ${special.failedFrom}`, clear: () => pickF(setSpecial)((x) => ({ ...x, failedFrom: '' })) },
   ].filter(Boolean)
   const filterCount = active.filter((f) => f.key !== 'q').length
 
   function clearAll() {
     setFrom(''); setTo(''); setZone(''); setSource(''); setAdFilter(''); setAngleFilter(''); setEventFilter('')
-    setQ(''); setStatus(''); setProduct(null); setReasonFilter(''); setFlaggedOnly(false); setPage(1); setPicked(new Set())
+    setQ(''); setStatus(''); setProduct(null); setReasonFilter(''); setFlaggedOnly(false); setSpecial({ overdue: false, failedFrom: '' }); setPage(1); setPicked(new Set())
   }
 
   // the content of each filter (used in the dropdowns, and in the "Filters" panel on narrow screens)
@@ -858,7 +878,7 @@ export default function Orders() {
               <th className="p-3 text-end"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody className="nx-a-rows divide-y">
             {loading && data.items.length === 0 && [0, 1, 2, 3, 4].map((i) => (
               <tr key={i} className="animate-pulse">
                 <td colSpan={9} className="p-3"><div className="h-10 rounded bg-gray-100" /></td>
@@ -869,7 +889,7 @@ export default function Orders() {
             )}
             {data.items.map((o) => (
               <tr key={o._id} onClick={() => setSelected(o)}
-                className={`cursor-pointer align-top transition hover:bg-gray-50 ${picked.has(o._id) ? 'bg-gray-100' : ''}`}>
+                className={`cursor-pointer align-top transition hover:bg-gray-50 ${picked.has(o._id) ? 'bg-gray-100' : ''} ${fresh.has(o._id) ? 'nx-a-flash' : ''}`}>
                 <td className="p-3" onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" checked={picked.has(o._id)} onChange={() => toggle(o._id)} aria-label={`Select ${o.orderNumber}`} />
                 </td>

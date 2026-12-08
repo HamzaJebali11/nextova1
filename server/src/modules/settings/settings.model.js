@@ -70,6 +70,19 @@ const settingsSchema = new mongoose.Schema({
     email: { type: String, trim: true, maxlength: 200 },
     noOrderHours: { type: Number, default: 0, min: 0, max: 720 }, // 0 = off
   },
+  // Insights (Task 6): low-stock rule, in-admin alerts (e-mail off by default), daily summary e-mail (off by default)
+  insights: {
+    lowStockDays: { type: Number, default: 7, min: 1, max: 90 }, // low stock = fewer days left than this...
+    lowStockUnits: { type: Number, default: 5, min: 0, max: 100000 }, // ...or fewer units than this
+    alertsOn: { type: Boolean, default: true }, // alerts in the admin
+    alertEmail: { type: Boolean, default: false }, // also by e-mail (to Settings > Alerts address)
+    failRate: { type: Number, default: 25, min: 1, max: 100 }, // failed-delivery rate over 7 days above this %
+    stockDays: { type: Number, default: 3, min: 1, max: 60 }, // a product with fewer days of stock left (or sold out)
+    dailySummary: { type: Boolean, default: false },
+    dailyTime: { type: String, default: '08:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ }, // Qatar time
+  },
+  // WhatsApp message prefilled on an order (Orders): {name} {order} {total} are replaced
+  whatsappTemplate: { en: { type: String, maxlength: 600 }, ar: { type: String, maxlength: 600 } },
   // home page first screen (hero product card, Step 39): auto = up to 5 visible in-stock products, best sellers
   // first then newest; manual = the products picked in the admin, in that order (hidden / sold-out ones skipped)
   hero: {

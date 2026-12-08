@@ -1,6 +1,8 @@
 import { Router } from 'express'
 import Settings from './settings.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
+import { cleanPixelId, pixelIdProblem } from '../../utils/pixelId.js'
+import { httpError } from '../../utils/httpError.js'
 import { protect, ownerOnly } from '../../middleware/auth.js'
 
 const router = Router()
@@ -34,7 +36,9 @@ router.get('/', asyncHandler(async (req, res) => {
     deliveryInfo: s.deliveryInfo,
     returnsInfo: s.returnsInfo,
     social: s.social,
-    pixelId: s.pixelId,
+    // only a clean, valid ID ever reaches the storefront (an older value saved with spaces or invisible marks is
+    // cleaned when it is read; the stored document is not rewritten)
+    pixelId: (() => { const id = cleanPixelId(s.pixelId); return id && !pixelIdProblem(id) ? id : undefined })(),
         trust: s.trust,
         clarityId: s.clarityId,
   })
@@ -47,6 +51,13 @@ router.get('/admin', protect, asyncHandler(async (req, res) => {
 
 router.put('/', protect, ownerOnly, asyncHandler(async (req, res) => {
   const { key, _id, ...update } = req.body
+  // Meta Pixel ID: cleaned (spaces, invisible marks, "Pixel ID:" label, pasted base code), digits only, 8 to 20
+  if ('pixelId' in update) {
+    const id = cleanPixelId(update.pixelId)
+    const bad = pixelIdProblem(id)
+    if (bad) throw httpError(400, bad.en, bad.ar)
+    update.pixelId = id
+  }
   const s = await Settings.findOneAndUpdate({ key: 'main' }, { $set: update },
     { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true })
   res.json(s)

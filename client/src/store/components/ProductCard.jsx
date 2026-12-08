@@ -31,9 +31,12 @@ export default function ProductCard({ p, index = 0 }) {
     <Reveal delay={(index % 4) * 0.06}
       className="glass nx-lift group h-full p-2.5">
       <Link to={`/product/${p.slug}`} className="relative block aspect-square overflow-hidden rounded-2xl bg-quiet">
-        <img src={optimizeImg(p.images?.[0]?.url, 500)} srcSet={imgSrcSet(p.images?.[0]?.url, [240, 360, 500, 720])}
-          sizes="(min-width: 1024px) 25vw, 50vw" width={500} height={500} decoding="async" alt={pick(p.name)} loading="lazy"
-          className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${out ? 'opacity-50' : ''}`} />
+        {/* no picture yet: the grey square stays (no broken-image text) */}
+        {p.images?.[0]?.url && (
+          <img src={optimizeImg(p.images[0].url, 500)} srcSet={imgSrcSet(p.images[0].url, [240, 360, 500, 720])}
+            sizes="(min-width: 1024px) 25vw, 50vw" width={500} height={500} decoding="async" alt={pick(p.name)} loading="lazy"
+            className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${out ? 'opacity-50' : ''}`} />
+        )}
         {off > 0 && !out && (
           <span className="absolute start-2 top-2 rounded-full bg-accent px-2.5 py-1 text-xs font-bold text-white">
             {off}% {t('off')}

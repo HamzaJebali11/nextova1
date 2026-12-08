@@ -45,9 +45,9 @@ router.get('/by-product', asyncHandler(async (req, res) => {
     }
   }
 
-  // paid units sold in the period (orders that are not cancelled or returned; free gifts are not counted)
+  // paid units DELIVERED from orders placed in the period (revenue = delivered orders only; free gifts not counted)
   const sales = await Order.aggregate([
-    { $match: { createdAt: { $gte: new Date(`${from}T00:00:00+03:00`) }, status: { $nin: ['cancelled', 'returned'] } } },
+    { $match: { createdAt: { $gte: new Date(`${from}T00:00:00+03:00`) }, status: 'delivered' } },
     { $unwind: '$items' },
     { $match: { 'items.price': { $gt: 0 } } },
     {
@@ -63,7 +63,7 @@ router.get('/by-product', asyncHandler(async (req, res) => {
 
   // paid add-ons sold with each product in the period: their price and saved cost (ads are never spread on them)
   const extras = await Order.aggregate([
-    { $match: { createdAt: { $gte: new Date(`${from}T00:00:00+03:00`) }, status: { $nin: ['cancelled', 'returned'] }, 'items.addons.0': { $exists: true } } },
+    { $match: { createdAt: { $gte: new Date(`${from}T00:00:00+03:00`) }, status: 'delivered', 'items.addons.0': { $exists: true } } },
     { $unwind: '$items' },
     { $unwind: '$items.addons' },
     { $group: { _id: '$items.product', revenue: { $sum: { $multiply: ['$items.addons.price', '$items.addons.qty'] } }, cost: { $sum: { $multiply: [{ $ifNull: ['$items.addons.cost', 0] }, '$items.addons.qty'] } } } },

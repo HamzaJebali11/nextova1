@@ -17,6 +17,7 @@ const ProtectedRoute = lazy(() => import('./admin/ProtectedRoute'))
 const AdminLayout = lazy(() => import('./admin/AdminLayout'))
 const Login = lazy(() => import('./admin/pages/Login'))
 const Dashboard = lazy(() => import('./admin/pages/Dashboard'))
+const Insights = lazy(() => import('./admin/pages/Insights'))
 const Orders = lazy(() => import('./admin/pages/Orders'))
 const NewOrder = lazy(() => import('./admin/pages/NewOrder'))
 const DeliverySheet = lazy(() => import('./admin/pages/DeliverySheet'))
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="events" element={<SalesEvents />} />
             <Route path="customers" element={<Customers />} />
             <Route path="reports" element={<Reports />} />
+            <Route path="insights" element={<Insights />} />
             <Route path="system" element={<SystemStatus />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>

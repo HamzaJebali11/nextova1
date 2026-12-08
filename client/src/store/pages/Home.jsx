@@ -60,12 +60,12 @@ function Categories() {
   const top = categories.filter((c) => !c.parent)
   if (top.length === 0) return null
   return (
-    <section id="categories" className="nx-page scroll-mt-28 pt-10 md:pt-12">
-      <h2 className="mb-6 text-2xl font-bold tracking-tight">{t('shopByCategory')}</h2>
+    <section id="categories" className="nx-page scroll-mt-28 pt-7 md:pt-12">
+      <h2 className="mb-4 text-[22px] font-bold tracking-tight md:mb-6 md:text-2xl">{t('shopByCategory')}</h2>
       <div className="flex flex-wrap justify-center gap-4">
         {top.map((c, i) => (
           <Reveal key={c._id} delay={(i % 4) * 0.06}
-            className="basis-[calc(50%_-_0.5rem)] sm:basis-[calc(33.333%_-_0.67rem)] lg:basis-[calc(25%_-_0.75rem)] wide:basis-[calc(20%_-_0.8rem)] ultra:basis-[calc(16.666%_-_0.84rem)]">
+            className="basis-[calc(50%_-_0.5rem)] sm:basis-[calc(33.333%_-_0.67rem)] lg:basis-[calc(25%_-_0.75rem)]">
             <Link to={`/shop?category=${c.slug}`}
               className={`nx-lift group relative block aspect-[4/3] overflow-hidden rounded-2xl bg-gradient-to-br shadow-e1 ${GRADS[i % GRADS.length]}`}>
               {c.image?.url && (
@@ -178,9 +178,9 @@ export default function Home() {
         <section className="nx-page py-10"><ProductGrid items={[]} loading count={4} /></section>
       )}
       {sections.map((s) => (
-        <section key={s.key} className="nx-page pt-10 md:pt-12">
-          <div className="mb-6 flex items-end justify-between gap-3">
-            <h2 className="text-2xl font-bold tracking-tight">{s.title}</h2>
+        <section key={s.key} className="nx-page pt-7 md:pt-12">
+          <div className="mb-3 flex items-end justify-between gap-3 md:mb-6">
+            <h2 className="min-w-0 text-[22px] font-bold tracking-tight md:text-2xl">{s.title}</h2>
             <Link to={s.to} className="flex min-h-11 items-center gap-1 text-sm font-semibold underline-offset-2 hover:underline">
               {t('viewAll')} <ArrowRight size={16} className="rtl:rotate-180" />
             </Link>

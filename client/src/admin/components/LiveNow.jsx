@@ -14,7 +14,7 @@ export function LiveDot({ className = '' }) {
         {n > 0 && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60 motion-reduce:animate-none" />}
         <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${n > 0 ? 'bg-green-500' : 'bg-gray-300'}`} />
       </span>
-      {n > 0 && <span className="text-xs font-semibold tabular-nums">{n}</span>}
+      {n > 0 && <span key={n} className="nx-a-pulse text-xs font-semibold tabular-nums">{n}</span>}
     </span>
   )
 }
@@ -24,7 +24,7 @@ export function LiveChip() {
   const live = useLive()
   return (
     <Link to="/admin/visitors" className="inline-flex items-center gap-2 rounded-full border bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">
-      <LiveDot /> Live: <span className="font-bold tabular-nums">{live?.total ?? '–'}</span>
+      <LiveDot /> Live: <span key={live?.total ?? -1} className="nx-a-pulse font-bold tabular-nums">{live?.total ?? '–'}</span>
     </Link>
   )
 }

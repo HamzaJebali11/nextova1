@@ -22,7 +22,11 @@ export const FAIL_REASONS = [
 export const reasonLabel = (v) => FAIL_REASONS.find((r) => r.value === v)?.label || v || 'No reason saved'
 
 export const statusInfo = (v) => STATUSES.find((s) => s.value === v) || STATUSES[0]
-export const money = (n) => `QAR ${Number(n || 0).toLocaleString('en-US')}`
+// admin money: QAR 1,234.50 (two decimals when there are cents, none for whole amounts), thousands separators
+export const money = (n) => {
+  const v = Number(n || 0)
+  return `QAR ${v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(Math.round(v * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })}`
+}
 export const fmtDate = (d) =>
   new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 export const fmtDay = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : '–')

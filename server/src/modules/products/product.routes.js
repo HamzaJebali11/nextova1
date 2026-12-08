@@ -16,6 +16,7 @@ import { optionTypesProblem, priceRange } from '../../utils/options.js'
 import { httpError } from '../../utils/httpError.js'
 import rateLimit from 'express-rate-limit'
 import { heroProducts } from '../../utils/heroProducts.js'
+import { batchReport } from '../../utils/batch.js'
 import { addonsProblem } from '../../utils/addons.js'
 
 // the add-ons as they are saved (only the known fields; an existing add-on keeps its id, so carts keep working)
@@ -64,7 +65,9 @@ async function adminView(id) {
     Product.findById(id).select(PRIVATE).populate('category', 'name slug').lean(),
     adTotalsByProduct(),
   ])
-  return p ? { ...p, ...realCostOf(p, ads[String(p._id)] || 0) } : null
+  if (!p) return null
+  const batch = (await batchReport([p._id])).rows[0]
+  return { ...p, ...realCostOf(p, ads[String(p._id)] || 0), batch }
 }
 
 // public: /api/v1/products?q=lock&category=kitchen&minPrice=10&maxPrice=100&onSale=true&inStock=true&sort=price_asc&page=1&limit=12
@@ -140,7 +143,8 @@ router.get('/admin/all', protect, asyncHandler(async (req, res) => {
     Product.countDocuments(filter),
     adTotalsByProduct(),
   ])
-  const withCost = items.map((x) => ({ ...x, ...realCostOf(x, ads[String(x._id)] || 0) }))
+  const batchOf = new Map((await batchReport(items.map((x) => x._id))).rows.map((r) => [r.id, r]))
+  const withCost = items.map((x) => ({ ...x, ...realCostOf(x, ads[String(x._id)] || 0), batch: batchOf.get(String(x._id)) }))
   res.json({ items: withCost, total, page: p, pages: Math.ceil(total / l) })
 }))
 

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ShoppingBag, X } from 'lucide-react'
 import { api } from '../../lib/api'
+import { SPRING } from '../motion'
 import { FlagChips } from './OrderFlags'
 
 const POLL_MS = 15000
@@ -43,7 +44,7 @@ function Toast({ t, onClose, onOpen }) {
   }, [])
   return (
     <motion.div layout initial={{ opacity: 0, y: -24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -24 }}
-      transition={{ duration: 0.25 }}
+      transition={SPRING}
       className="pointer-events-auto flex w-[min(92vw,26rem)] items-start gap-3 rounded-2xl bg-ink p-3 pe-2 text-white shadow-2xl">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-start gap-3 text-start">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10" aria-hidden="true"><ShoppingBag size={18} /></span>

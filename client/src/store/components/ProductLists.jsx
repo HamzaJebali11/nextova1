@@ -53,7 +53,7 @@ export function AlsoLikeRow({ product }) {
       <ul ref={row} className="-mx-1.5 flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden px-1.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {list.map((p, i) => (
           <Reveal as="li" key={p._id} delay={Math.min(i, 4) * 0.06}
-            className="shrink-0 snap-start basis-[calc((100%-0.75rem)/2.3)] sm:basis-[calc((100%-1.5rem)/3)] lg:basis-[calc((100%-2.25rem)/4)] wide:basis-[calc((100%-3rem)/5)] ultra:basis-[calc((100%-3.75rem)/6)]">
+            className="shrink-0 snap-start basis-[calc((100%-0.75rem)/2.3)] sm:basis-[calc((100%-1.5rem)/3)] lg:basis-[calc((100%-2.25rem)/4)]">
             <ProductTile p={p} sizes="(min-width: 1024px) 20vw, (min-width: 768px) 25vw, 45vw" />
           </Reveal>
         ))}
@@ -72,7 +72,7 @@ export function AllProductsGrid({ product }) {
 
   return (
     <Section title={t('allProducts')}>
-      <ul className="-mx-1.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 wide:grid-cols-5 ultra:grid-cols-6 gap-x-2 gap-y-4">
+      <ul className="-mx-1.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-2 gap-y-4">
         {list.slice(0, shown).map((p, i) => (
           <Reveal as="li" key={p._id} delay={(i % 6) * 0.06}><ProductTile p={p} /></Reveal>
         ))}

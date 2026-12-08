@@ -5,6 +5,7 @@ import { JobRun } from '../modules/system/system.models.js'
 import { periodOf, previousPeriod, profitReport, compare, qToday, addDays } from '../utils/reportData.js'
 import { reportEmailHtml } from '../utils/reportEmail.js'
 import { sendEmail, esc } from '../utils/email.js'
+import { checkAlerts, dailySummary } from '../modules/insights/alerts.js'
 import { alertOnce, recordError } from '../utils/errorLog.js'
 
 // A simple check every 5 minutes (no package needed). Every job writes a JobRun record first, so after a
@@ -45,6 +46,11 @@ export async function tick() {
     if (s.reportEmail.weekly && now.getUTCDay() === 0) await sendReport('week', s)
     if (s.reportEmail.monthly && now.getUTCDate() === 1) await sendReport('month', s)
   }
+
+  // Insights (Task 6c): alerts in the admin (and by e-mail when switched on) and the daily summary; each does
+  // nothing when it is switched off
+  if (s.insights?.alertsOn !== false) await checkAlerts(s)
+  if (s.insights?.dailySummary) await dailySummary(s)
 
   const hours = Number(s.alerts?.noOrderHours) || 0
   if (s.alerts?.enabled && hours > 0) {

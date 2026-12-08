@@ -5,6 +5,7 @@ import { api } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { money, reasonLabel } from '../../lib/constants'
 import { FilterChip, PageHeader, Toolbar } from '../components/ListKit'
+import BatchSection from '../components/BatchSection'
 import { btn } from '../components/listStyles'
 
 // Qatar calendar helpers
@@ -139,12 +140,13 @@ function ProfitTab() {
       {loading && !error && <div className="grid animate-pulse grid-cols-2 gap-3 md:grid-cols-4">{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="h-24 rounded-2xl bg-gray-200" />)}</div>}
       {!loading && T && (
         <>
+          <h2 className="mb-2 font-semibold">Cash view: money of this period <span className="text-xs font-normal text-gray-500">(orders delivered in the period, costs and ad spend of the period)</span></h2>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Kpi label="Orders placed" value={T.placed} change={C.placed} />
             <Kpi label="Delivered" value={T.delivered} change={C.delivered} />
             <Kpi label="Failed" value={T.failed} change={C.failed} goodWhenUp={false} />
             <Kpi label="Delivery rate" value={T.deliveryRate === null ? '–' : `${T.deliveryRate}%`} change={C.deliveryRate} />
-            <Kpi label="Revenue (delivered orders)" value={money(T.revenue)} change={C.revenue} />
+            <Kpi label="Revenue (delivered orders only)" value={money(T.revenue)} change={C.revenue} />
             <Kpi label="Base cost of delivered units" value={money(T.baseCost)} change={C.baseCost} goodWhenUp={false} />
             <Kpi label="Delivery costs" value={money(T.deliveryCost)} change={C.deliveryCost} goodWhenUp={false} />
             <Kpi label="Ad spend" value={money(T.adSpend)} change={C.adSpend} goodWhenUp={false} />
@@ -197,6 +199,9 @@ function ProfitTab() {
             </table>
             <p className="p-3 text-[11px] text-gray-500">Product profit = revenue − base cost − ad spend for that product (delivery costs are counted only in the total above). Failed rate = failed / (delivered + failed) orders with this product, by the day they were delivered or failed.</p>
           </section>
+
+          {/* a separate view: the whole batch of each product, all time (not money of this period) */}
+          {r.batch && <div className="mt-8"><BatchSection data={r.batch} /></div>}
         </>
       )}
     </div>

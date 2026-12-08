@@ -1,56 +1,23 @@
-import { Suspense, useCallback, useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import {
-  LayoutDashboard, Activity, ShoppingBag, Plus, Truck, PhoneCall, Bell, Package, Tags, Star, Megaphone, Eye, FileText,
-  Settings as SettingsIcon, LogOut, Radar, Calculator, CalendarClock,
-  Users,
-  FileBarChart,
-  HeartPulse,
-} from 'lucide-react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
+import { LogOut, Menu, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from './useAuth'
 import OrderToasts from './components/OrderToasts'
 import { LiveDot } from './components/LiveNow'
+import AdminNav from './components/AdminNav'
+import QuickSearch from './components/QuickSearch'
+import { pageIn, SPRING, DUR, EASE } from './motion'
+import AlertsBell from './components/AlertsBell'
 import { usePageMeta } from '../lib/seo'
-
-const links = [
-  { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
-    { to: '/admin/business', label: 'Business health', icon: Activity },
-  { to: '/admin/orders', label: 'Orders', icon: ShoppingBag, badge: 'orders' },
-  { to: '/admin/new-order', label: 'Register an order', icon: Plus },
-  { to: '/admin/delivery', label: 'Delivery sheet', icon: Truck },
-  { to: '/admin/customers', label: 'Customers', icon: Users },
-  { to: '/admin/leads', label: 'Unfinished orders', icon: PhoneCall, badge: 'leads' },
-  { to: '/admin/waitlist', label: 'Waiting list', icon: Bell, badge: 'waitlist' },
-  { to: '/admin/products', label: 'Products', icon: Package },
-  { to: '/admin/categories', label: 'Categories', icon: Tags },
-  { to: '/admin/reviews', label: 'Reviews', icon: Star, badge: 'reviews' },
-  { to: '/admin/ads', label: 'Ads & costs', icon: Megaphone },
-  { to: '/admin/reports', label: 'Reports', icon: FileBarChart },
-  { to: '/admin/planner', label: 'Planner', icon: Calculator },
-  { to: '/admin/events', label: 'Sales events', icon: CalendarClock },
-  { to: '/admin/visitors', label: 'Visitors', icon: Eye },
-  { to: '/admin/pixel', label: 'Meta Pixel', icon: Radar },
-  { to: '/admin/pages', label: 'Pages', icon: FileText },
-  { to: '/admin/system', label: 'System status', icon: HeartPulse },
-  { to: '/admin/settings', label: 'Settings', icon: SettingsIcon },
-]
-
-function Badge({ n, className = '' }) {
-  if (!n) return null
-  return (
-    <span className={`grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white ${className}`}>
-      {n > 99 ? '99+' : n}
-    </span>
-  )
-}
 
 export default function AdminLayout() {
   const { admin, logout } = useAuth()
   usePageMeta({ robots: 'noindex, nofollow' })
   const { pathname } = useLocation()
   const [counts, setCounts] = useState({})
+  const [drawer, setDrawer] = useState(false)
 
   const loadCounts = useCallback(() => {
     api('/counts').then(setCounts).catch(() => {})
@@ -101,64 +68,93 @@ export default function AdminLayout() {
     return () => { document.title = 'Nextova' }
   }, [total, unseen])
 
-  const linkClass = ({ isActive }) =>
-    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
-      isActive ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'
-    }`
+  // phone drawer: closes on a page change and with Esc; focus goes into it when it opens
+  const [drawerFor, setDrawerFor] = useState(pathname)
+  if (drawer && drawerFor !== pathname) { setDrawer(false); setDrawerFor(pathname) }
+  const panel = useRef(null)
+  const burger = useRef(null)
+  useEffect(() => {
+    if (!drawer) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setDrawer(false) }
+    document.addEventListener('keydown', onKey)
+    requestAnimationFrame(() => panel.current?.querySelector('[data-nav-item]')?.focus())
+    const prev = document.documentElement.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    const btn = burger.current
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.documentElement.style.overflow = prev
+      btn?.focus()
+    }
+  }, [drawer])
 
   return (
-    <div className="min-h-screen bg-gray-50 md:flex print:bg-white">
-      <OrderToasts onNew={onNewOrders} />
-      {/* Desktop sidebar */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r bg-white p-4 md:flex print:hidden">
-        <div className="mb-6 px-3 text-xl font-bold tracking-tight">
-          Nextova <span className="text-xs font-normal text-gray-400">admin</span>
-        </div>
-        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
-          {links.map(({ to, label, icon: Icon, end, badge }) => (
-            <NavLink key={to} to={to} end={end} className={linkClass}>
-              <Icon size={18} /> {label}
-              {badge && <Badge n={counts[badge]} className="ms-auto" />}
-              {to === '/admin/visitors' && <LiveDot className="ms-auto" />}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="border-t pt-3 text-sm">
-          <div className="truncate px-3 text-gray-500">{admin?.email}</div>
-          <button onClick={logout}
-            className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-gray-600 hover:bg-gray-100">
-            <LogOut size={18} /> Log out
-          </button>
-        </div>
-      </aside>
+    <MotionConfig reducedMotion="user">
+      <div className="nx-admin min-h-screen bg-gray-50 md:flex print:bg-white">
+        <OrderToasts onNew={onNewOrders} />
+        <QuickSearch />
+        {/* Desktop sidebar: the menu in groups */}
+        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-white p-3 md:flex print:hidden">
+          <div className="mb-4 flex items-center justify-between gap-2 ps-3 pt-1">
+            <span className="text-xl font-bold tracking-tight">Nextova <span className="text-xs font-normal text-gray-400">admin</span></span>
+            <AlertsBell />
+          </div>
+          <div className="nx-noscrollbar flex-1 overflow-y-auto pe-1">
+            <AdminNav counts={counts} />
+          </div>
+          <div className="border-t pt-3 text-sm">
+            <div className="truncate px-3 text-gray-500">{admin?.email}</div>
+            <button onClick={logout}
+              className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-gray-600 hover:bg-gray-100">
+              <LogOut size={18} /> Log out
+            </button>
+          </div>
+        </aside>
 
-      <div className="min-w-0 flex-1">
-        {/* Mobile top bar */}
-        <header className="flex items-center justify-between gap-2 border-b bg-white px-4 py-3 md:hidden print:hidden">
-          <span className="font-bold">Nextova</span>
-          <nav className="flex items-center gap-1 overflow-x-auto">
-            {links.map(({ to, label, icon: Icon, end, badge }) => (
-              <NavLink key={to} to={to} end={end} title={label}
-                className={(state) => `${linkClass(state)} relative`}>
-                <Icon size={18} />
-                {badge && <Badge n={counts[badge]} className="absolute -end-1 -top-1" />}
-              </NavLink>
-            ))}
-            <button onClick={logout} className="rounded-lg p-2 text-gray-600 hover:bg-gray-100">
+        <div className="min-w-0 flex-1">
+          {/* Phones: top bar with the menu button (the same grouped menu in a drawer) */}
+          <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b bg-white px-3 py-2 md:hidden print:hidden">
+            <button ref={burger} type="button" onClick={() => { setDrawerFor(pathname); setDrawer(true) }} aria-label="Open the menu" aria-expanded={drawer} aria-controls="nx-admin-drawer"
+              className="relative grid h-11 w-11 place-items-center rounded-lg hover:bg-gray-100">
+              <Menu size={20} />
+              {total > 0 && <span className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-hidden="true" />}
+            </button>
+            <span className="flex items-center gap-2 font-bold">Nextova <LiveDot /></span>
+            <AlertsBell className="ms-auto" />
+            <button onClick={logout} aria-label="Log out" className="grid h-11 w-11 place-items-center rounded-lg text-gray-600 hover:bg-gray-100">
               <LogOut size={18} />
             </button>
-          </nav>
-        </header>
+          </header>
 
-        <main className="p-4 md:p-8 print:p-0">
-          <motion.div key={pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}>
-            <Suspense fallback={<div className="animate-pulse space-y-4"><div className="h-8 w-48 rounded bg-gray-200" /><div className="h-64 rounded-2xl bg-gray-200" /></div>}>
-              <Outlet />
-            </Suspense>
-          </motion.div>
-        </main>
+          <AnimatePresence>
+            {drawer && (
+              <div className="fixed inset-0 z-50 md:hidden">
+                <motion.div className="absolute inset-0 bg-black/40" aria-hidden="true" onClick={() => setDrawer(false)}
+                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.enter, ease: EASE }} />
+                <motion.div ref={panel} id="nx-admin-drawer" role="dialog" aria-modal="true" aria-label="Admin menu"
+                  className="absolute inset-y-0 start-0 flex w-[min(19rem,85vw)] flex-col bg-white p-3 shadow-xl"
+                  initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={SPRING}>
+                  <div className="mb-3 flex items-center justify-between px-2">
+                    <span className="text-lg font-bold">Nextova <span className="text-xs font-normal text-gray-400">admin</span></span>
+                    <button type="button" onClick={() => setDrawer(false)} aria-label="Close the menu" className="grid h-11 w-11 place-items-center rounded-lg hover:bg-gray-100"><X size={20} /></button>
+                  </div>
+                  <div className="nx-noscrollbar flex-1 overflow-y-auto">
+                    <AdminNav counts={counts} highlightId="nx-admin-active-drawer" onNavigate={() => setDrawer(false)} />
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+
+          <main className="p-4 md:p-8 print:p-0">
+            <motion.div key={pathname} {...pageIn}>
+              <Suspense fallback={<div className="animate-pulse space-y-4"><div className="h-8 w-48 rounded bg-gray-200" /><div className="h-64 rounded-2xl bg-gray-200" /></div>}>
+                <Outlet />
+              </Suspense>
+            </motion.div>
+          </main>
+        </div>
       </div>
-    </div>
+    </MotionConfig>
   )
 }

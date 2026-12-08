@@ -44,15 +44,15 @@ export default function Checkout() {
           <h2 className="mb-2 font-bold">{t('orderSummary')}</h2>
           <ul className="divide-y">
             {items.map((i) => (
-              <li key={i.key} className="flex gap-3 py-3">
-                <img src={optimizeImg(i.image, 120)} alt="" width={64} height={64} className="h-16 w-16 shrink-0 rounded-xl bg-white object-cover" />
+              <li key={i.key} className="flex gap-3 py-2.5 md:py-3">
+                <img src={optimizeImg(i.image, 120)} alt="" width={64} height={64} className="h-14 w-14 shrink-0 rounded-xl bg-white object-cover md:h-16 md:w-16" />
                 <div className="min-w-0 flex-1">
                   <div className="line-clamp-2 text-sm font-medium">{pick(i.name)}</div>
                   {i.variantName && <div className="text-sm font-semibold text-emerald-700">{pick(i.variantLabel) || i.variantName}</div>}
                   <div className="mt-1 text-sm font-semibold">{money(i.price * i.qty)}</div>
-                  <div className="mt-2 flex items-center justify-between">
+                  <div className="mt-1.5 flex items-center justify-between md:mt-2">
                     <QtyStepper value={i.qty} onChange={(q) => setQty(i.key, q)} max={cartMax(settings)} />
-                    <button onClick={() => remove(i.key)} className="rounded-full p-2 text-red-500 hover:bg-red-50">
+                    <button onClick={() => remove(i.key)} aria-label={`${t('remove')} ${pick(i.name)}`} className="tap-44 grid h-10 w-10 place-items-center rounded-full text-red-500 hover:bg-red-50">
                       <Trash2 size={16} />
                     </button>
                   </div>

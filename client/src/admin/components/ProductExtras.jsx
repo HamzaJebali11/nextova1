@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react'
+import BatchInfo, { Signed } from './BatchInfo'
 import { money } from '../../lib/constants'
 
 const inputCls = 'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
@@ -6,7 +7,7 @@ const inputCls = 'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:
 const r2 = (n) => Math.round(n * 100) / 100
 
 // adSpendTotal: all ad spend linked to this product (from Ads & costs), defaultUnits: stock + sold
-export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits = 0 }) {
+export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits = 0, batch = null }) {
   const price = Number(f.price) || 0
   const cost = Number(f.costPrice) || 0
   const units = Number(f.unitsPurchased) > 0 ? Number(f.unitsPurchased) : defaultUnits
@@ -101,6 +102,23 @@ export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits =
               </p>
             )}
             <p className="mt-1 text-[11px] text-gray-500">Ads are spread over all units of the product: every variant gets the same ads per unit.</p>
+          </div>
+        )}
+        {/* batch profit (all time), from the saved product and the delivered orders */}
+        {batch && (
+          <div className="mt-3 rounded-xl bg-white p-3" data-batch-panel>
+            <div className="mb-2 text-xs font-semibold text-gray-600">Batch profit (all time, saved values){batch.estimated && <span className="ms-1 font-normal">· ≈ estimated (variant costs)</span>}</div>
+            <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+              <div><div className="text-xs text-gray-500">Units purchased</div><b>{batch.unitsPurchased}</b></div>
+              <div><div className="text-xs text-gray-500">Units delivered</div><b>{batch.unitsDelivered}</b></div>
+              <div><div className="text-xs text-gray-500">In stock</div><b>{batch.stock}</b></div>
+              <div><div className="text-xs text-gray-500">Revenue (delivered)</div><b>{money(batch.revenue)}</b></div>
+              <div><div className="text-xs text-gray-500">Full cost</div><b>{money(batch.fullCost)}</b></div>
+              <div><div className="text-xs text-gray-500">Unit cost</div><b>{money(batch.unitCost)}</b></div>
+              <div><div className="text-xs text-gray-500">Unit profit</div><b><Signed value={batch.unitProfit} /></b></div>
+              <div><div className="text-xs text-gray-500">Full profit</div><b className="text-base"><Signed value={batch.fullProfit} /></b></div>
+            </div>
+            <BatchInfo className="mt-2" />
           </div>
         )}
         {adSpendTotal > 0 && units <= 0 && (

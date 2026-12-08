@@ -4,6 +4,7 @@ import { AlertTriangle, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { optimizeImg } from '../../lib/image'
 import { money } from '../../lib/constants'
+import BatchInfo, { Signed } from '../components/BatchInfo'
 import ProductForm from '../components/ProductForm'
 
 const r2 = (n) => Math.round(n * 100) / 100
@@ -43,7 +44,7 @@ function ActiveSwitch({ on, onChange, name }) {
 }
 
 export default function Products() {
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '') // ?q= from the quick search
   const [category, setCategory] = useState('')
   const [lowOnly, setLowOnly] = useState(false)
   const [page, setPage] = useState(1)
@@ -123,31 +124,39 @@ export default function Products() {
         </label>
       </div>
 
+      <BatchInfo />
       <div className="relative overflow-x-auto rounded-2xl border bg-white shadow-sm">
-        <table className="w-full min-w-[64rem] text-sm">
+        <table className="w-full min-w-[84rem] text-sm">
           <thead>
             <tr className="border-b text-xs text-gray-500">
               <th className="p-3 text-start">Product</th>
               <th className="p-3 text-start">Price</th>
               <th className="p-3 text-end">Base cost</th>
               <th className="p-3 text-end" title="Base cost + product ad spend ÷ units purchased">Real cost / unit</th>
-              <th className="p-3 text-end">Profit / unit</th>
+              <th className="p-3 text-end">Unit profit</th>
+              <th className="p-3 text-end" title="Units purchased (empty = stock + sold)">Purchased</th>
+              <th className="p-3 text-end">Delivered</th>
+              <th className="p-3 text-end">Revenue (delivered)</th>
+              <th className="p-3 text-end" title="Base cost × units purchased + all product ad spend">Full cost</th>
+              <th className="p-3 text-end" title="Delivered revenue − full cost">Full profit</th>
               <th className="p-3 text-start">Stock</th>
               <th className="p-3 text-end">Units sold</th>
               <th className="p-3 text-start">Status</th>
               <th className="p-3 text-end"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody className="nx-a-rows divide-y">
             {loading && data.items.length === 0 && [0, 1, 2, 3].map((i) => (
-              <tr key={i} className="animate-pulse"><td colSpan={9} className="p-3"><div className="h-12 rounded bg-gray-100" /></td></tr>
+              <tr key={i} className="animate-pulse"><td colSpan={14} className="p-3"><div className="h-12 rounded bg-gray-100" /></td></tr>
             ))}
             {!loading && data.items.length === 0 && (
-              <tr><td colSpan={9} className="p-6 text-center text-gray-500">No products found.</td></tr>
+              <tr><td colSpan={14} className="p-6 text-center text-gray-500">No products found.</td></tr>
             )}
             {data.items.map((p) => {
               const hasVariants = p.variants?.length > 0
-              const profit = r2((Number(p.price) || 0) - (p.realCost ?? p.costPrice ?? 0))
+              // unit cost / unit profit: the batch numbers (the same as Dashboard and Reports; variant costs included)
+              const unitCost = p.batch ? p.batch.unitCost : (p.realCost ?? p.costPrice ?? 0)
+              const profit = p.batch ? p.batch.unitProfit : r2((Number(p.price) || 0) - unitCost)
               const low = p.stock <= (p.lowStockAlert ?? 5)
               return (
                 <tr key={p._id} className={`align-middle ${p.isActive ? '' : 'bg-gray-50/60'}`}>
@@ -175,16 +184,20 @@ export default function Products() {
                   </td>
                   <td className="p-3 text-end">{money(p.baseCost ?? p.costPrice ?? 0)}</td>
                   <td className="p-3 text-end">
-                    <b>{money(p.realCost ?? p.costPrice ?? 0)}</b>
+                    <b>{money(unitCost)}</b>
                     {p.adPerUnit > 0 && <div className="text-[11px] text-gray-500">+{money(p.adPerUnit)} ads</div>}
                     {Object.keys(p.variantCosts || {}).length > 0 && (
                       <div className="text-[11px] text-gray-500" title="Base cost of the variants that have their own cost">variants: {Object.values(p.variantCosts).map((c) => money(c)).join(' / ')}</div>
                     )}
                     {p.needsUnits && <div className="text-[11px] font-semibold text-red-600">Set units purchased</div>}
                   </td>
-                  <td className={`p-3 text-end font-semibold ${profit < 0 ? 'text-red-700' : 'text-ink'}`}>
-                    {money(profit)}
-                  </td>
+                  <td className="p-3 text-end font-semibold"><Signed value={profit} /></td>
+                  {/* batch (all time): same numbers as the Dashboard and Reports */}
+                  <td className="p-3 text-end">{p.batch?.unitsPurchased ?? '–'}{p.batch?.unitsPurchasedIsDefault && <div className="text-[11px] text-gray-500">stock + sold</div>}</td>
+                  <td className="p-3 text-end">{p.batch?.unitsDelivered ?? 0}</td>
+                  <td className="p-3 text-end">{money(p.batch?.revenue || 0)}</td>
+                  <td className="p-3 text-end">{money(p.batch?.fullCost || 0)}{p.batch?.estimated && <div className="text-[11px] text-gray-500">≈ estimated</div>}</td>
+                  <td className="p-3 text-end font-semibold" data-full-profit><Signed value={p.batch?.fullProfit || 0} /></td>
                   <td className="p-3">
                     <div className="flex items-center gap-2">
                       <QuickNumber value={p.stock} disabled={hasVariants} label={`Stock of ${p.name.en}`}

@@ -22,7 +22,7 @@ export default function Reveal({ as: Tag = 'div', delay = 0, className = '', chi
     const show = () => {
       if (done) return
       done = true
-      animate(el, { opacity: 1, y: 0 }, { duration: 0.4, delay, ease: 'easeOut' })
+      animate(el, { opacity: 1, y: 0 }, { duration: 0.4, delay, ease: [0.22, 1, 0.36, 1] }) // --nx-ease
     }
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) {

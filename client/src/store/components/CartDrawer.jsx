@@ -45,7 +45,7 @@ export default function CartDrawer() {
             onClick={(e) => e.stopPropagation()}
             className="glass glass-float flex h-full w-full max-w-md flex-col rounded-none border-s outline-none"
             initial={{ x: offscreen }} animate={{ x: 0 }} exit={{ x: offscreen }}
-            transition={{ type: 'tween', duration: 0.25 }}>
+            transition={{ type: 'tween', duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
             <div className="flex items-center justify-between border-b p-4">
               <h2 className="flex items-center gap-2 text-lg font-bold"><ShoppingBag size={20} /> {t('yourCart')}</h2>
               <button onClick={() => setOpen(false)} aria-label={t('close')} className="grid h-11 w-11 place-items-center rounded-full hover:bg-quiet"><X size={20} /></button>

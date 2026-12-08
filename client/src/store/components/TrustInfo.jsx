@@ -11,11 +11,11 @@ const ITEMS = [
 export default function TrustInfo() {
   const { t } = useStore()
   return (
-    <ul className="grid grid-cols-3 gap-2 text-center">
+    <ul className="nx-noscrollbar flex gap-2 overflow-x-auto text-center md:grid md:grid-cols-3 md:overflow-visible">
       {ITEMS.map(([key, Icon]) => (
-        <li key={key} className="glass flex flex-col items-center gap-1.5 rounded-2xl px-2 py-3 text-xs leading-snug text-gray-600">
-          <span className="grid h-9 w-9 place-items-center rounded-full bg-quiet text-ink" aria-hidden="true">
-            <Icon size={18} />
+        <li key={key} className="glass flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs leading-snug text-gray-600 md:shrink md:flex-col md:whitespace-normal md:rounded-2xl md:px-2 md:py-3">
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-quiet text-ink md:h-9 md:w-9" aria-hidden="true">
+            <Icon size={14} className="md:hidden" /><Icon size={18} className="max-md:hidden" />
           </span>
           {t(key)}
         </li>

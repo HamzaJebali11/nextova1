@@ -63,7 +63,7 @@ export default function Header() {
   return (
     <header
       data-hidden={isHidden ? 'true' : undefined}
-      className={`nx-page sticky top-0 z-[var(--z-header)] pb-1.5 pt-2 transition-transform duration-300 ease-out motion-reduce:transition-none md:pt-3 ${
+      className={`nx-page sticky top-0 z-[var(--z-header)] pb-1 pt-1.5 transition-transform duration-300 ease-out motion-reduce:transition-none md:pt-3 ${
         isHidden ? '-translate-y-[calc(100%+1rem)]' : 'translate-y-0'
       }`}
     >
@@ -77,8 +77,9 @@ export default function Header() {
             ? 'border-transparent bg-transparent'
             : 'glass glass-float'
       }`}>
-        <div className="flex items-center gap-2 px-3 py-2 md:gap-4 md:px-5 md:py-2.5">
-          <Link to="/" aria-label={t('home')} className="flex min-h-11 shrink-0 items-center"><Logo /></Link>
+        {/* phones: 52px pill (44px tap targets inside); desktop as before */}
+        <div className="flex items-center gap-1.5 px-2 py-[3px] md:gap-4 md:px-5 md:py-2.5">
+          <Link to="/" aria-label={t('home')} className="flex min-h-11 shrink-0 items-center"><Logo size="h-9 w-9 md:h-10 md:w-10" textClass="text-lg md:text-xl" /></Link>
 
           {/* wide search (desktop) */}
           <div className="hidden min-w-0 flex-1 md:block"><SearchBox /></div>
@@ -104,7 +105,8 @@ export default function Header() {
 
       {/* categories (desktop hover dropdowns; phones scroll sideways) */}
       <CategoryRow hidden={isHidden} />
-      <EventBanner />
+      {/* phones (< 640px): the sales event is one line of the announcement bar instead (AnnouncementBar.jsx) */}
+      <div className="hidden sm:block"><EventBanner /></div>
     </header>
   )
 }
