@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Info, RotateCcw } from 'lucide-react'
 import { api } from '../../lib/api'
 import { money } from '../../lib/constants'
-import { calc, defaultsFor, DEFAULTS, hasOptionPrices, rowsOf, variantCostOptions } from '../../lib/planner'
+import { DateRangeControl, RangeLabel } from '../components/DateRange'
+import { useDateRange } from '../useDateRange'
+import { rangeText } from '../dateRange'
+import { calc, defaultsFor, DEFAULTS, hasOptionPrices, packRowsFor, pricedOptions, rowsOf, variantCostOptions } from '../../lib/planner'
 
 const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
@@ -78,12 +81,17 @@ export default function Planner() {
 
   const product = products.find((p) => p._id === pid)
 
-  // the real delivery rate of the last 30 days (orders placed that ended delivered or failed)
+  // the "actual" figure: the real delivery rate of the chosen range (Part 1; default the last 30 days, as before):
+  // orders PLACED in the range that ended delivered or failed
+  const range = useDateRange('planner', { defaultPreset: 'last30' })
   const [realRate, setRealRate] = useState(null)
   const [loadedPid, setLoadedPid] = useState(null) // the "Use" button waits until this product's plan is loaded
   useEffect(() => {
-    api('/reports/delivery-rate?days=30').then(setRealRate).catch(() => {})
-  }, [])
+    let off = false
+    api(`/reports/delivery-rate?${range.query}`).then((x) => { if (!off) setRealRate({ ...x, _q: range.query }) }).catch(() => {})
+    return () => { off = true }
+  }, [range.query])
+  const rangeName = range.from ? rangeText(range.from, range.to) : ''
 
   // load the saved plan for this product, or its defaults
   useEffect(() => {
@@ -152,6 +160,11 @@ export default function Planner() {
           ))}
         </select>
       </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+        <span>Actual figures from:</span>
+        <DateRangeControl r={range} quick={['last7', 'last30', 'month']} compareOff />
+      </div>
+      <RangeLabel r={range} basis="by order date (orders placed in the range that were delivered or failed)" note="The real delivery rate counts the orders PLACED in the range that ended delivered or failed (open and cancelled orders are left out). Only this figure follows the range: the plan itself is your own numbers." />
 
       {!pid && <div className="rounded-2xl border bg-white p-10 text-center text-gray-500">Choose a product to start a plan.</div>}
 
@@ -202,13 +215,13 @@ export default function Planner() {
                 <Num label="Cost of a failed delivery" k="failedCost" f={f} set={set} suffix="QAR" placeholder={String(r.D)} />
                 <Num label="Delivery rate" k="deliveryRate" f={f} set={set} suffix="%" hint="Orders really delivered out of orders placed" />
               </div>
-              {realRate && loadedPid === pid && (
+              {realRate && realRate._q === range.query && loadedPid === pid && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 p-2.5 text-sm">
                   {realRate.rate === null ? (
-                    <span className="text-gray-600">Real delivery rate, last 30 days: not enough delivered or failed orders yet (the default is 80%).</span>
+                    <span className="text-gray-600">Real delivery rate, {rangeName}: no data for this period (not enough delivered or failed orders; the default is 80%).</span>
                   ) : (
                     <>
-                      <span>Real delivery rate, last 30 days: <b>{realRate.rate}%</b> <span className="text-gray-500">({realRate.delivered} delivered, {realRate.failed} failed; default 80%)</span></span>
+                      <span>Real delivery rate, {rangeName}: <b>{realRate.rate}%</b> <span className="text-gray-500">({realRate.delivered} delivered, {realRate.failed} failed; default 80%)</span></span>
                       <button type="button" onClick={() => set('deliveryRate', String(realRate.rate))}
                         disabled={String(f.deliveryRate) === String(realRate.rate)}
                         className="ms-auto rounded-lg border bg-white px-3 py-1 text-xs font-semibold hover:bg-gray-100 disabled:opacity-50">Use {realRate.rate}%</button>
@@ -220,10 +233,16 @@ export default function Planner() {
 
             <Card title="Pack prices and sales mix" note="Rows = this product's real packs. Prices are prefilled from the product's packs and only change here, never on the product. Average units per order = Σ share × units; AOV = Σ share × pack price.">
               {product && hasOptionPrices(product) && (
-                <p className="flex gap-1.5 rounded-lg bg-gray-100 p-2 text-xs text-gray-700">
-                  <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                  This product has prices per option (for example per size). The Planner uses the product's base price.
-                </p>
+                <label className="block rounded-lg bg-gray-100 p-2 text-xs text-gray-700" data-planner-price-option>
+                  <span className="mb-1 flex gap-1.5"><Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    This product has prices per option. Choose whose price and bundles fill the rows below (then the default shares):</span>
+                  {/* waits until this product's saved plan is loaded (else the loaded plan would replace your choice) */}
+                  <select className={`${inputCls} min-h-11 bg-white`} value={f.priceOption || ''} disabled={loadedPid !== pid}
+                    onChange={(e) => { const name = e.target.value; setF((s) => ({ ...s, priceOption: name, packRows: packRowsFor(product, name) })) }}>
+                    <option value="">The product price and the product packs</option>
+                    {pricedOptions(product).map((v) => <option key={v.name} value={v.name}>{v.name} · {money(Number(v.price))}{v.packs?.length ? ` · ${v.packs.length} bundle${v.packs.length > 1 ? 's' : ''}` : ' · no bundles'}</option>)}
+                  </select>
+                </label>
               )}
               {/* at least 4 rows high, so switching products rarely moves what is below */}
               <div className="relative min-h-[14.5rem] overflow-x-auto">

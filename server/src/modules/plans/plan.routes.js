@@ -29,6 +29,8 @@ function clean(body = {}) {
   for (const k of FIELDS) out[k] = numOrEmpty(body[k], k)
   // the variant chosen in the Planner (only for products whose variants have different costs)
   if (typeof body.variant === 'string' && body.variant.trim()) out.variant = body.variant.trim().slice(0, 100)
+  // whose pack prices the rows were filled from: an option with its own price (empty = the product)
+  if (typeof body.priceOption === 'string' && body.priceOption.trim()) out.priceOption = body.priceOption.trim().slice(0, 100)
   // the pack rows of the product (Step 46): size (pieces), selling price, share of orders %, optional label.
   // Plans saved before have no rows: they keep working from price1..3 / mix1..3 (sizes 1, 2, 3).
   if (body.packRows !== undefined) {

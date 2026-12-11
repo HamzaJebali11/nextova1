@@ -8,6 +8,8 @@ import { money, fmtDay, reasonLabel } from '../../lib/constants'
 import { normalizeQatarPhone, waDigits } from '../../lib/phone'
 import { FilterChip, ListTable, PageHeader, Pager, SearchBox, SidePanel, Tag, Th, Toolbar } from '../components/ListKit'
 import { btn } from '../components/listStyles'
+import { DateRangeControl, RangeLabel } from '../components/DateRange'
+import { useDateRange } from '../useDateRange'
 import StatusBadge from '../components/StatusBadge'
 import { choiceLines } from '../../lib/addonChoice'
 import { WhatsAppIcon } from '../../store/components/icons'
@@ -141,12 +143,17 @@ export default function Customers() {
   const [blockMsg, setBlockMsg] = useState('')
   const [exporting, setExporting] = useState(false)
 
+  // Part 1 (optional): only the orders PLACED in a range; "All time" (the default) = the list as before
+  const range = useDateRange('customers', { defaultPreset: 'all', allowAll: true })
+  const [rangeSeen, setRangeSeen] = useState(range.query)
+  if (rangeSeen !== range.query) { setRangeSeen(range.query); setPage(1) }
   const query = useCallback(() => {
     const p = new URLSearchParams({ sort })
     if (q.trim()) p.set('q', q.trim())
     if (filter) p.set('filter', filter)
+    if (range.from) { p.set('from', range.from); p.set('to', range.to) }
     return p
-  }, [q, filter, sort])
+  }, [q, filter, sort, range.from, range.to])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -186,7 +193,7 @@ export default function Customers() {
 
   async function exportExcel() {
     setExporting(true)
-    try { await downloadFile(`/customers/export.xlsx?${query()}`, 'customers.xlsx') } catch (e) { alert(e.message) } finally { setExporting(false) }
+    try { await downloadFile(`/customers/export.xlsx?${query()}`, range.from ? `customers-${range.from}_to_${range.to}.xlsx` : 'customers.xlsx') } catch (e) { alert(e.message) } finally { setExporting(false) }
   }
 
   return (
@@ -194,6 +201,11 @@ export default function Customers() {
       <PageHeader title="Customers" subtitle="Built from your orders, grouped by mobile number (older number formats are matched too). Spent = delivered orders only."
         actions={<button onClick={exportExcel} disabled={exporting} className={btn.dark}><Download size={15} /> {exporting ? 'Preparing…' : 'Export to Excel'}</button>} />
 
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-gray-600">
+        <span>Orders placed:</span>
+        <DateRangeControl r={range} quick={['last30', 'month']} compareOff />
+      </div>
+      <div className="mb-3"><RangeLabel r={range} basis="by order date" note="With a range, each customer's numbers (orders, delivered, spent, first and last order) count only the orders PLACED in the range; customers without an order in it are not listed. All time = every order, as before. The Excel file follows the same range." /></div>
       <Toolbar>
         {FILTERS.map(([v, l]) => <FilterChip key={v || 'all'} active={filter === v} onClick={() => { setFilter(v); setPage(1) }}>{l}</FilterChip>)}
       </Toolbar>

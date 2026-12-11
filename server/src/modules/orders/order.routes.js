@@ -9,7 +9,8 @@ import { asyncHandler } from '../../utils/asyncHandler.js'
 import { httpError } from '../../utils/httpError.js'
 import { protect } from '../../middleware/auth.js'
 import { sendOrderEmail } from '../../utils/mailer.js'
-import { priceFor, MAX_LINE } from '../../utils/pricing.js'
+import { MAX_LINE } from '../../utils/pricing.js'
+import { isPooled, priceOrderRows, giftQuantities, deliveryFeeFor } from '../../utils/orderPricing.js'
 import { reserveStock, releaseStock } from '../../utils/stock.js'
 import { comboDetails, comboProblem, ownCost } from '../../utils/options.js'
 import { withRealCost } from '../../utils/realCost.js'
@@ -19,6 +20,7 @@ import { qatarPhoneField } from '../../utils/phone.js'
 import { orderFlags, isFlagged, FLAGGED } from '../../utils/orderFlags.js'
 import { OVERDUE_MS } from '../../utils/deliveryRoute.js'
 import { isActive, isLimited, reserveAddon, releaseAddon, retakeAddon, missingChoice, MAX_ADDON_QTY, MAX_ADDONS } from '../../utils/addons.js'
+import { parseRange, rangeInfo } from '../../utils/dateRange.js'
 
 const router = Router()
 
@@ -145,8 +147,8 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
         }
         if (isActive(a)) declined.push(a)
       }
-      // a variant with its own price is sold at that price, without pack offers
-      return { it, product, variant, pooled: !(variant && variant.price), extras, declined }
+      // an option with its own price is priced alone with its own bundles (none = its price × quantity)
+      return { it, product, variant, pooled: isPooled(variant), extras, declined }
     })
 
     // "Customer must choose": every such add-on answered (with or without) for its product
@@ -169,11 +171,9 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
 
     // 2) lines of the same product share the pack offers (1 red + 1 blue counts as 2 for "2 packs")
     const allQty = {}
-    const pooledQty = {}
     for (const r of rows) {
       const id = String(r.product._id)
       allQty[id] = (allQty[id] || 0) + r.it.qty
-      if (r.pooled) pooledQty[id] = (pooledQty[id] || 0) + r.it.qty
     }
     // "Maximum pieces per order" (Settings; 0 = only the stock limits it), per product, all its options together
     const perOrder = Number(settings.maxPerOrder ?? 10)
@@ -186,15 +186,11 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
         }
       }
     }
-    const unitPrice = {}
-    for (const [id, q] of Object.entries(pooledQty)) {
-      const p = byId.get(id)
-      unitPrice[id] = priceFor(q, p.price, p.packs) / q
-    }
+    // the price ALWAYS comes from the database (any price in the request is ignored): utils/orderPricing.js
+    const priced = priceOrderRows(rows.map((r) => ({ product: r.product, variant: r.variant, qty: r.it.qty })))
 
     // 3) reserve stock and build the order lines (price always comes from the database)
-    for (const r of rows) {
-      const id = String(r.product._id)
+    for (const [k, r] of rows.entries()) {
       if (!(await reserveStock(r.product._id, r.variant?.name, r.it.qty))) {
         const ar = comboDetails(r.product, r.variant).variantNameAr || r.variant?.name
         throw httpError(409, `Sorry, ${r.product.name.en}${r.variant ? ` (${r.variant.name})` : ''} is out of stock`,
@@ -224,7 +220,9 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
         name: r.product.name.en,
         variantName: r.variant?.name,
         ...comboDetails(r.product, r.variant), // options [{ type, value }] + Arabic name (products with option types)
-        price: r.pooled ? unitPrice[id] : r.variant.price,
+        price: priced[k].unit,
+        autoPrice: priced[k].auto, // the automatic price of the whole line (snapshot)
+        ...(priced[k].pack ? { pack: priced[k].pack } : {}), // the bundle used (snapshot), e.g. "3-pack + 1 piece"
         // a combination with its own cost uses it; otherwise the product cost, exactly as before
         cost: ownCost(r.variant) ?? (r.product.costPrice || 0),
         qty: r.it.qty,
@@ -233,14 +231,7 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
     }
 
     // 4) free gifts for buying a product
-    const gifts = new Map() // gift product id -> total quantity
-    for (const [id, q] of Object.entries(allQty)) {
-      const g = byId.get(id).freeGift
-      if (g?.enabled && g.product && String(g.product) !== id) {
-        const times = Math.floor(q / (g.minQty || 1))
-        if (times > 0) gifts.set(String(g.product), (gifts.get(String(g.product)) || 0) + times * (g.qty || 1))
-      }
-    }
+    const gifts = giftQuantities(allQty, byId) // gift product id -> total quantity (utils/orderPricing.js)
     for (const [giftId, qty] of gifts) {
       const gift = await Product.findOne({ _id: giftId, isActive: true }).select('+costPrice')
       if (!gift || gift.variants.length || !(await reserveStock(gift._id, undefined, qty))) {
@@ -271,8 +262,7 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
     const afterDiscount = r2(subtotal - discount)
     // paid add-ons: flat prices, never discounted; they count toward free delivery like any paid item
     const addonsTotal = r2(lines.reduce((s, l) => s + (l.addons || []).reduce((t, a) => t + a.price * a.qty, 0), 0))
-    const freeFrom = settings.freeDeliveryThreshold || 0
-    const deliveryFee = freeFrom > 0 && r2(afterDiscount + addonsTotal) >= freeFrom ? 0 : settings.deliveryFee || 0
+    const deliveryFee = deliveryFeeFor(settings, afterDiscount, addonsTotal) // utils/orderPricing.js
 
     // sales event label (display only: it is looked up after every price above is final and changes none of them)
     const live = await liveEvent().catch(() => null)
@@ -471,9 +461,11 @@ router.get('/product-options', protect, asyncHandler(async (req, res) => {
 
 // orders and revenue per ad (and the values for the campaign / ad filter)
 router.get('/by-ad', protect, asyncHandler(async (req, res) => {
-  const days = Math.min(365, Math.max(1, Number(req.query.days) || 30))
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
-  const orders = await Order.find({ createdAt: { $gte: since }, source: 'website' })
+  const r = parseRange(req.query) // Part 1: from / to; else the old days=N (last N x 24 h)
+  const days = r ? r.days : Math.min(365, Math.max(1, Number(req.query.days) || 30))
+  const since = r ? r.start : new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+  const until = r ? r.end : new Date(8.64e15)
+  const orders = await Order.find({ createdAt: { $gte: since, $lt: until }, source: 'website' })
     .select('attribution utm total status').limit(20000).lean()
 
   const rows = new Map()
@@ -491,15 +483,17 @@ router.get('/by-ad', protect, asyncHandler(async (req, res) => {
   const list = [...rows.values()]
     .map((r) => ({ ...r, revenue: r2(r.revenue), deliveredRevenue: r2(r.deliveredRevenue), pending: r2(r.pending), noAd: !r.campaign && !r.campaignId && !r.ad && !r.adId }))
     .sort((a, b) => b.revenue - a.revenue)
-  res.json({ days, rows: list })
+  res.json({ days, rows: list, ...(r ? { range: rangeInfo(r, "by order date (website orders placed in the range; revenue = the delivered ones)") } : {}) })
 }))
 
 // orders and revenue per ad angle (website orders)
 router.get('/by-angle', protect, asyncHandler(async (req, res) => {
-  const days = Math.min(365, Math.max(1, Number(req.query.days) || 30))
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+  const r = parseRange(req.query) // Part 1: from / to; else the old days=N (last N x 24 h)
+  const days = r ? r.days : Math.min(365, Math.max(1, Number(req.query.days) || 30))
+  const since = r ? r.start : new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+  const until = r ? r.end : new Date(8.64e15)
   const rows = await Order.aggregate([
-    { $match: { createdAt: { $gte: since }, source: 'website' } },
+    { $match: { createdAt: { $gte: since, $lt: until }, source: 'website' } },
     {
       $group: {
         _id: { slug: '$angle.slug', product: '$angle.product' },
@@ -515,7 +509,7 @@ router.get('/by-angle', protect, asyncHandler(async (req, res) => {
   const names = await Product.find({ _id: { $in: rows.map((r) => r._id.product).filter(Boolean) } }).select('name').lean()
   const nameOf = Object.fromEntries(names.map((p) => [String(p._id), p.name?.en]))
   res.json({
-    days,
+    days, ...(r ? { range: rangeInfo(r, "by order date (website orders placed in the range; revenue = the delivered ones)") } : {}),
     rows: rows.map((r) => ({
       slug: r._id.slug || null,
       product: r._id.product ? nameOf[String(r._id.product)] || 'Deleted product' : null,

@@ -220,11 +220,11 @@ export async function deliveryReport(from, to) {
 }
 
 // real delivery rate of the last N days (orders placed in that window that reached delivered or failed)
-export async function realDeliveryRate(days = 30) {
-  const to = qToday()
+export async function realDeliveryRate(days = 30, toKey = null) {
+  const to = toKey || qToday()
   const from = addDays(to, -(days - 1))
   const [r] = await Order.aggregate([
-    { $match: { createdAt: { $gte: keyToStart(from) }, status: { $in: ['delivered', 'returned'] } } },
+    { $match: { createdAt: { $gte: keyToStart(from), ...(toKey ? { $lt: keyToStart(addDays(to, 1)) } : {}) }, status: { $in: ['delivered', 'returned'] } } },
     { $group: { _id: null, delivered: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } }, failed: { $sum: { $cond: [{ $eq: ['$status', 'returned'] }, 1, 0] } } } },
   ])
   const d = r?.delivered || 0

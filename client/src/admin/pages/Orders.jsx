@@ -13,7 +13,7 @@ import { WhatsAppState, LocationState } from '../components/OrderBadges'
 import { WhatsAppIcon } from '../../store/components/icons'
 import { FilterMenu, MenuOption, ProductPicker, ActiveChip } from '../components/FilterMenu'
 import { useDialogFocus } from '../../lib/useDialogFocus'
-import { FlagChips, FailureChip, FailedDialog } from '../components/OrderFlags'
+import { FlagChips, FailureChip, FailedDialog, ManualPriceChip } from '../components/OrderFlags'
 
 import { choiceLines } from '../../lib/addonChoice'
 import { waLink as baseWaLink } from '../whatsapp'
@@ -244,10 +244,17 @@ function Drawer({ order, onClose, onChanged }) {
           <StatusBadge status={order.status} />
           <FailureChip failure={order.failure} />
           <FlagChips flags={order.flags} held={order.flags?.held && order.status === 'on_hold'} />
+          <ManualPriceChip order={order} />
           <WhatsAppState order={order} />
           <LocationState order={order} />
         </div>
         <div className="mb-3 text-xs text-gray-500">{fmtDate(order.createdAt)} · {order.source}</div>
+        {order.manualPrice?.on && (
+          <div className="mb-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900" data-manual-price-note>
+            <b>Manual price</b>: {order.manualPrice.reason} · charged {money(order.total)}, automatic {money(order.manualPrice.autoTotal)}
+            {order.manualPrice.totalOverride !== undefined && ' (total changed by hand)'}
+          </div>
+        )}
         {order.failure?.reason && (
           <div className="mb-3 rounded-xl bg-gray-50 p-3 text-sm">
             <b>Failed delivery: {reasonLabel(order.failure.reason)}</b>
@@ -305,7 +312,14 @@ function Drawer({ order, onClose, onChanged }) {
                     </div>
                   )}
                 </div>
-                <div className="text-right">{it.qty} × {it.price === 0 ? 'FREE' : money(it.price)}</div>
+                <div className="text-right">
+                  {it.qty} × {it.price === 0 ? 'FREE' : money(it.price)}
+                  {/* the bundle used, as saved when the order was placed (newer orders) */}
+                  {it.pack && <div className="text-[11px] text-gray-600" data-line-pack>{it.pack}</div>}
+                  {it.priceOverride !== undefined && it.priceOverride !== null && (
+                    <div className="text-[11px] font-semibold text-amber-800" data-line-overridden>line {money(it.priceOverride)} by hand · auto {money(it.autoPrice)}</div>
+                  )}
+                </div>
                 {/* the add-on choice of this line: "With …" (price and cost saved on the order) / "Without …" */}
                 {((it.addons || []).length > 0 || (it.declined || []).length > 0) && (
                   <ul className="basis-full space-y-0.5 ps-[4.25rem] text-sm" data-order-addons>
@@ -916,6 +930,7 @@ export default function Orders() {
                   <div className="mt-1 flex flex-wrap gap-1">
                     <FailureChip failure={o.failure} />
                     <FlagChips flags={o.flags} />
+                    <ManualPriceChip order={o} />
                     <WhatsAppState order={o} />
                     <LocationState order={o} />
                   </div>

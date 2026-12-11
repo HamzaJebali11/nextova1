@@ -4,17 +4,26 @@ import { money } from '../../lib/constants'
 import { pctChange } from '../chartStyle'
 import CountUp from './CountUp'
 
-// change versus the previous period (arrow + %)
-export function Delta({ now, before, prevLabel, goodWhenUp = true }) {
+// change versus the comparison period: arrow + % (blue = better, red = worse, grey = equal; goodWhenUp=false for
+// costs, failures and refusals). With `format`: also the previous value and the difference. A previous value of 0
+// (or none) shows "n/a", never infinity or a fake 100%.
+export function Delta({ now, before, prevLabel, goodWhenUp = true, format }) {
+  if (before === undefined) return null // compare is off
   const d = pctChange(now, before)
-  if (d === null) return <div className="mt-1 text-xs text-gray-500">No data for {prevLabel}</div>
-  const up = d > 0
-  const Icon = d === 0 ? Minus : up ? ArrowUpRight : ArrowDownRight
-  const bad = d !== 0 && (up !== goodWhenUp)
+  const diff = Math.round(((Number(now) || 0) - (Number(before) || 0)) * 100) / 100
+  const same = diff === 0
+  const up = diff > 0
+  const Icon = same ? Minus : up ? ArrowUpRight : ArrowDownRight
+  const bad = !same && (up !== goodWhenUp)
+  const tone = same ? 'text-gray-600' : bad ? 'text-red-700' : 'text-[#1D4ED8]'
+  const verdict = same ? 'no change' : bad ? 'worse' : 'better'
   return (
-    <div className={`mt-1 flex items-center gap-1 text-xs font-semibold ${d === 0 ? 'text-gray-600' : bad ? 'text-red-700' : 'text-ink'}`}>
+    <div className={`mt-1 flex flex-wrap items-center gap-x-1 text-xs font-semibold ${tone}`} data-delta={verdict}>
       <Icon size={14} aria-hidden="true" />
-      {up ? '+' : ''}{d}% <span className="font-normal text-gray-500">vs {prevLabel}</span>
+      <span>{d === null ? 'n/a' : `${d > 0 ? '+' : ''}${d}%`}</span>
+      {format && before !== null && <span>({diff > 0 ? '+' : diff < 0 ? '−' : ''}{format(Math.abs(diff))})</span>}
+      <span className="sr-only">{verdict}</span>
+      <span className="font-normal text-gray-500">vs {format && before !== null ? `${format(before)} ` : ''}{prevLabel ? `in ${prevLabel}` : ''}</span>
     </div>
   )
 }
@@ -38,7 +47,7 @@ export function Kpi({ title, value, format = money, now, before, prevLabel, nega
     <div className="rounded-2xl border bg-white p-4 shadow-sm" data-kpi>
       <div className="text-xs font-medium text-gray-500">{title}</div>
       <div className={`mt-1 text-2xl font-extrabold ${negative ? 'text-red-700' : ''}`}><CountUp value={value} format={format} /></div>
-      <Delta now={now} before={before} prevLabel={prevLabel} goodWhenUp={goodWhenUp} />
+      <Delta now={now} before={before} prevLabel={prevLabel} goodWhenUp={goodWhenUp} format={format} />
       {spark && <Sparkline values={spark} color={sparkColor} label={title} />}
     </div>
   )

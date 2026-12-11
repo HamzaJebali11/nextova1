@@ -22,8 +22,8 @@ export function reportEmailHtml(r, settings = {}) {
   const site = (process.env.CLIENT_URL || '').split(',')[0].trim()
   return `
   <div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#111">
-    <h2 style="margin:0 0 4px">${esc(settings.storeName || 'Nextova')} ${r.period.kind === 'month' ? 'monthly' : 'weekly'} report</h2>
-    <p style="margin:0 0 16px;color:#555">${r.period.from} to ${r.period.to} (Qatar time) · compared with ${r.previous?.period?.from} to ${r.previous?.period?.to}</p>
+    <h2 style="margin:0 0 4px">${esc(settings.storeName || 'Nextova')} ${r.period.kind === 'month' ? 'monthly' : r.period.kind === 'week' ? 'weekly' : ''} report</h2>
+    <p style="margin:0 0 16px;color:#555">${r.range ? esc(r.range.label) : `${r.period.from} to ${r.period.to} (Qatar time) · compared with ${r.previous?.period?.from} to ${r.previous?.period?.to}`}</p>
     <table style="width:100%;border-collapse:collapse;font-size:14px">
       <tr style="color:#777;text-align:left"><th style="padding:6px 8px"></th><th style="padding:6px 8px;text-align:right">This period</th><th style="padding:6px 8px;text-align:right">Previous</th><th style="padding:6px 8px;text-align:right">Change</th></tr>
       ${line('Orders placed', 'placed', false)}${line('Delivered', 'delivered', false)}${line('Failed', 'failed', false)}

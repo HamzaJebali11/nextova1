@@ -8,13 +8,13 @@ import { protect } from '../../middleware/auth.js'
 import { realCostMap, lineCost } from '../../utils/realCost.js'
 import { cached, qToday as qTodayKey } from '../analytics/charts.js'
 import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
+import { parseRange, rangeInfo, lastDays } from '../../utils/dateRange.js'
 
 const router = Router()
 
 const OFFSET = 3 * 60 * 60 * 1000 // Qatar is UTC+3
 const DAY = 24 * 60 * 60 * 1000
 const msToKey = (ms) => new Date(ms).toISOString().slice(0, 10)
-const qDay = () => msToKey(Date.now() + OFFSET)
 const addDays = (k, n) => msToKey(Date.parse(`${k}T00:00:00Z`) + n * DAY)
 const r1 = (n) => Math.round(n * 10) / 10
 const r2 = (n) => Math.round(n * 100) / 100
@@ -62,20 +62,22 @@ async function uniqueVisitors(match) {
   return r?.n || 0
 }
 
-async function healthData(req) {
-  const days = Math.min(180, Math.max(7, Number(req.query.days) || 30))
-  const fromKey = addDays(qDay(), -(days - 1))
+// Part 1: a range of Qatar days [fromKey, toKey]: everything here is by ORDER date (orders placed in the range and
+// what happened to them); visitors by visit day. The "runs out soon" list is always right now.
+async function healthData(fromKey, toKey) {
+  const days = Math.round((Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) / DAY) + 1
   const from = new Date(`${fromKey}T00:00:00+03:00`)
+  const end = new Date(`${addDays(toKey, 1)}T00:00:00+03:00`)
 
-  const orders = await Order.find({ createdAt: { $gte: from } })
+  const orders = await Order.find({ createdAt: { $gte: from, $lt: end } })
     .select('status source utm attribution customer.area customer.phone total shippingCost items.product items.variantName items.qty items.cost items.addons createdAt deliveredAt')
     .limit(20000).lean()
   const costs = await realCostMap(orders.flatMap((o) => (o.items || []).map((i) => i.product)).filter(Boolean))
 
   const [visitors, viewers, unfinished] = await Promise.all([
-    uniqueVisitors({ day: { $gte: fromKey } }),
-    uniqueVisitors({ day: { $gte: fromKey }, 'products.0': { $exists: true } }),
-    Lead.countDocuments({ status: { $in: ['new', 'contacted'] }, updatedAt: { $gte: from } }),
+    uniqueVisitors({ day: { $gte: fromKey, $lte: toKey } }),
+    uniqueVisitors({ day: { $gte: fromKey, $lte: toKey }, 'products.0': { $exists: true } }),
+    Lead.countDocuments({ status: { $in: ['new', 'contacted'] }, updatedAt: { $gte: from, $lt: end } }),
   ])
 
   const websiteOrders = orders.filter((o) => o.source === 'website').length
@@ -143,8 +145,13 @@ async function healthData(req) {
 }
 
 // cached 45 s (same answer for the same request within 45 s: polling and coming back stay fast with many orders)
+// from / to / compare (Part 1, strict) or the old days=N (7 to 180)
 router.get('/', protect, asyncHandler(async (req, res) => {
-  res.json(await cached(`health:${req.query.days}:${qTodayKey()}`, () => healthData(req)))
+  const r = parseRange(req.query, { fallback: lastDays(req.query.days, 30, 180, 7) })
+  const key = `health:${r.from}:${r.to}:${qTodayKey()}`
+  const current = await cached(key, () => healthData(r.from, r.to))
+  const previous = r.prev ? await cached(`health:${r.prev.from}:${r.prev.to}:${qTodayKey()}`, () => healthData(r.prev.from, r.prev.to)) : null
+  res.json({ ...current, range: rangeInfo(r, 'by order date (orders placed in the range and what happened to them)'), previous })
 }))
 
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Plus, Trash2, Star, X, Loader2 } from 'lucide-react'
 import { api } from '../../lib/api'
@@ -11,7 +11,9 @@ import { anglesToForm, anglesToPayload } from './anglesForm'
 import DescriptionImages from './DescriptionImages'
 import ProductVideoField from './ProductVideo'
 import ProductOptions from './ProductOptions'
-import { optionsPayload, optionsToForm } from './optionsForm'
+import { optionsPayload, optionsToForm, packsPayload, packsToForm } from './optionsForm'
+import OptionBundles from './OptionBundles'
+import { optionPacksProblem } from '../../lib/pricing'
 import ProductAddons from './ProductAddons'
 import { SPRING } from '../motion'
 import { addonsToForm, addonsPayload, addonsError } from './addonsForm'
@@ -30,6 +32,7 @@ const blank = {
   compareAtPrice: '',
   costPrice: '',
   unitsPurchased: '',
+  batchPurchasedOn: '', // Part 1c (optional): only picks the dates of "Since last restock" in product views
     defaultQty: 1,
   stock: 0,
   lowStockAlert: 5,
@@ -76,6 +79,8 @@ function toForm(p) {
     compareAtPrice: p.compareAtPrice ?? '',
     costPrice: p.costPrice ?? '',
     unitsPurchased: p.unitsPurchasedIsDefault === false ? p.unitsPurchased : '',
+    batchPurchasedOn: p.batchPurchasedOn || '',
+    hadBatchDate: !!p.batchPurchasedOn,
         defaultQty: p.defaultQty || 1,
     stock: p.stock ?? 0,
     lowStockAlert: p.lowStockAlert ?? 5,
@@ -83,7 +88,7 @@ function toForm(p) {
     images: p.images || [],
     // with option types the variants are the combinations (edited in Options), not this plain list
     variants: p.optionTypes?.length ? [] : (p.variants || []).map((v) => ({
-      name: v.name, price: v.price ?? '', stock: v.stock ?? 0, image: v.image || '', cost: v.cost ?? '',
+      name: v.name, price: v.price ?? '', stock: v.stock ?? 0, image: v.image || '', cost: v.cost ?? '', packs: packsToForm(v.packs),
     })),
     ...optionsToForm(p),
     tags: (p.tags || []).join(', '),
@@ -133,6 +138,20 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // unsaved changes: closing asks first, and the browser warns before leaving the page
+  const [startJson] = useState(() => JSON.stringify(f))
+  const dirty = JSON.stringify(f) !== startJson
+  const sending = useRef(false) // one save at a time (a double click sends one request)
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+  const close = () => {
+    if (dirty && !window.confirm('You have unsaved changes. Close without saving?')) return
+    onClose()
+  }
 
   const set = (k, v) => setF((s) => ({ ...s, [k]: v }))
   const setLang = (k, lang, v) => setF((s) => ({ ...s, [k]: { ...s[k], [lang]: v } }))
@@ -163,8 +182,14 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
 
   async function submit(e) {
     e.preventDefault()
+    if (sending.current) return
+    sending.current = true
     setSaving(true)
     setError('')
+    try { await save() } finally { sending.current = false }
+  }
+
+  async function save() {
 
     const grouped = f.optionTypes.length > 0
     if (grouped && f.optionTypes.some((t) => !t.name.en.trim() || !t.values.some((v) => v.en.trim()))) {
@@ -197,7 +222,15 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
         image: v.image || undefined,
         // private cost per unit of this variant (empty = the product cost; then not sent, so nothing changes)
         cost: v.cost === '' || v.cost === undefined || v.cost === null ? undefined : Number(v.cost),
+        packs: packsPayload(v.packs), // this option's own bundles (none = not sent)
       }))
+    // option bundles: the same check as the server (lib/pricing.js optionPacksProblem)
+    const badPacks = variants.map((v) => optionPacksProblem(v.name, v.price, v.packs)).find(Boolean)
+    if (badPacks) {
+      setError(badPacks)
+      setSaving(false)
+      return
+    }
 
     const payload = {
       name: f.name,
@@ -214,6 +247,8 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
       costPrice: Number(f.costPrice) || 0,
       // empty = not set (stock + sold is used); 0 is not allowed as a divisor
       unitsPurchased: Number(f.unitsPurchased) > 0 ? Math.round(Number(f.unitsPurchased)) : null,
+      // sent only when set (or to clear one that was set): products without a date are saved exactly as before
+      ...(f.batchPurchasedOn || f.hadBatchDate ? { batchPurchasedOn: f.batchPurchasedOn || '' } : {}),
             defaultQty: f.packs.some((x) => Number(x.qty) === Number(f.defaultQty)) ? Number(f.defaultQty) : 1,
       stock: variants.length ? variants.reduce((sum, v) => sum + v.stock, 0) : Number(f.stock) || 0,
       lowStockAlert: Number(f.lowStockAlert) || 0,
@@ -262,14 +297,14 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
 
   return (
     <motion.div className="fixed inset-0 z-50 flex justify-end bg-black/40"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
       <motion.form onSubmit={submit} onClick={(e) => e.stopPropagation()}
         className="flex h-full w-full max-w-2xl flex-col bg-white shadow-xl"
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
         transition={SPRING}>
         <div className="flex items-center justify-between border-b p-5">
           <h2 className="text-xl font-bold">{product ? 'Edit product' : 'Add product'}</h2>
-          <button type="button" onClick={onClose} className="rounded-lg p-2 hover:bg-gray-100"><X size={18} /></button>
+          <button type="button" onClick={close} aria-label="Close" className="rounded-lg p-2 hover:bg-gray-100"><X size={18} /></button>
         </div>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-5">
@@ -406,12 +441,12 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
             </details>
           </section>
 
-          <ProductOptions f={f} setF={setF} productId={product?._id} images={f.images} basePrice={f.price} />
+          <ProductOptions f={f} setF={setF} productId={product?._id} images={f.images} basePrice={f.price} baseCost={f.costPrice} />
 
           {!grouped && <section>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="font-semibold">Variants <span className="text-xs font-normal text-gray-500">(colors, sizes… optional)</span></h3>
-              <button type="button" onClick={() => set('variants', [...f.variants, { name: '', price: '', stock: 0, image: '', cost: '' }])}
+              <button type="button" onClick={() => set('variants', [...f.variants, { name: '', price: '', stock: 0, image: '', cost: '', packs: [] }])}
                 className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-gray-100"><Plus size={16} /> Add variant</button>
             </div>
 
@@ -421,7 +456,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
                   <label className="col-span-2 block sm:col-span-1"><span className="mb-0.5 block text-[11px] text-gray-500">Name</span>
                     <input placeholder="Name (e.g. Red)" className={inputCls} value={v.name} onChange={(e) => setVariant(i, 'name', e.target.value)} /></label>
                   <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Price</span>
-                    <input placeholder="Price" type="number" min="0" className={inputCls} value={v.price} onChange={(e) => setVariant(i, 'price', e.target.value)} /></label>
+                    <input placeholder="Price" type="number" min="0" step="0.01" className={inputCls} value={v.price} onChange={(e) => setVariant(i, 'price', e.target.value)} /></label>
                   <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Stock</span>
                     <input placeholder="Stock" type="number" min="0" className={inputCls} value={v.stock} onChange={(e) => setVariant(i, 'stock', e.target.value)} /></label>
                   <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Cost per unit (QAR)</span>
@@ -429,6 +464,12 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
                       data-variant-cost className={inputCls} value={v.cost ?? ''} onChange={(e) => setVariant(i, 'cost', e.target.value)} /></label>
                   <button type="button" onClick={() => set('variants', f.variants.filter((_, j) => j !== i))}
                     className="rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
+                </div>
+
+                <div className="mt-2">
+                  <OptionBundles name={v.name || `Variant ${i + 1}`} unit={v.price} cost={v.cost !== '' && v.cost !== undefined ? v.cost : f.costPrice}
+                    rows={v.packs || []} onChange={(packs) => setVariant(i, 'packs', packs)}
+                    others={f.variants.filter((_, j) => j !== i).map((o, j) => ({ name: o.name || `Variant ${j + 1}`, rows: o.packs || [] }))} />
                 </div>
 
                 <div className="mt-2">
@@ -451,7 +492,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
               </div>
             ))}
 
-            {hasVariants && <p className="text-xs text-gray-500">Variant price is optional. Leave it empty to use the main price (and the pack offers). Cost per unit is private. Empty = product cost.</p>}
+            {hasVariants && <p className="text-xs text-gray-500">Variant price is optional. Leave it empty to use the main price (and the product packs); with its own price a variant can have its own bundles. Cost per unit is private. Empty = product cost.</p>}
           </section>}
 
           <section className="grid gap-4 sm:grid-cols-2">
@@ -481,7 +522,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
         </div>
 
         <div className="flex justify-end gap-2 border-t p-4">
-          <button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 hover:bg-gray-100">Cancel</button>
+          <button type="button" onClick={close} className="rounded-lg border px-4 py-2 hover:bg-gray-100">Cancel</button>
           <button disabled={saving || uploading} className="rounded-lg px-5 py-2 bg-accent font-bold text-white hover:bg-accent-hover disabled:opacity-60">
             {saving ? 'Saving…' : 'Save product'}
           </button>

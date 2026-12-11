@@ -4,7 +4,10 @@ import { ChevronLeft, ChevronRight, Download, Info, Mail } from 'lucide-react'
 import { api } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { money, reasonLabel } from '../../lib/constants'
-import { FilterChip, PageHeader, Toolbar } from '../components/ListKit'
+import { Toolbar } from '../components/ListKit'
+import { RangeHeader } from '../components/DateRange'
+import { useDateRange, rangeLabelText } from '../useDateRange'
+import { bucketize, daysIn, rangeText } from '../dateRange'
 import BatchSection from '../components/BatchSection'
 import { btn } from '../components/listStyles'
 
@@ -12,42 +15,47 @@ import { btn } from '../components/listStyles'
 const qToday = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10)
 const addDays = (k, n) => new Date(Date.parse(`${k}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
 const fmtK = (k) => new Date(`${k}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-const pctTxt = (v) => (v === null || v === undefined ? '–' : `${v > 0 ? '+' : ''}${v}%`)
+const pctOf = (a, b) => (b ? Math.round(((a - b) / Math.abs(b)) * 1000) / 10 : null)
+const pctTxt = (v) => (v === null || v === undefined ? 'n/a' : `${v > 0 ? '+' : ''}${v}%`)
 
-function Change({ v, goodWhenUp = true }) {
-  if (v === null || v === undefined) return <span className="text-xs text-gray-400">no previous data</span>
-  const good = v === 0 ? null : (v > 0) === goodWhenUp
-  return <span className={`text-xs font-semibold ${good === null ? 'text-gray-500' : good ? 'text-emerald-700' : 'text-red-700'}`}>{pctTxt(v)} vs previous</span>
+// change versus the compared period: blue = better, red = worse, grey = equal (costs and failures: lower is better).
+// v = % (null = n/a: the compared value was 0), prev = the compared value (already formatted). Compare off: nothing.
+function Change({ v, goodWhenUp = true, prev, on }) {
+  if (!on) return null
+  const good = v === null || v === undefined || v === 0 ? null : (v > 0) === goodWhenUp
+  const arrow = v > 0 ? '↑' : v < 0 ? '↓' : v === 0 ? '=' : ''
+  return <span className={`text-xs font-semibold ${good === null ? 'text-gray-500' : good ? 'text-[#1D4ED8]' : 'text-red-700'}`} data-delta={good === null ? 'no change' : good ? 'better' : 'worse'}>{arrow} {pctTxt(v)} <span className="font-normal text-gray-500">vs {prev}</span></span>
 }
 
-function Kpi({ label, value, change, goodWhenUp, strong }) {
+function Kpi({ label, value, change, goodWhenUp, strong, prev, on }) {
   return (
     <div className={`rounded-2xl border bg-white p-4 shadow-sm ${strong ? 'ring-1 ring-ink' : ''}`}>
       <div className="text-xs text-gray-500">{label}</div>
       <div className={`mt-0.5 text-xl font-extrabold ${strong && typeof value === 'string' && value.includes('-') ? 'text-red-700' : ''}`}>{value}</div>
-      <Change v={change} goodWhenUp={goodWhenUp} />
+      <Change v={change} goodWhenUp={goodWhenUp} prev={prev} on={on} />
     </div>
   )
 }
 
 // profit per day: one series, bars from a zero line (negative days go below it); hover shows the numbers
-function ProfitChart({ days }) {
+function ProfitChart({ days, cmp }) {
   const [hover, setHover] = useState(null)
   const W = 640
   const H = 180
   const pad = { t: 10, b: 22, l: 8, r: 8 }
-  const max = Math.max(1, ...days.map((d) => d.profit))
-  const min = Math.min(0, ...days.map((d) => d.profit))
+  const all = days.flatMap((d) => (cmp ? [d.profit, d.prev_profit] : [d.profit]))
+  const max = Math.max(1, ...all)
+  const min = Math.min(0, ...all)
   const span = max - min || 1
   const y = (v) => pad.t + ((max - v) / span) * (H - pad.t - pad.b)
   const slot = (W - pad.l - pad.r) / days.length
-  const bw = Math.max(2, Math.min(28, slot - 2))
+  const bw = Math.max(2, Math.min(28, slot - (cmp ? 7 : 2)))
   const zero = y(0)
   const h = hover !== null ? days[hover] : null
   return (
     <div className="relative">
       <div className="overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full min-w-[30rem]" role="img" aria-label="Profit per day">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full min-w-[30rem]" role="img" aria-label="Profit per step of the range">
           {[max, max / 2].filter((v) => v > 0).map((v) => <line key={v} x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke="#E7E5E4" strokeWidth="1" />)}
           <line x1={pad.l} x2={W - pad.r} y1={zero} y2={zero} stroke="#D6D3D1" strokeWidth="1" />
           {days.map((d, i) => {
@@ -55,12 +63,16 @@ function ProfitChart({ days }) {
             const top = Math.min(y(d.profit), zero)
             const hh = Math.max(1, Math.abs(y(d.profit) - zero))
             return (
-              <g key={d.day} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+              <g key={d.key} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
                 <rect x={pad.l + i * slot} y={pad.t} width={slot} height={H - pad.t - pad.b} fill="transparent" />
                 <rect x={x} y={top} width={bw} height={hh} rx={Math.min(4, bw / 2)}
                   fill={d.profit < 0 ? '#DC2626' : hover === i ? '#1E3A8A' : '#2563EB'} opacity={hover === null || hover === i ? 1 : 0.55} />
+                {cmp && (
+                  <rect x={x + bw + 1} y={Math.min(y(d.prev_profit), zero)} width={Math.max(2, Math.min(4, bw / 4))} height={Math.max(1, Math.abs(y(d.prev_profit) - zero))}
+                    rx={1} fill="#A5B4FC" data-prev-bar />
+                )}
                 {(days.length <= 10 || i % Math.ceil(days.length / 8) === 0) && (
-                  <text x={pad.l + i * slot + slot / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="#6B6864">{d.day.slice(8)}</text>
+                  <text x={pad.l + i * slot + slot / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="#6B6864">{d.name}</text>
                 )}
               </g>
             )
@@ -69,8 +81,8 @@ function ProfitChart({ days }) {
       </div>
       {h && (
         <div className="pointer-events-none absolute end-2 top-2 rounded-xl border border-line bg-white p-2.5 text-xs shadow-[0_8px_24px_rgba(17,17,17,0.12)]">
-          <b>{fmtK(h.day)}</b>
-          <div>Profit: <b>{money(h.profit)}</b></div>
+          <b>{h.full}</b>
+          <div>Profit: <b>{money(h.profit)}</b>{cmp && <span className="text-gray-600"> · compared: {money(h.prev_profit)}</span>}</div>
           <div className="text-gray-600">Revenue {money(h.revenue)} · cost {money(h.baseCost)} · delivery {money(h.delivery)} · ads {money(h.adSpend)}</div>
           <div className="text-gray-600">{h.delivered} delivered · {h.failed} failed</div>
         </div>
@@ -78,39 +90,53 @@ function ProfitChart({ days }) {
       <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] text-gray-600">
         <span className="flex items-center gap-1"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-[#2563EB]" /> Profit</span>
         <span className="flex items-center gap-1"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-[#DC2626]" /> Loss (below the line)</span>
-        <span>Day numbers under the bars.</span>
+        {cmp && <span className="flex items-center gap-1"><span aria-hidden="true" className="h-2.5 w-1 rounded-sm bg-[#A5B4FC]" /> Compared period (thin bar)</span>}
       </p>
     </div>
   )
 }
 
-function ProfitTab() {
-  const [kind, setKind] = useState('week')
-  const [day, setDay] = useState(qToday())
-  const [r, setR] = useState(null)
+const PROFIT_BASIS = 'by delivery date'
+function ProfitTab({ r }) {
+  const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    api(`/reports/profit?period=${kind}&date=${day}`)
-      .then((x) => { if (!cancelled) { setR(x); setError('') } })
+    api(`/reports/profit?${r.query}`)
+      .then((x) => { if (!cancelled) { setData({ ...x, _q: r.query }); setError('') } })
       .catch((e) => { if (!cancelled) setError(e.message) })
     return () => { cancelled = true }
-  }, [kind, day])
+  }, [r.query])
 
-  const loading = !r || r.period.kind !== kind || day < r.period.from || day > r.period.to
-  const move = (dir) => r && setDay(dir < 0 ? addDays(r.period.from, -1) : addDays(r.period.to, 1))
-  const isCurrent = r && qToday() >= r.period.from && qToday() <= r.period.to
-  const T = r?.totals
-  const C = r?.change || {}
+  const loading = !data
+  const stale = !!data && data._q !== r.query // the last report stays, dimmed, until the new range arrives
+  const rep = data
+  // the arrows move the whole range by its own length (a week stays a week); never past today
+  const move = (dir) => {
+    const n = daysIn(r.from, r.to)
+    const to = addDays(r.to, dir * n)
+    r.set({ preset: 'custom', from: addDays(r.from, dir * n), to: to > qToday() ? qToday() : to })
+  }
+  const isCurrent = r.to >= qToday()
+  const T = rep?.totals
+  const C = rep?.change || {}
+  const on = !!rep?.previous
+  const P = rep?.previous?.totals || {}
+  const pv = (k, fmt = (v) => v) => (on ? fmt(P[k]) : '')
+  const empty = T && !T.placed && !T.delivered && !T.failed && !T.adSpend
+  const days = rep ? bucketize(rep.days, rep.period.from, rep.period.to, ['revenue', 'baseCost', 'delivery', 'adSpend', 'profit', 'delivered', 'failed'], { prevRows: rep.previous?.days, prevFrom: rep.previous?.period.from }) : []
+  const prevProduct = new Map((rep?.previous?.products || []).map((p) => [p.id, p]))
+  const label = rangeLabelText(r, PROFIT_BASIS)
+  const file = `profit-${r.from}_to_${r.to}${r.prev ? `-vs-${r.prev.from}_to_${r.prev.to}` : ''}.xlsx`
 
   async function send() {
     setBusy(true)
     setMsg('')
     try {
-      const x = await api('/reports/profit/send', { method: 'POST', body: { period: kind, date: day } })
+      const x = await api('/reports/profit/send', { method: 'POST', body: { from: r.from, to: r.to, ...(r.compare !== 'none' ? { compare: r.compare } : {}) } })
       setMsg(x.sent ? 'Report sent ✓' : `Not sent: ${x.reason}`)
     } catch (e) {
       setMsg(e.message)
@@ -122,57 +148,55 @@ function ProfitTab() {
   return (
     <div>
       <Toolbar>
-        <FilterChip active={kind === 'week'} onClick={() => setKind('week')}>Week</FilterChip>
-        <FilterChip active={kind === 'month'} onClick={() => setKind('month')}>Month</FilterChip>
         <div className="flex items-center gap-1">
-          <button onClick={() => move(-1)} aria-label="Previous period" className="grid h-10 w-10 place-items-center rounded-lg border bg-white hover:bg-gray-100"><ChevronLeft size={18} /></button>
-          <span className="min-w-[13rem] text-center text-sm font-semibold">{r ? `${fmtK(r.period.from)} – ${fmtK(r.period.to)}` : '…'}</span>
-          <button onClick={() => move(1)} aria-label="Next period" disabled={isCurrent} className="grid h-10 w-10 place-items-center rounded-lg border bg-white hover:bg-gray-100 disabled:opacity-40"><ChevronRight size={18} /></button>
-          {!isCurrent && <button onClick={() => setDay(qToday())} className="ms-1 text-sm underline">Current</button>}
+          <button onClick={() => move(-1)} aria-label="Previous range of the same length" className="grid h-10 w-10 place-items-center rounded-lg border bg-white hover:bg-gray-100"><ChevronLeft size={18} /></button>
+          <span className="min-w-[13rem] text-center text-sm font-semibold">{rangeText(r.from, r.to)}</span>
+          <button onClick={() => move(1)} aria-label="Next range of the same length" disabled={isCurrent} className="grid h-10 w-10 place-items-center rounded-lg border bg-white hover:bg-gray-100 disabled:opacity-40"><ChevronRight size={18} /></button>
         </div>
         <div className="flex flex-wrap gap-2 md:ms-auto">
-          <button onClick={() => downloadFile(`/reports/profit.xlsx?period=${kind}&date=${day}`, `profit-${kind}-${r?.period.from || day}.xlsx`).catch((e) => setMsg(e.message))} className={btn.dark}><Download size={15} /> Export to Excel</button>
+          <button onClick={() => downloadFile(`/reports/profit.xlsx?${r.query}`, file).catch((e) => setMsg(e.message))} className={btn.dark} title={`File: ${file}. First row: ${label}`}><Download size={15} /> Export to Excel</button>
           <button onClick={send} disabled={busy} className={btn.ghost}><Mail size={15} /> {busy ? 'Sending…' : 'Send me this report now'}</button>
         </div>
       </Toolbar>
       {msg && <p className="mb-3 text-sm text-gray-600" role="status">{msg}</p>}
       {error && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {loading && !error && <div className="grid animate-pulse grid-cols-2 gap-3 md:grid-cols-4">{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="h-24 rounded-2xl bg-gray-200" />)}</div>}
-      {!loading && T && (
-        <>
+      {!loading && empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed, delivered or failed and no ad spend in these dates.</p>}
+      {!loading && T && !empty && (
+        <div className={`transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-50' : 'opacity-100'}`} aria-busy={stale}>
           <h2 className="mb-2 font-semibold">Cash view: money of this period <span className="text-xs font-normal text-gray-500">(orders delivered in the period, costs and ad spend of the period)</span></h2>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Kpi label="Orders placed" value={T.placed} change={C.placed} />
-            <Kpi label="Delivered" value={T.delivered} change={C.delivered} />
-            <Kpi label="Failed" value={T.failed} change={C.failed} goodWhenUp={false} />
-            <Kpi label="Delivery rate" value={T.deliveryRate === null ? '–' : `${T.deliveryRate}%`} change={C.deliveryRate} />
-            <Kpi label="Revenue (delivered orders only)" value={money(T.revenue)} change={C.revenue} />
-            <Kpi label="Base cost of delivered units" value={money(T.baseCost)} change={C.baseCost} goodWhenUp={false} />
-            <Kpi label="Delivery costs" value={money(T.deliveryCost)} change={C.deliveryCost} goodWhenUp={false} />
-            <Kpi label="Ad spend" value={money(T.adSpend)} change={C.adSpend} goodWhenUp={false} />
+            <Kpi label="Orders placed" value={T.placed} change={C.placed} on={on} prev={pv('placed')} />
+            <Kpi label="Delivered" value={T.delivered} change={C.delivered} on={on} prev={pv('delivered')} />
+            <Kpi label="Failed" value={T.failed} change={C.failed} on={on} prev={pv('failed')} goodWhenUp={false} />
+            <Kpi label="Delivery rate" value={T.deliveryRate === null ? '–' : `${T.deliveryRate}%`} change={C.deliveryRate} on={on} prev={on ? (P.deliveryRate === null ? '–' : `${P.deliveryRate}%`) : ''} />
+            <Kpi label="Revenue (delivered orders only)" value={money(T.revenue)} change={C.revenue} on={on} prev={pv('revenue', money)} />
+            <Kpi label="Base cost of delivered units" value={money(T.baseCost)} change={C.baseCost} on={on} prev={pv('baseCost', money)} goodWhenUp={false} />
+            <Kpi label="Delivery costs" value={money(T.deliveryCost)} change={C.deliveryCost} on={on} prev={pv('deliveryCost', money)} goodWhenUp={false} />
+            <Kpi label="Ad spend" value={money(T.adSpend)} change={C.adSpend} on={on} prev={pv('adSpend', money)} goodWhenUp={false} />
           </div>
           <div className="mt-3 grid gap-3 md:grid-cols-[1fr_2fr]">
-            <Kpi label="Net profit" value={money(T.net)} change={C.net} strong />
+            <Kpi label="Net profit" value={money(T.net)} change={C.net} on={on} prev={pv('net', money)} strong />
             <div className="flex gap-2 rounded-2xl border bg-gray-50 p-4 text-xs text-gray-600">
               <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
               <p>
                 <b>Net profit = revenue of delivered orders − base cost of the delivered units − delivery costs − ad spend.</b>{' '}
                 Revenue is the order total (delivery fee charged to the customer included). Base cost = the cost saved on each order line (the product's base cost when it was ordered; the current base cost if none was saved), never the cost with ads spread.
-                Delivery costs = {money(r.settings.deliveryCostPerOrder)} per delivered order + {money(r.settings.failedDeliveryCost)} per failed delivery (Settings › Reports). Ad spend = Ads &amp; costs entries for these days (an entry covering several days is spread by day).
+                Delivery costs = {money(rep.settings.deliveryCostPerOrder)} per delivered order + {money(rep.settings.failedDeliveryCost)} per failed delivery (Settings › Reports). Ad spend = Ads &amp; costs entries for these days (an entry covering several days is spread by day).
                 This cash view differs from the product "real cost" (which spreads ads over all units): ads are counted once here, never twice.
               </p>
             </div>
           </div>
 
           <section className="mt-6 rounded-2xl border bg-white p-4 shadow-sm">
-            <h2 className="mb-2 font-semibold">Profit per day</h2>
-            <ProfitChart days={r.days} />
+            <h2 className="mb-2 font-semibold">Profit per {r.granularity === 'day' ? 'day' : r.granularity === 'week' ? 'week (7-day blocks)' : 'month'}</h2>
+            <ProfitChart days={days} cmp={on} />
           </section>
 
-          {(r.best || r.worst) && (
+          {(rep.best || rep.worst) && (
             <div className="mt-4 grid gap-3 md:grid-cols-2">
-              {r.best && <div className="rounded-2xl border bg-white p-4 shadow-sm"><div className="text-xs text-gray-500">Best product of the period</div><div className="font-bold">{r.best.name}</div><div className="text-sm">{money(r.best.profit)} profit · {r.best.units} units</div></div>}
-              {r.worst && <div className="rounded-2xl border bg-white p-4 shadow-sm"><div className="text-xs text-gray-500">Weakest product of the period</div><div className="font-bold">{r.worst.name}</div><div className="text-sm">{money(r.worst.profit)} profit · {r.worst.units} units</div></div>}
+              {rep.best && <div className="rounded-2xl border bg-white p-4 shadow-sm"><div className="text-xs text-gray-500">Best product of the period</div><div className="font-bold">{rep.best.name}</div><div className="text-sm">{money(rep.best.profit)} profit · {rep.best.units} units</div></div>}
+              {rep.worst && <div className="rounded-2xl border bg-white p-4 shadow-sm"><div className="text-xs text-gray-500">Weakest product of the period</div><div className="font-bold">{rep.worst.name}</div><div className="text-sm">{money(rep.worst.profit)} profit · {rep.worst.units} units</div></div>}
             </div>
           )}
 
@@ -180,29 +204,30 @@ function ProfitTab() {
             <table className="w-full min-w-[46rem] text-sm">
               <thead><tr className="border-b text-xs text-gray-500">
                 <th className="p-3 text-start">Product</th><th className="p-3 text-end">Units delivered</th><th className="p-3 text-end">Revenue</th>
-                <th className="p-3 text-end">Base cost</th><th className="p-3 text-end">Ad spend</th><th className="p-3 text-end">Profit</th><th className="p-3 text-end">Failed rate</th>
+                <th className="p-3 text-end">Base cost</th><th className="p-3 text-end">Ad spend</th><th className="p-3 text-end">Profit</th>{on && <th className="p-3 text-end">vs previous</th>}<th className="p-3 text-end">Failed rate</th>
               </tr></thead>
               <tbody className="divide-y">
-                {r.products.map((p) => (
+                {rep.products.map((p) => (
                   <tr key={p.id}>
                     <td className="p-3">{p.name}</td><td className="p-3 text-end">{p.units}</td><td className="p-3 text-end">{money(p.revenue)}</td>
                     <td className="p-3 text-end">{money(p.baseCost)}</td><td className="p-3 text-end">{money(p.adSpend)}</td>
                     <td className={`p-3 text-end font-semibold ${p.profit < 0 ? 'text-red-700' : ''}`}>{money(p.profit)}</td>
+                    {on && <td className="p-3 text-end text-xs text-gray-600">{prevProduct.has(p.id) ? `${money(prevProduct.get(p.id).profit)} (${pctTxt(pctOf(p.profit, prevProduct.get(p.id).profit))})` : 'n/a'}</td>}
                     <td className="p-3 text-end">{p.deliveredOrders + p.failedOrders ? `${p.failedRate}%` : '–'}</td>
                   </tr>
                 ))}
                 {T.adUnassigned > 0 && (
-                  <tr className="text-gray-600"><td className="p-3">Ad spend not assigned to a product</td><td /><td /><td /><td className="p-3 text-end">{money(T.adUnassigned)}</td><td className="p-3 text-end">{money(-T.adUnassigned)}</td><td /></tr>
+                  <tr className="text-gray-600"><td className="p-3">Ad spend not assigned to a product</td><td /><td /><td /><td className="p-3 text-end">{money(T.adUnassigned)}</td><td className="p-3 text-end">{money(-T.adUnassigned)}</td>{on && <td />}<td /></tr>
                 )}
-                {r.products.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-gray-500">No delivered or failed orders in this period.</td></tr>}
+                {rep.products.length === 0 && <tr><td colSpan={on ? 8 : 7} className="p-6 text-center text-gray-500">No delivered or failed orders in this period.</td></tr>}
               </tbody>
             </table>
             <p className="p-3 text-[11px] text-gray-500">Product profit = revenue − base cost − ad spend for that product (delivery costs are counted only in the total above). Failed rate = failed / (delivered + failed) orders with this product, by the day they were delivered or failed.</p>
           </section>
 
           {/* a separate view: the whole batch of each product, all time (not money of this period) */}
-          {r.batch && <div className="mt-8"><BatchSection data={r.batch} /></div>}
-        </>
+          {rep.batch && <div className="mt-8"><BatchSection data={rep.batch} /></div>}
+        </div>
       )}
     </div>
   )
@@ -232,42 +257,36 @@ function BreakdownTable({ title, rows, empty = 'No data' }) {
   )
 }
 
-function DeliveryTab() {
-  const [to, setTo] = useState(qToday())
-  const [from, setFrom] = useState(addDays(qToday(), -29))
+function DeliveryTab({ r }) {
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
     let cancelled = false
-    api(`/reports/delivery?from=${from}&to=${to}`)
-      .then((x) => { if (!cancelled) { setD(x); setError('') } })
+    api(`/reports/delivery?${r.query}`)
+      .then((x) => { if (!cancelled) { setD({ ...x, _q: r.query }); setError('') } })
       .catch((e) => { if (!cancelled) setError(e.message) })
     return () => { cancelled = true }
-  }, [from, to])
-  const quick = (n) => { setTo(qToday()); setFrom(addDays(qToday(), -(n - 1))) }
-  const loading = !d || d.from !== from || d.to !== to
+  }, [r.query])
+  const loading = !d || d._q !== r.query
   const T = d?.totals
-  const maxReason = Math.max(1, ...(d?.byReason || []).map((r) => r.failed))
+  const PT = d?.previous?.totals
+  const maxReason = Math.max(1, ...(d?.byReason || []).map((x) => x.failed))
+  const delta = (k, goodWhenUp = true) => PT && <Change on v={pctOf(T[k], PT[k])} goodWhenUp={goodWhenUp} prev={PT[k] ?? '–'} />
   return (
     <div>
-      <Toolbar>
-        {[[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([n, l]) => (
-          <FilterChip key={n} active={to === qToday() && from === addDays(qToday(), -(n - 1))} onClick={() => quick(n)}>{l}</FilterChip>
-        ))}
-        <label className="flex items-center gap-1 text-sm text-gray-600">From <input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className="min-h-10 rounded-lg border bg-white px-2 text-sm" /></label>
-        <label className="flex items-center gap-1 text-sm text-gray-600">To <input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} className="min-h-10 rounded-lg border bg-white px-2 text-sm" /></label>
-      </Toolbar>
       {error && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {loading && !error && <div className="h-40 animate-pulse rounded-2xl bg-gray-200" />}
-      {!loading && T && (
+      {!loading && T && !T.placed && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders were placed in these dates.</p>}
+      {!loading && T && T.placed > 0 && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            {[['Orders placed', T.placed], ['Delivered', T.delivered], ['Failed', T.failed], ['Still open / cancelled', `${T.open} / ${T.cancelled}`]].map(([l, v]) => (
-              <div key={l} className="rounded-2xl border bg-white p-4 shadow-sm"><div className="text-xs text-gray-500">{l}</div><div className="text-xl font-extrabold">{v}</div></div>
+            {[['Orders placed', T.placed, 'placed'], ['Delivered', T.delivered, 'delivered'], ['Failed', T.failed, 'failed', false], ['Still open / cancelled', `${T.open} / ${T.cancelled}`]].map(([l, v, k, up]) => (
+              <div key={l} className="rounded-2xl border bg-white p-4 shadow-sm"><div className="text-xs text-gray-500">{l}</div><div className="text-xl font-extrabold">{v}</div>{k && delta(k, up !== false)}</div>
             ))}
             <div className="col-span-2 rounded-2xl border bg-white p-4 shadow-sm ring-1 ring-ink md:col-span-1">
               <div className="text-xs text-gray-500">Delivery rate</div>
               <div className={`text-xl font-extrabold ${T.deliveryRate !== null && T.deliveryRate < 80 ? 'text-red-700' : ''}`}>{T.deliveryRate === null ? '–' : `${T.deliveryRate}%`}</div>
+              {delta('deliveryRate')}
               <div className="text-xs text-gray-500">Planner default: 80%{T.deliveryRate !== null ? ` (${T.deliveryRate >= 80 ? '+' : ''}${Math.round((T.deliveryRate - 80) * 10) / 10} pts)` : ''}</div>
             </div>
           </div>
@@ -312,19 +331,26 @@ function DeliveryTab() {
   )
 }
 
+const NOTE_PROFIT = 'Profit tab: revenue, costs and profit count an order on the day it was DELIVERED (a failed one on the day it failed); "Orders placed" counts it on the day it was PLACED; ad spend by the days of each entry.'
+const NOTE_DELIVERY = 'Delivery tab: orders PLACED in the range (by order date), and what happened to them.'
+
 export default function Reports() {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'delivery' ? 'delivery' : 'profit'
+  // one range for both tabs (kept in the URL when you switch tabs); default = this week, as the old Week button
+  const r = useDateRange('reports', { defaultPreset: 'week' })
+  const switchTab = (k) => setParams((p) => { const q = new URLSearchParams(p); if (k === 'profit') q.delete('tab'); else q.set('tab', k); return q }, { replace: true })
   return (
-    <div>
-      <PageHeader title="Reports" subtitle="Qatar time. Weeks run Saturday to Friday." />
-      <div className="mb-4 flex gap-1 border-b" role="tablist">
-        {[['profit', 'Profit (week / month)'], ['delivery', 'Delivery performance']].map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setParams(k === 'profit' ? {} : { tab: k }, { replace: true })}
+    <div className="space-y-4">
+      <RangeHeader title="Reports" subtitle="Qatar time. Weeks run Saturday to Friday." r={r}
+        basis={tab === 'profit' ? PROFIT_BASIS : 'by order date'} note={tab === 'profit' ? NOTE_PROFIT : NOTE_DELIVERY} />
+      <div className="flex gap-1 border-b" role="tablist">
+        {[['profit', 'Profit'], ['delivery', 'Delivery performance']].map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => switchTab(k)}
             className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${tab === k ? 'border-ink text-ink' : 'border-transparent text-gray-500 hover:text-ink'}`}>{l}</button>
         ))}
       </div>
-      {tab === 'profit' ? <ProfitTab /> : <DeliveryTab />}
+      {tab === 'profit' ? <ProfitTab r={r} /> : <DeliveryTab r={r} />}
     </div>
   )
 }

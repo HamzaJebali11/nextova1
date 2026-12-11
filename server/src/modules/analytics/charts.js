@@ -6,6 +6,7 @@ import Product from '../products/product.model.js'
 import Visit from '../stats/stats.model.js'
 import { batchReport } from '../../utils/batch.js'
 import { profitReport } from '../../utils/reportData.js'
+import { rangeInfo, rangeText } from '../../utils/dateRange.js'
 
 const TZ = 'Asia/Qatar'
 const DAY = 86400000
@@ -67,9 +68,22 @@ async function salesBy(from, to) {
 
 export async function bestSellers(period = 'month') {
   const p = ['month', 'last', '30d'].includes(period) ? period : 'month'
-  return cached(`best:${p}:${qToday()}`, async () => {
-    const R = bestSellerRange(p)
-    const [now, before] = await Promise.all([salesBy(R.from, R.to), salesBy(R.prevFrom, R.prevTo)])
+  return cached(`best:${p}:${qToday()}`, () => bestCore(p, bestSellerRange(p)))
+}
+
+// Part 1: the best seller of any range (r from utils/dateRange.js parseRange). R.to / R.prevTo are the day AFTER the
+// range (the [from, to) form used by salesBy); without compare the previous numbers are not asked for (null).
+export async function bestSellersRange(r) {
+  return cached(`best:r:${r.from}:${r.to}:${r.compare}:${qToday()}`, async () => {
+    const R = { from: r.from, to: addDays(r.to, 1), prevFrom: r.prev?.from || null, prevTo: r.prev ? addDays(r.prev.to, 1) : null, label: rangeText(r.from, r.to, false), prevLabel: r.prev ? rangeText(r.prev.from, r.prev.to, false) : null }
+    const out = await bestCore('range', R)
+    return { ...out, range: { ...rangeInfo(r, 'delivered'), fullLabel: rangeInfo(r, 'delivered').label, label: R.label, prevLabel: R.prevLabel }, compare: r.compare }
+  })
+}
+
+async function bestCore(p, R) {
+  {
+    const [now, before] = await Promise.all([salesBy(R.from, R.to), R.prevFrom ? salesBy(R.prevFrom, R.prevTo) : []])
     const totalRevenue = now.reduce((s, x) => s + x.revenue, 0)
     const top = now.sort((a, b) => b.units - a.units || b.revenue - a.revenue).slice(0, 3)
     const ids = top.map((x) => x._id)
@@ -94,7 +108,7 @@ export async function bestSellers(period = 'month') {
       }
     })
     return { period: p, range: R, totalRevenue: r2(totalRevenue), rows }
-  })
+  }
 }
 
 // ---------- 5d: chart data for a date range (Qatar days, both included, at most 366 days) ----------

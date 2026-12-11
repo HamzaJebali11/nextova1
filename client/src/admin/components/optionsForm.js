@@ -7,6 +7,25 @@ export const SEP = ' / '
 
 const num = (v) => (v === '' || v === null || v === undefined ? '' : v)
 
+// OPTION BUNDLES in the form: [{ k, qty, price, en, ar, allowHigher }] (text while typing; k = a stable row key)
+let seq = 0
+export const packRow = (p = {}) => ({
+  k: `b${++seq}`, qty: p.qty === undefined || p.qty === null ? '' : String(p.qty), price: p.price === undefined || p.price === null ? '' : String(p.price),
+  en: p.badge?.en || p.en || '', ar: p.badge?.ar || p.ar || '', allowHigher: p.allowHigher === true,
+})
+export const packsToForm = (packs) => (Array.isArray(packs) ? packs : []).map(packRow)
+// what is sent: rows with something typed, as numbers ('' and text become invalid numbers the check refuses); none = undefined
+export function packsPayload(rows) {
+  const list = (rows || []).filter((r) => String(r.qty).trim() !== '' || String(r.price).trim() !== '')
+  if (!list.length) return undefined
+  const n = (v) => (String(v).trim() === '' ? NaN : Number(v))
+  return list.map((r) => ({
+    qty: n(r.qty), price: n(r.price),
+    ...(r.en.trim() || r.ar.trim() ? { badge: { en: r.en.trim() || undefined, ar: r.ar.trim() || undefined } } : {}),
+    ...(r.allowHigher ? { allowHigher: true } : {}),
+  }))
+}
+
 // form state from a saved product
 export function optionsToForm(p) {
   const types = (p?.optionTypes || []).map((t) => ({
@@ -18,7 +37,7 @@ export function optionsToForm(p) {
     for (const v of p.variants || []) {
       combos[v.name] = {
         stock: v.stock ?? 0, price: num(v.price), compareAtPrice: num(v.compareAtPrice), cost: num(v.cost),
-        enabled: v.enabled !== false, sku: v.sku || '', saved: true,
+        enabled: v.enabled !== false, sku: v.sku || '', saved: true, packs: packsToForm(v.packs),
       }
     }
   }
@@ -34,7 +53,7 @@ export function combinationsOf(types) {
   return out.map((values) => ({ name: values.join(SEP), values }))
 }
 
-export const blankCombo = () => ({ stock: 0, price: '', compareAtPrice: '', cost: '', enabled: true, sku: '' })
+export const blankCombo = () => ({ stock: 0, price: '', compareAtPrice: '', cost: '', enabled: true, sku: '', packs: [] })
 
 // the picture of a combination: the first of its values that has one
 function imageOf(types, values) {
@@ -66,6 +85,7 @@ export function optionsPayload(f) {
       enabled: c.enabled === false ? false : undefined, // empty = on
       sku: c.sku || undefined,
       image: imageOf(types, values),
+      packs: packsPayload(c.packs), // this combination's own bundles (none = not sent)
     }
   })
   return { optionTypes: types, variants }
@@ -76,7 +96,7 @@ export function fromOldVariants(variants) {
   const combos = {}
   for (const v of variants) {
     if (!v.name.trim()) continue
-    combos[v.name.trim()] = { ...blankCombo(), stock: v.stock ?? 0, price: num(v.price), saved: true }
+    combos[v.name.trim()] = { ...blankCombo(), stock: v.stock ?? 0, price: num(v.price), saved: true, packs: v.packs || [] }
   }
   return {
     optionTypes: [{

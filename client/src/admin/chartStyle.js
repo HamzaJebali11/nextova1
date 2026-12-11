@@ -16,6 +16,10 @@ export const C = {
   loss: '#DC2626',
   success: '#15803D',
   grid: '#E7E5E4',
+  // the comparison period (Compare on): the same blues, lighter, always dashed / thin
+  prevRevenue: '#93C5FD',
+  prevProfit: '#A5B4FC',
+  prevBar: '#CBD5E1',
   axis: '#6B6864',
 }
 // orders by status (donut): blues by how far the order went, grey / red for the ones that stopped

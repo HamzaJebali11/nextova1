@@ -2,16 +2,24 @@ import { useEffect, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../../lib/api'
 import { money } from '../../lib/constants'
+import { Delta } from '../components/ChartKit'
+import { RangeHeader } from '../components/DateRange'
+import { useDateRange } from '../useDateRange'
 
-const RANGES = [[7, '7 days'], [30, '30 days'], [90, '90 days']]
+// Part 1: the shared date range. Everything on this page is by ORDER date (orders placed in the range and what happened
+// to them, a cohort view); visitors by visit day. "Running out soon" is always right now.
+const BASIS = 'by order date (orders placed in the range)'
+const NOTE = 'Every number here follows the orders PLACED in the range and what happened to them later (delivered, returned...), so a delivery after the range still counts for its order. Visitors count by the day of the visit. "Running out soon" is always right now.'
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const rate = (v) => (v === null || v === undefined ? '–' : `${v}%`)
 
-function Card({ title, value, hint }) {
+// cmp (Compare on): [now, before, goodWhenUp = true, format]
+function Card({ title, value, hint, cmp }) {
   return (
     <div className="rounded-2xl border bg-white p-4 shadow-sm">
       <div className="text-2xl font-extrabold">{value}</div>
       <div className="text-sm font-medium">{title}</div>
+      {cmp && <Delta now={cmp[0]} before={cmp[1] ?? null} goodWhenUp={cmp[2] !== false} format={cmp[3] || ((v) => v)} prevLabel="the compared period" />}
       {hint && <div className="mt-1 text-xs text-gray-500">{hint}</div>}
     </div>
   )
@@ -81,44 +89,35 @@ function Table({ title, rows, overall }) {
 }
 
 export default function Business() {
-  const [days, setDays] = useState(30)
+  const r = useDateRange('business', { defaultPreset: 'last30' })
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let cancelled = false
-    api(`/business-health?days=${days}`)
-      .then((d) => { if (!cancelled) setData({ ...d, forDays: days }) })
+    api(`/business-health?${r.query}`)
+      .then((d) => { if (!cancelled) { setData({ ...d, forQuery: r.query }); setError('') } })
       .catch((e) => { if (!cancelled) setError(e.message) })
     return () => { cancelled = true }
-  }, [days])
+  }, [r.query])
 
-  const ready = data && data.forDays === days
+  const ready = data && data.forQuery === r.query
+  const P = ready && data.previous ? data.previous.pipeline : null
+  const c = (now, k, up = true, fmt) => (P ? [now, P[k], up, fmt] : null)
+  const empty = ready && !data.pipeline.placed && !data.funnel.visitors
   const f = ready ? data.funnel : null
   const p = ready ? data.pipeline : null
   const pctOf = (n) => (f && f.visitors ? Math.round((n / f.visitors) * 1000) / 10 : null)
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Business health</h1>
-          <p className="text-sm text-gray-500">What really happens to your orders, and where you lose customers.</p>
-        </div>
-        <div className="flex gap-2">
-          {RANGES.map(([value, text]) => (
-            <button key={value} onClick={() => setDays(value)}
-              className={`rounded-full px-4 py-2 text-sm ${days === value ? 'bg-gray-900 text-white' : 'border bg-white hover:bg-gray-100'}`}>
-              {text}
-            </button>
-          ))}
-        </div>
-      </div>
+      <RangeHeader title="Business health" subtitle="What really happens to your orders, and where you lose customers." r={r} basis={BASIS} note={NOTE} quick={['week', 'month', 'last30']} />
 
       {error && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</div>}
       {!ready && !error && <div className="rounded-2xl border bg-white p-10 text-center text-gray-500">Loading…</div>}
 
-      {ready && (
+      {empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed and no visitors in these dates.</p>}
+      {ready && !empty && (
         <>
           <section className="rounded-2xl border bg-white p-5 shadow-sm">
             <h2 className="mb-4 font-semibold">From visit to order (website)</h2>
@@ -146,15 +145,15 @@ export default function Business() {
           </section>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card title="Orders placed" value={p.placed} hint="All sources" />
-            <Card title="Delivered" value={p.delivered} hint={money(p.revenue)} />
-            <Card title="Profit on delivered orders" value={money(p.profit)}
+            <Card title="Orders placed" value={p.placed} hint="All sources" cmp={c(p.placed, 'placed')} />
+            <Card title="Delivered" value={p.delivered} hint={money(p.revenue)} cmp={c(p.delivered, 'delivered')} />
+            <Card title="Profit on delivered orders" value={money(p.profit)} cmp={c(p.profit, 'profit', true, money)}
               hint="Total − units × real cost per unit (base cost + product ads) − shipping. Before general ads." />
-            <Card title="Returned or cancelled" value={p.returned + p.cancelled} hint={`${rate(p.failRate)} of finished orders`} />
+            <Card title="Returned or cancelled" value={p.returned + p.cancelled} hint={`${rate(p.failRate)} of finished orders`} cmp={P ? [p.returned + p.cancelled, P.returned + P.cancelled, false] : null} />
             <Card title="Still open" value={p.open} hint="New, confirmed, on the way" />
-            <Card title="Delivery rate" value={rate(p.deliveryRate)} hint="Delivered out of all finished orders" />
-            <Card title="Average order value" value={money(data.aov)} hint="Without cancelled or returned" />
-            <Card title="Average time to deliver" value={data.avgDeliveryHours === null ? '–' : `${data.avgDeliveryHours} h`} hint="From order to delivery" />
+            <Card title="Delivery rate" value={rate(p.deliveryRate)} hint="Delivered out of all finished orders" cmp={c(p.deliveryRate, 'deliveryRate', true, (v) => `${v} pts`)} />
+            <Card title="Average order value" value={money(data.aov)} hint="Without cancelled or returned" cmp={P ? [data.aov, data.previous.aov, true, money] : null} />
+            <Card title="Average time to deliver" value={data.avgDeliveryHours === null ? '–' : `${data.avgDeliveryHours} h`} hint="From order to delivery" cmp={P ? [data.avgDeliveryHours, data.previous.avgDeliveryHours, false, (v) => `${Math.round(v * 10) / 10} h`] : null} />
             <Card title="Returning customers" value={rate(data.returning.rate)} hint={`${data.returning.returning} of ${data.returning.customers} had ordered before`} />
           </div>
 
@@ -185,7 +184,7 @@ export default function Business() {
             <summary className="cursor-pointer font-semibold">How to read this page</summary>
             <ul className="mt-3 list-disc space-y-1 ps-5 text-gray-600">
               <li>A campaign or area shown in <b className="text-red-600">red</b> delivers far less than your average: its orders cost more than they look.</li>
-              <li>Compare two periods (7 days against 30 days) before you decide anything.</li>
+              <li>Turn on Compare (next to the date range) before you decide anything.</li>
               <li>Orders by hour: have your confirmation calls ready for the busiest hours, and test your ads at those hours.</li>
               <li>Change one thing at a time, then watch this page for a week.</li>
             </ul>

@@ -5,43 +5,62 @@ import { httpError } from '../../utils/httpError.js'
 import { protect } from '../../middleware/auth.js'
 import Settings from '../settings/settings.model.js'
 import {
-  periodOf, previousPeriod, profitReport, compare, deliveryReport, realDeliveryRate, qToday, addDays, daysBetween,
+  periodOf, previousPeriod, profitReport, compare, deliveryReport, realDeliveryRate, qToday, addDays,
 } from '../../utils/reportData.js'
 import { reportEmailHtml } from '../../utils/reportEmail.js'
 import { batchReport } from '../../utils/batch.js'
 import { sendEmail } from '../../utils/email.js'
+import { parseRange, rangeInfo } from '../../utils/dateRange.js'
 
 const router = Router()
 router.use(protect)
 
 const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))
 
-async function profitWithCompare(kind, day) {
+async function profitWithCompare(kind, day, range = null) {
+  // Part 1: a date range (from / to / compare). Without compare there is no previous period (null).
+  if (range) {
+    const period = { kind: 'custom', from: range.from, to: range.to }
+    const [cur, prev, batch] = await Promise.all([
+      profitReport(period),
+      range.prev ? profitReport({ kind: 'custom', ...range.prev }) : null,
+      batchReport(),
+    ])
+    return {
+      ...cur,
+      range: rangeInfo(range, 'by delivery date (failed: by failure date; orders placed: by order date)'),
+      previous: prev ? { period: prev.period, totals: prev.totals, products: prev.products.map((p) => ({ id: p.id, profit: p.profit, revenue: p.revenue, units: p.units })), days: prev.days } : null,
+      change: prev ? compare(cur.totals, prev.totals) : {},
+      batch,
+    }
+  }
   const period = periodOf(kind === 'month' ? 'month' : 'week', isDay(day) ? day : qToday())
   const [cur, prev] = await Promise.all([profitReport(period), profitReport(previousPeriod(period))])
   // + batch profit (all time): a separate section, it does not change any number of the cash view
   const batch = await batchReport()
   return { ...cur, previous: { period: prev.period, totals: prev.totals }, change: compare(cur.totals, prev.totals), batch }
 }
+const profitFor = (q) => profitWithCompare(q.period, q.date, parseRange(q))
 
-// ---- weekly / monthly profit (cash view) ----
+// ---- weekly / monthly profit (cash view), or any range (Part 1) ----
 router.get('/profit', asyncHandler(async (req, res) => {
-  res.json(await profitWithCompare(req.query.period, req.query.date))
+  res.json(await profitFor(req.query))
 }))
 
 router.get('/profit.xlsx', asyncHandler(async (req, res) => {
-  const r = await profitWithCompare(req.query.period, req.query.date)
+  const r = await profitFor(req.query)
+  const label = r.range ? r.range.label : `${r.period.from} to ${r.period.to} (${r.period.kind}) | by delivery date | compared with ${r.previous.period.from} to ${r.previous.period.to}`
   const wb = new ExcelJS.Workbook()
   const sum = wb.addWorksheet('Summary')
   sum.columns = [{ header: 'Number', key: 'k', width: 34 }, { header: 'This period', key: 'a', width: 16 }, { header: 'Previous period', key: 'b', width: 16 }, { header: 'Change %', key: 'c', width: 10 }]
   const T = r.totals
-  const P = r.previous.totals
+  const P = r.previous?.totals || {}
   const lines = [
     ['Orders placed', 'placed'], ['Delivered', 'delivered'], ['Failed', 'failed'], ['Revenue (delivered, QAR)', 'revenue'],
     ['Base cost of delivered units (QAR)', 'baseCost'], ['Delivery costs (QAR)', 'deliveryCost'], ['Ad spend (QAR)', 'adSpend'], ['Net profit (QAR)', 'net'],
   ]
   sum.addRow({ k: `Period: ${r.period.from} to ${r.period.to} (${r.period.kind})` })
-  for (const [label, key] of lines) sum.addRow({ k: label, a: T[key], b: P[key], c: r.change[key] ?? '' })
+  for (const [name, key] of lines) sum.addRow({ k: name, a: T[key], b: r.previous ? P[key] : '', c: r.previous ? (r.change[key] ?? 'n/a') : '' })
   sum.addRow({})
   sum.addRow({ k: 'Net profit = revenue - base cost of delivered units - delivery costs - ad spend' })
   sum.getRow(1).font = { bold: true }
@@ -73,8 +92,14 @@ router.get('/profit.xlsx', asyncHandler(async (req, res) => {
   bp.addRow({ name: 'Example: 10 bought at QAR 1 (cost 10), 3 delivered at QAR 2 (revenue 6): full profit = 6 - 10 = -4.' })
   bp.addRow({ name: `Pending orders value (not delivered yet, information only): QAR ${r.batch.pending.value} (${r.batch.pending.count} orders)` })
   bp.getRow(1).font = { bold: true }
+  // the first row of every sheet = the date label shown on the screen (Part 1b); the column names move to row 2
+  for (const ws of [sum, pr, dd, bp]) {
+    ws.spliceRows(1, 0, [ws === bp ? `${label} (this sheet: all time)` : label])
+    ws.getRow(1).font = { bold: true, color: { argb: 'FF1E3A8A' } }
+    ws.getRow(2).font = { bold: true }
+  }
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  res.setHeader('Content-Disposition', `attachment; filename="profit-${r.period.kind}-${r.period.from}.xlsx"`)
+  res.setHeader('Content-Disposition', `attachment; filename="${profitFileName(r)}"`)
   await wb.xlsx.write(res)
   res.end()
 }))
@@ -84,22 +109,30 @@ router.post('/profit/send', asyncHandler(async (req, res) => {
   const s = await Settings.findOne({ key: 'main' }).lean()
   const to = s?.reportEmail?.to
   if (!to) throw httpError(400, 'Enter the report e-mail address in Settings first')
-  const r = await profitWithCompare(req.body?.period, req.body?.date)
-  const result = await sendEmail({ to, subject: `${s.storeName || 'Nextova'} ${r.period.kind === 'month' ? 'monthly' : 'weekly'} report ${r.period.from} to ${r.period.to}`, html: reportEmailHtml(r, s) })
+  const r = await profitWithCompare(req.body?.period, req.body?.date, parseRange(req.body || {}))
+  const result = await sendEmail({ to, subject: `${s.storeName || 'Nextova'} ${r.period.kind === 'month' ? 'monthly' : r.period.kind === 'week' ? 'weekly' : 'profit'} report ${r.period.from} to ${r.period.to}`, html: reportEmailHtml(r, s) })
   res.json(result)
 }))
 
 // ---- delivery performance (orders placed in the period) ----
+// Part 1: from / to strict (Qatar days, at most 366), compare; no range = the last 30 days as before
 router.get('/delivery', asyncHandler(async (req, res) => {
-  const to = isDay(req.query.to) ? req.query.to : qToday()
-  const from = isDay(req.query.from) ? req.query.from : addDays(to, -29)
-  if (from > to || daysBetween(from, to) > 400) throw httpError(400, 'Choose a period of at most 400 days')
-  res.json(await deliveryReport(from, to))
+  const r = parseRange(req.query, { fallback: (t) => ({ from: addDays(t, -29), to: t }) })
+  const [cur, prev] = await Promise.all([deliveryReport(r.from, r.to), r.prev ? deliveryReport(r.prev.from, r.prev.to) : null])
+  res.json({ ...cur, range: rangeInfo(r, 'by order date'), previous: prev ? { from: prev.from, to: prev.to, totals: prev.totals, byDay: prev.byDay } : null })
 }))
 
-// real delivery rate of the last N days (Planner)
+// real delivery rate (Planner "actual"): the last N days, or a range (from / to, Part 1)
 router.get('/delivery-rate', asyncHandler(async (req, res) => {
+  const r = parseRange(req.query)
+  if (r) return res.json({ ...(await realDeliveryRate(r.days, r.to)), range: rangeInfo(r, 'by order date') })
   res.json(await realDeliveryRate(Math.min(365, Math.max(7, Number(req.query.days) || 30))))
 }))
+
+// "profit-2026-11-10_to_2026-12-02-vs-2026-10-18_to_2026-11-09.xlsx" (old week / month: as before)
+function profitFileName(r) {
+  if (!r.range) return `profit-${r.period.kind}-${r.period.from}.xlsx`
+  return `profit-${r.range.from}_to_${r.range.to}${r.range.prev ? `-vs-${r.range.prev.from}_to_${r.range.prev.to}` : ''}.xlsx`
+}
 
 export default router

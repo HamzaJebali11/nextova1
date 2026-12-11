@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Trash2, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import { money } from '../../lib/constants'
+import { RangeHeader } from '../components/DateRange'
+import { useDateRange } from '../useDateRange'
 
 const inputCls =
   'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
@@ -36,7 +38,8 @@ const emptyForm = () => ({ startDate: qDate(), days: 7, amount: '', platform: 'F
 export default function AdSpend() {
   const [list, setList] = useState([])
   const [products, setProducts] = useState([])
-  const [days, setDays] = useState(30)
+  // Part 1: the shared date range (the old 7 / 30 / 90 days buttons are presets of it)
+  const r = useDateRange('ads', { defaultPreset: 'last30' })
   const [report, setReport] = useState(null)
   const [f, setF] = useState(emptyForm)
   const [editing, setEditing] = useState(null) // id of the entry being edited
@@ -58,31 +61,31 @@ export default function AdSpend() {
   // the report reloads whenever the list changes, so the real cost follows every add / edit / delete
   useEffect(() => {
     let cancelled = false
-    api(`/adspend/by-product?days=${days}`)
-      .then((data) => { if (!cancelled) setReport({ ...data, forDays: days }) })
+    api(`/adspend/by-product?${r.query}`)
+      .then((data) => { if (!cancelled) setReport({ ...data, forQuery: r.query }) })
       .catch((err) => { if (!cancelled) console.error('Failed to load ad spend report:', err) })
     return () => { cancelled = true }
-  }, [days, list])
+  }, [r.query, list])
 
   // orders and revenue per ad (from the ad data saved on each website order)
   const [byAd, setByAd] = useState(null)
   useEffect(() => {
     let cancelled = false
-    api(`/orders/by-ad?days=${days}`)
-      .then((d) => { if (!cancelled) setByAd({ ...d, forDays: days }) })
+    api(`/orders/by-ad?${r.query}`)
+      .then((d) => { if (!cancelled) setByAd({ ...d, forQuery: r.query }) })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [days])
+  }, [r.query])
 
   // orders and revenue per ad angle page (?angle=slug)
   const [byAngle, setByAngle] = useState(null)
   useEffect(() => {
     let cancelled = false
-    api(`/orders/by-angle?days=${days}`)
-      .then((d) => { if (!cancelled) setByAngle({ ...d, forDays: days }) })
+    api(`/orders/by-angle?${r.query}`)
+      .then((d) => { if (!cancelled) setByAngle({ ...d, forQuery: r.query }) })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [days])
+  }, [r.query])
 
   function startEdit(a) {
     setEditing(a._id)
@@ -149,11 +152,17 @@ export default function AdSpend() {
     return sum + total
   }, 0)
 
-  const ready = report && report.forDays === days
+  const ready = report && report.forQuery === r.query
+  const prevOf = new Map((ready && report.previous ? report.previous.rows : []).map((x) => [x.id, x]))
+  const cmp = ready && !!report.previous
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-bold">Ads &amp; costs</h1>
+      <div className="mb-5 space-y-2">
+        <RangeHeader title="Ads & costs" r={r} quick={['last7', 'last30', 'month']}
+          basis="ad spend by entry date, orders by order date"
+          note="Ad spend counts on the days each entry covers (spread evenly). Units, orders and revenue: orders PLACED in the range that were delivered. The entries list below is not filtered by the range." />
+      </div>
       <p className="mb-5 text-sm text-gray-500">
         Enter what you spent on ads. Choose 7 days to enter a weekly total, or 1 day for a daily amount. It is spread
         evenly across those days. Pick a <b>product</b> when the ad promotes one product: its spend is then added to that
@@ -214,19 +223,11 @@ export default function AdSpend() {
       <section className="mb-8 rounded-2xl border bg-white p-5 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Real cost and profit per product</h2>
-          <div className="flex gap-2">
-            {[7, 30, 90].map((d) => (
-              <button type="button" key={d} onClick={() => setDays(d)}
-                className={`rounded-full px-3 py-1.5 text-sm ${days === d ? 'bg-gray-900 text-white' : 'border hover:bg-gray-100'}`}>
-                {d} days
-              </button>
-            ))}
-          </div>
         </div>
 
         {!ready && <p className="text-sm text-gray-500">Loading…</p>}
         {ready && report.rows.length === 0 && (
-          <p className="text-sm text-gray-500">No ad costs assigned to a product, and no sales in this period yet.</p>
+          <p className="text-sm text-gray-500">No data for this period: no ad costs assigned to a product and no sales in these dates.</p>
         )}
 
         {ready && report.rows.length > 0 && (
@@ -239,37 +240,39 @@ export default function AdSpend() {
                   <th className="text-end" title="All ad spend linked to the product ÷ units purchased">Ads / unit</th>
                   <th className="text-end">Real cost / unit</th>
                   <th className="text-end">Units purchased</th>
-                  <th className="text-end">Ad spend ({days}d)</th>
+                  <th className="text-end">Ad spend (range)</th>
                   <th className="text-end">Units delivered</th>
                   <th className="text-end">Delivered orders</th>
                   <th className="text-end">Revenue (delivered)</th>
                   <th className="text-end">Profit</th>
                   <th className="text-end">Profit / unit</th>
+                  {cmp && <th className="text-end">Profit, vs compared</th>}
                 </tr>
               </thead>
               <tbody>
-                {report.rows.map((r) => (
-                  <tr key={r.id} className="border-b last:border-0">
+                {report.rows.map((row) => (
+                  <tr key={row.id} className="border-b last:border-0">
                     <td className="py-2 font-medium">
-                      {r.name}
-                      {r.needsUnits && <div className="text-xs font-semibold text-red-600">Enter units purchased</div>}
+                      {row.name}
+                      {row.needsUnits && <div className="text-xs font-semibold text-red-600">Enter units purchased</div>}
                     </td>
-                    <td className="text-end">{dash(r.baseCost)}</td>
+                    <td className="text-end">{dash(row.baseCost)}</td>
                     <td className="text-end">
-                      {dash(r.adPerUnit)}
-                      {r.adSpendTotal > 0 && <div className="text-[11px] text-gray-500">{money(r.adSpendTotal)} total</div>}
+                      {dash(row.adPerUnit)}
+                      {row.adSpendTotal > 0 && <div className="text-[11px] text-gray-500">{money(row.adSpendTotal)} total</div>}
                     </td>
-                    <td className="text-end font-semibold">{dash(r.realCost)}</td>
+                    <td className="text-end font-semibold">{dash(row.realCost)}</td>
                     <td className="text-end">
-                      {r.unitsPurchased ?? '–'}
-                      {r.unitsPurchasedIsDefault && <div className="text-[11px] text-gray-500">stock + sold</div>}
+                      {row.unitsPurchased ?? '–'}
+                      {row.unitsPurchasedIsDefault && <div className="text-[11px] text-gray-500">stock + sold</div>}
                     </td>
-                    <td className="text-end">{money(r.spend)}</td>
-                    <td className="text-end">{r.units}</td>
-                    <td className="text-end">{r.orders}</td>
-                    <td className="text-end">{money(r.revenue)}</td>
-                    <td className={`text-end font-semibold ${r.profit >= 0 ? 'text-ink' : 'text-red-600'}`}>{money(r.profit)}</td>
-                    <td className="text-end">{dash(r.profitPerUnit)}</td>
+                    <td className="text-end">{money(row.spend)}</td>
+                    <td className="text-end">{row.units}</td>
+                    <td className="text-end">{row.orders}</td>
+                    <td className="text-end">{money(row.revenue)}</td>
+                    <td className={`text-end font-semibold ${row.profit >= 0 ? 'text-ink' : 'text-red-600'}`}>{money(row.profit)}</td>
+                    <td className="text-end">{dash(row.profitPerUnit)}</td>
+                    {cmp && <td className="text-end text-xs text-gray-600">{prevOf.has(row.id) ? money(prevOf.get(row.id).profit) : 'n/a'}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -290,12 +293,12 @@ export default function AdSpend() {
 
       {/* Which ads sell */}
       <section className="mb-8 rounded-2xl border bg-white p-5 shadow-sm">
-        <h2 className="font-semibold">Orders and revenue per ad ({days} days)</h2>
+        <h2 className="font-semibold">Orders and revenue per ad (the range)</h2>
         <p className="mb-3 text-xs text-gray-500">
           Website orders grouped by the ad that first brought the customer (first visit in the 30 days before the order).
           Names come from the ad&apos;s URL parameters: campaign = utm_campaign, ad set = utm_term, ad = utm_content.
         </p>
-        {!byAd || byAd.forDays !== days ? (
+        {!byAd || byAd.forQuery !== r.query ? (
           <p className="text-sm text-gray-500">Loading…</p>
         ) : byAd.rows.length === 0 ? (
           <p className="text-sm text-gray-500">No website orders in this period.</p>
@@ -351,9 +354,9 @@ export default function AdSpend() {
       </section>
 
       <section className="mb-8 rounded-2xl border bg-white p-5 shadow-sm">
-        <h2 className="font-semibold">Orders and revenue per angle ({days} days)</h2>
+        <h2 className="font-semibold">Orders and revenue per angle (the range)</h2>
         <p className="mb-3 text-xs text-gray-500">Website orders grouped by the ad angle page (?angle=slug) the customer saw. Set angles in each product.</p>
-        {!byAngle || byAngle.forDays !== days ? (
+        {!byAngle || byAngle.forQuery !== r.query ? (
           <p className="text-sm text-gray-500">Loading…</p>
         ) : byAngle.rows.length === 0 ? (
           <p className="text-sm text-gray-500">No website orders in this period.</p>

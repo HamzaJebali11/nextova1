@@ -12,19 +12,22 @@ const PERIODS = [['month', 'This month'], ['last', 'Last month'], ['30d', 'Last 
 
 // BEST SELLER (Task 5c): most DELIVERED pieces in the period (Qatar time), tie broken by delivered revenue.
 // Profit on units sold = delivered revenue of the period - unit cost (real cost per unit, ads included) x units.
-export default function BestSellerCard() {
+// range (Part 1, optional): the page's date range (useDateRange); the card then follows it and hides its own buttons
+export default function BestSellerCard({ range = null }) {
   const [period, setPeriod] = useState('month')
   const [data, setData] = useState(null)
   const [err, setErr] = useState('')
+  const ask = range ? `/analytics/best-seller?${range.query}` : `/analytics/best-seller?period=${period}`
   useEffect(() => {
     let off = false
-    api(`/analytics/best-seller?period=${period}`).then((d) => { if (!off) { setData(d); setErr('') } }).catch((e) => { if (!off) setErr(e.message) })
+    api(ask).then((d) => { if (!off) { setData({ ...d, _ask: ask }); setErr('') } }).catch((e) => { if (!off) setErr(e.message) })
     return () => { off = true }
-  }, [period])
-  const ready = data && data.period === period
+  }, [ask])
+  const ready = !!data
+  const stale = ready && data._ask !== ask
   const top = ready ? data.rows[0] : null
   return (
-    <section className="rounded-2xl border bg-white p-4 shadow-sm md:p-5" data-best-seller aria-busy={!ready}>
+    <section className={`rounded-2xl border bg-white p-4 shadow-sm md:p-5 transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-60' : 'opacity-100'}`} data-best-seller aria-busy={!ready || stale}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold">
           <Trophy size={18} className="text-accent" aria-hidden="true" /> Best seller
@@ -40,16 +43,16 @@ export default function BestSellerCard() {
             </span>
           </span>
         </h2>
-        <div className="flex rounded-full border p-0.5 text-xs" role="group" aria-label="Period">
+        {!range && <div className="flex rounded-full border p-0.5 text-xs" role="group" aria-label="Period">
           {PERIODS.map(([k, l]) => (
             <button key={k} type="button" aria-pressed={period === k} onClick={() => setPeriod(k)}
               className={`min-h-8 rounded-full px-3 ${period === k ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{l}</button>
           ))}
-        </div>
+        </div>}
       </div>
       {err && <p className="text-sm text-red-600">{err}</p>}
       {!ready && !err && <div className="grid gap-3 md:grid-cols-[1fr_18rem]"><div className="nx-a-skel h-36 rounded-xl" /><div className="nx-a-skel h-36 rounded-xl" /></div>}
-      {ready && !top && <p className="py-6 text-center text-sm text-gray-500">Nothing was delivered in {data.range.label} yet.</p>}
+      {ready && !top && <p className="py-6 text-center text-sm text-gray-500">{range ? 'No data for this period: nothing was delivered in these dates.' : `Nothing was delivered in ${data.range.label} yet.`}</p>}
       {ready && top && (
         <div className="grid gap-4 md:grid-cols-[1fr_18rem]">
           <div className="flex min-w-0 gap-4" data-best-top>
@@ -71,7 +74,7 @@ export default function BestSellerCard() {
                   <div className="h-2 origin-left rounded-full bg-accent" style={{ width: `${Math.min(100, top.share)}%` }} />
                 </div>
               </div>
-              <Delta now={top.revenue} before={top.prevRevenue} prevLabel={data.range.prevLabel} />
+              <Delta now={top.revenue} before={range && !range.prev ? undefined : top.prevRevenue} prevLabel={data.range.prevLabel} format={money} />
             </div>
           </div>
           <ol className="divide-y rounded-xl border text-sm" aria-label="Top 3">

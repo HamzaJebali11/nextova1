@@ -7,6 +7,7 @@ import Order from '../orders/order.model.js'
 import Product from '../products/product.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
+import { parseRange, rangeInfo, lastDays } from '../../utils/dateRange.js'
 
 const router = Router()
 
@@ -65,14 +66,20 @@ router.post('/hit', limiter, async (req, res) => {
 })
 
 // ---- admin: the numbers ----
+// Part 1: from / to / compare (strict), or the old days=N (1 to 90). Visits by visit day, orders by order date.
 router.get('/visitors', protect, asyncHandler(async (req, res) => {
-  const days = Math.min(90, Math.max(1, Number(req.query.days) || 30))
-  const today = qDay()
-  const from = addDays(today, -(days - 1))
+  const r = parseRange(req.query, { fallback: lastDays(req.query.days, 30, 90) })
+  const [cur, prev] = await Promise.all([visitorsData(r.from, r.to), r.prev ? visitorsData(r.prev.from, r.prev.to) : null])
+  res.json({ ...cur, range: rangeInfo(r, 'visits by visit day, orders by order date'), previous: prev ? { series: prev.series, totals: prev.totals } : null })
+}))
+
+async function visitorsData(from, today) {
+  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY) + 1
+  const end = new Date(`${addDays(today, 1)}T00:00:00+03:00`)
 
   const uniqueSince = async (fromDay) => {
     const [r] = await Visit.aggregate([
-      { $match: { day: { $gte: fromDay } } },
+      { $match: { day: { $gte: fromDay, $lte: today } } },
       { $group: { _id: '$visitorId' } },
       { $count: 'n' },
     ])
@@ -81,37 +88,37 @@ router.get('/visitors', protect, asyncHandler(async (req, res) => {
 
   const [perDay, sources, productHits, orderRows, last7, range, devices, sourceOrders] = await Promise.all([
     Visit.aggregate([
-      { $match: { day: { $gte: from } } },
+      { $match: { day: { $gte: from, $lte: today } } },
       { $group: { _id: '$day', visitors: { $sum: 1 }, pageViews: { $sum: '$pageViews' } } },
     ]),
     Visit.aggregate([
-      { $match: { day: { $gte: from } } },
+      { $match: { day: { $gte: from, $lte: today } } },
       { $group: { _id: '$source', visitors: { $sum: 1 } } },
       { $sort: { visitors: -1 } },
       { $limit: 10 },
     ]),
     Visit.aggregate([
-      { $match: { day: { $gte: from } } },
+      { $match: { day: { $gte: from, $lte: today } } },
       { $unwind: '$products' },
       { $group: { _id: '$products', visitors: { $sum: 1 } } },
       { $sort: { visitors: -1 } },
       { $limit: 10 },
     ]),
     Order.aggregate([
-      { $match: { source: 'website', createdAt: { $gte: new Date(`${from}T00:00:00+03:00`) } } },      {
+      { $match: { source: 'website', createdAt: { $gte: new Date(`${from}T00:00:00+03:00`), $lt: end } } },      {
         $group: {
           _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Qatar' } },
           orders: { $sum: 1 },
         },
       },
     ]),
-    uniqueSince(addDays(today, -6)),
+    uniqueSince(addDays(today, -6)), // the 7 days up to the end of the range
     uniqueSince(from),
     Visit.aggregate([
-      { $match: { day: { $gte: from } } },
+      { $match: { day: { $gte: from, $lte: today } } },
       { $group: { _id: '$device', visitors: { $sum: 1 } } },
     ]),
-    Order.find({ source: 'website', createdAt: { $gte: new Date(`${from}T00:00:00+03:00`) } })
+    Order.find({ source: 'website', createdAt: { $gte: new Date(`${from}T00:00:00+03:00`), $lt: end } })
       .select('utm attribution total status').limit(20000).lean(),
   ])
 
@@ -150,7 +157,7 @@ router.get('/visitors', protect, asyncHandler(async (req, res) => {
   const nameOf = Object.fromEntries(names.map((p) => [p.slug, p.name?.en]))
 
   const orders = series.reduce((s, d) => s + d.orders, 0)
-  res.json({
+  return {
     days,
     series,
     totals: {
@@ -181,8 +188,8 @@ router.get('/visitors', protect, asyncHandler(async (req, res) => {
     ],
     devices: devices.map((d) => ({ name: d._id || 'unknown', visitors: d.visitors })),
     products: productHits.map((p) => ({ slug: p._id, name: nameOf[p._id] || p._id, visitors: p.visitors })),
-  })
-}))
+  }
+}
 
 // ======================= LIVE VISITORS (Step 42) =======================
 // A live visitor = an anonymous visitor whose heartbeat arrived in the last 5 minutes.

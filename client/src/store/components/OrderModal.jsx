@@ -128,7 +128,7 @@ export default function OrderModal({ open, onClose, lines }) {
               {lines.map((l) => (
                 <li key={`${l.productId}|${l.variantName || ''}`} className="flex items-center gap-3 text-sm">
                   {l.image && (
-                    <img src={optimizeImg(l.image, 120)} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                    <img src={optimizeImg(l.image, 120) || undefined} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg object-cover" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{pick(l.name)}</div>

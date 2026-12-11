@@ -2,15 +2,18 @@ import { useEffect, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../../lib/api'
 import { money } from '../../lib/constants'
-import { FilterChip, PageHeader } from '../components/ListKit'
+import { Delta } from '../components/ChartKit'
+import { RangeHeader } from '../components/DateRange'
+import { useDateRange } from '../useDateRange'
+import { bucketize, qToday } from '../dateRange'
 import { LiveNowCard } from '../components/LiveNow'
 
-const RANGES = [[7, '7 days'], [30, '30 days'], [90, '90 days']]
+// Part 1: the shared date range (visits by visit day, orders by order date); the old 7 / 30 / 90 days are presets
+const BASIS = 'visits by visit day, orders by order date'
+const NOTE = 'A visitor counts on the day of the visit (one visitor a day). Website orders count on the day they were PLACED; their revenue = the ones delivered.'
 const C = { visitors: '#111111', orders: '#55524E', grid: '#E2E0DC', axis: '#6B6864' }
 const axisProps = { tick: { fontSize: 11, fill: C.axis }, tickLine: false, axisLine: { stroke: C.grid } }
 
-const label = (day) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const rate = (v) => (v === null || v === undefined ? '–' : `${v}%`)
 
 function Tip({ active, payload, label: title }) {
@@ -23,10 +26,11 @@ function Tip({ active, payload, label: title }) {
   )
 }
 
-function DayChart({ title, rows, dataKey, name, color }) {
+function DayChart({ title, rows, dataKey, name, color, cmp }) {
   return (
     <section className="rounded-2xl border bg-white p-4 shadow-sm md:p-5">
       <h2 className="font-semibold">{title}</h2>
+      {cmp && <p className="text-xs text-gray-500"><span aria-hidden="true" className="me-1 inline-block h-2.5 w-1 rounded-sm bg-[#A5B4FC] align-middle" />thin bar = the compared period, same day number</p>}
       <div className="mt-2 h-52">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
@@ -35,6 +39,7 @@ function DayChart({ title, rows, dataKey, name, color }) {
             <YAxis {...axisProps} axisLine={false} allowDecimals={false} width={32} />
             <Tooltip content={<Tip />} cursor={{ fill: 'rgba(0,0,0,0.05)' }} />
             <Bar dataKey={dataKey} name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={18} />
+            {cmp && <Bar dataKey={`prev_${dataKey}`} name={`${name} (compared period)`} fill="#A5B4FC" radius={[2, 2, 0, 0]} maxBarSize={4} />}
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -43,34 +48,32 @@ function DayChart({ title, rows, dataKey, name, color }) {
 }
 
 export default function Visitors() {
-  const [days, setDays] = useState(30)
+  const r = useDateRange('visitors', { defaultPreset: 'last30' })
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let cancelled = false
-    api(`/stats/visitors?days=${days}`)
-      .then((d) => { if (!cancelled) setData({ ...d, forDays: days }) })
+    api(`/stats/visitors?${r.query}`)
+      .then((d) => { if (!cancelled) { setData({ ...d, forQuery: r.query }); setError('') } })
       .catch((e) => { if (!cancelled) setError(e.message) })
     return () => { cancelled = true }
-  }, [days])
+  }, [r.query])
 
-  const ready = data && data.forDays === days
+  const ready = data && data.forQuery === r.query
   const t = ready ? data.totals : null
-  const rows = ready ? data.series.map((d) => ({ ...d, name: label(d.day) })) : []
+  const pt = ready && data.previous ? data.previous.totals : null
+  const cmp = !!pt
+  const rows = ready ? bucketize(data.series, data.range.from, data.range.to, ['visitors', 'pageViews', 'orders'], { prevRows: data.previous?.series, prevFrom: data.range.prev?.from }) : []
+  const empty = ready && !t.range && !t.orders
+  const endIsToday = ready && data.range.to === qToday()
   const maxSource = ready ? Math.max(1, ...data.sources.map((s) => s.visitors)) : 1
   const maxProduct = ready ? Math.max(1, ...data.products.map((p) => p.visitors)) : 1
   const deviceTotal = ready ? data.devices.reduce((s, d) => s + d.visitors, 0) : 0
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Visitors"
-        subtitle="Who visits, where they come from, and how many order."
-        actions={RANGES.map(([value, text]) => (
-          <FilterChip key={value} active={days === value} onClick={() => setDays(value)}>{text}</FilterChip>
-        ))}
-      />
+      <RangeHeader title="Visitors" subtitle="Who visits, where they come from, and how many order." r={r} basis={BASIS} note={NOTE} quick={['last7', 'last30', 'month']} />
 
       <LiveNowCard />
 
@@ -82,26 +85,28 @@ export default function Visitors() {
         </div>
       )}
 
-      {ready && (
+      {empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no visits and no website orders in these dates.</p>}
+      {ready && !empty && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[
-              ['Visitors', t.range, `today ${t.today} · yesterday ${t.yesterday} · 7 days ${t.last7}`],
-              ['Page views', t.pageViews, t.range ? `${Math.round((t.pageViews / t.range) * 10) / 10} per visitor` : ''],
-              ['Website orders', t.orders, `last ${days} days`],
-              ['Conversion rate', `${t.conversion}%`, 'orders ÷ visitors'],
-            ].map(([name, value, hint]) => (
+              ['Visitors', t.range, endIsToday ? `today ${t.today} · yesterday ${t.yesterday} · 7 days ${t.last7}` : `last day of the range ${t.today} · the day before ${t.yesterday} · its last 7 days ${t.last7}`, 'range'],
+              ['Page views', t.pageViews, t.range ? `${Math.round((t.pageViews / t.range) * 10) / 10} per visitor` : '', 'pageViews'],
+              ['Website orders', t.orders, 'placed in the range', 'orders'],
+              ['Conversion rate', `${t.conversion}%`, 'orders ÷ visitors', 'conversion'],
+            ].map(([name, value, hint, k]) => (
               <div key={name} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="text-xs font-medium text-gray-500">{name}</div>
                 <div className="mt-1 text-2xl font-extrabold">{value}</div>
+                {cmp && <Delta now={t[k]} before={pt[k] ?? null} format={k === 'conversion' ? (v) => `${v} pts` : (v) => v} prevLabel="the compared period" />}
                 <div className="text-[11px] text-gray-500">{hint}</div>
               </div>
             ))}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <DayChart title="Visitors per day" rows={rows} dataKey="visitors" name="Visitors" color={C.visitors} />
-            <DayChart title="Website orders per day" rows={rows} dataKey="orders" name="Orders" color={C.orders} />
+            <DayChart title={`Visitors per ${r.granularity === 'day' ? 'day' : r.granularity === 'week' ? 'week' : 'month'}`} rows={rows} dataKey="visitors" name="Visitors" color={C.visitors} cmp={cmp} />
+            <DayChart title={`Website orders per ${r.granularity === 'day' ? 'day' : r.granularity === 'week' ? 'week' : 'month'}`} rows={rows} dataKey="orders" name="Orders" color={C.orders} cmp={cmp} />
           </div>
 
           <section className="rounded-2xl border bg-white p-5 shadow-sm">

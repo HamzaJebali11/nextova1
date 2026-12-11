@@ -60,8 +60,8 @@ export default function AdminNav({ counts = {}, onNavigate, highlightId = 'nx-ad
           <div key={g.key} data-nav-group={g.key}>
             <button type="button" data-nav-item aria-expanded={isOpen} aria-controls={panelId}
               onClick={() => setOpen((o) => ({ ...o, [g.key]: !isOpen }))}
-              className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
-              <GroupIcon size={14} aria-hidden="true" />
+              className="nx-nav-title flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 transition-colors duration-150 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+              <GroupIcon size={14} aria-hidden="true" className="shrink-0" />
               <span className="flex-1 text-start">{g.title}</span>
               {/* closed group: one small number for the badges inside (or the live dot) */}
               {!isOpen && badgeSum > 0 && <Badge n={badgeSum} />}
@@ -79,9 +79,9 @@ export default function AdminNav({ counts = {}, onNavigate, highlightId = 'nx-ad
                     return (
                       <li key={it.to}>
                         <Link to={it.to} data-nav-item aria-current={on ? 'page' : undefined} onClick={onNavigate}
-                          className={`relative flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${on ? 'text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
+                          className={`nx-nav-link relative flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 font-medium transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${on ? '' : 'hover:bg-gray-100'}`}>
                           {/* the sliding highlight pill */}
-                          {on && <motion.span layoutId={highlightId} className="absolute inset-0 -z-0 rounded-lg bg-gray-900" transition={{ duration: DUR.enter, ease: EASE }} />}
+                          {on && <motion.span layoutId={highlightId} className="nx-nav-pill absolute inset-0 -z-0 rounded-lg" transition={{ duration: DUR.enter, ease: EASE }} />}
                           <Icon size={17} className="relative" aria-hidden="true" />
                           <span className="relative flex-1 truncate">{it.label}</span>
                           {it.badge && <Badge n={counts[it.badge]} className="relative" />}

@@ -23,6 +23,12 @@ const itemSchema = new mongoose.Schema({
   price: Number,
   cost: { type: Number, default: 0 },   // your cost per unit, saved at the time of the order
   qty: { type: Number, min: 1 },
+  // Part 3, "Register an order" only (no default: every other order stays exactly as it is):
+  // autoPrice = the automatic price of the whole line (the storefront rules); priceOverride = the line total you
+  // typed by hand instead (price above = priceOverride / qty)
+  autoPrice: Number,
+  pack: String, // the bundle(s) used for this line, as priced when the order was placed, e.g. "3-pack + 1 piece" (newer orders)
+  priceOverride: Number,
   image: String,
   // paid add-ons chosen with this line (see utils/addons.js). Older orders and lines without add-ons have none.
   addons: {
@@ -66,6 +72,9 @@ const orderSchema = new mongoose.Schema({
   couponCode: String,
 
   shippingCost: { type: Number, default: 0 },   // what delivery costs YOU
+  // Part 3: set only when a price was changed by hand on "Register an order" (lines or the whole total). The order
+  // shows a "Manual price" flag; autoTotal = what the storefront rules gave; reason = your short reason (also in the note).
+  manualPrice: { type: new mongoose.Schema({ on: Boolean, reason: String, autoTotal: Number, totalOverride: Number }, { _id: false }), default: undefined },
   deliveredAt: Date,
   stockTaken: { type: Boolean, default: true }, // false for past sales you enter by hand
   // true while the order's units are back in stock (cancelled / failed with "return the units to stock").

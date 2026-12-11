@@ -75,7 +75,7 @@ export default function Recommendations({ exclude = [], compact = false, title =
           return (
             <Reveal as="li" key={p._id} delay={Math.min(idx, 5) * 0.06} className={`${card} glass nx-lift shrink-0 snap-start p-2.5`}>
               <Link to={`/product/${p.slug}`} className="block">
-                <img src={optimizeImg(p.images?.[0]?.url, compact ? 200 : 280)} alt="" width={160} height={160}
+                <img src={optimizeImg(p.images?.[0]?.url, compact ? 200 : 280) || undefined} alt="" width={160} height={160}
                   loading="lazy" decoding="async" className="aspect-square w-full rounded-lg bg-quiet object-cover" />
                 <span className={`mt-1.5 line-clamp-2 font-medium leading-snug ${compact ? 'text-[11px]' : 'text-xs'}`}>{pick(p.name)}</span>
               </Link>

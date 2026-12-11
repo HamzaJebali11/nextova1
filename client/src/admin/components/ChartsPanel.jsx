@@ -4,59 +4,34 @@ import {
 } from 'recharts'
 import { api } from '../../lib/api'
 import { money } from '../../lib/constants'
-import { C, STATUS_COLORS, axisProps, activeDot, compact, dayLabel } from '../chartStyle'
+import { C, STATUS_COLORS, axisProps, activeDot, compact } from '../chartStyle'
+import { bucketize, STEP_LABEL } from '../dateRange'
 import { ChartCard, ChartSkeleton, ChartTip, Sparkline } from './ChartKit'
 import { useFirstDraw } from '../motion'
 
 // More charts for a date range (Task 5d). Same data and definitions as the tables and exports (server/src/modules/
 // analytics/charts.js: delivered-only revenue, cash-view profit as in Reports), Qatar days.
-const qToday = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10)
-const addDays = (k, n) => new Date(Date.parse(`${k}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10)
-const RANGES = [['today', 'Today'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['custom', 'Custom']]
-const rangeOf = (k, custom) => {
-  const t = qToday()
-  if (k === 'today') return { from: t, to: t }
-  if (k === '7') return { from: addDays(t, -6), to: t }
-  if (k === 'month') return { from: `${t.slice(0, 7)}-01`, to: t }
-  if (k === 'custom') return custom
-  return { from: addDays(t, -29), to: t }
-}
 const STATUS_LABEL = { new: 'New', on_hold: 'On hold', confirmed: 'Confirmed', processing: 'Processing', out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled', returned: 'Failed / returned' }
 const WEEK = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'] // the store's week (Saturday first)
 const MONGO_DAY = { Sat: 7, Sun: 1, Mon: 2, Tue: 3, Wed: 4, Thu: 5, Fri: 6 }
 const short = (s, n = 18) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s))
 
-// group the daily rows by week (Saturday) or month for the revenue / profit chart
-function group(daily, by) {
-  if (by === 'day') return daily.map((d) => ({ ...d, name: dayLabel(d.day, { day: 'numeric', month: 'short' }), full: dayLabel(d.day) }))
-  const map = new Map()
-  for (const d of daily) {
-    const dow = new Date(`${d.day}T00:00:00Z`).getUTCDay()
-    const key = by === 'week' ? addDays(d.day, -((dow + 1) % 7)) : `${d.day.slice(0, 7)}-01`
-    const t = map.get(key) || { day: key, revenue: 0, profit: 0 }
-    t.revenue += d.revenue; t.profit += d.profit
-    map.set(key, t)
-  }
-  return [...map.values()].map((t) => ({ ...t, revenue: Math.round(t.revenue * 100) / 100, profit: Math.round(t.profit * 100) / 100,
-    name: by === 'week' ? `wk ${dayLabel(t.day, { day: 'numeric', month: 'short' })}` : dayLabel(t.day, { month: 'short', year: '2-digit' }),
-    full: by === 'week' ? `Week from ${dayLabel(t.day)}` : dayLabel(t.day, { month: 'long', year: 'numeric' }) }))
-}
-
-export default function ChartsPanel() {
-  const [range, setRange] = useState('30')
-  const [custom, setCustom] = useState(() => ({ from: addDays(qToday(), -29), to: qToday() }))
-  const [by, setBy] = useState('day')
+// range: the Dashboard's date range (Part 1, components/DateRange.jsx). The chart step follows the length of the range
+// (up to 31 days daily, up to 180 weekly, longer monthly); with Compare on, the comparison period is drawn dashed.
+export default function ChartsPanel({ range: r }) {
   const [data, setData] = useState(null)
   const [err, setErr] = useState('')
-  const r = rangeOf(range, custom)
+  const ask = `/analytics/charts?${r.query}`
   useEffect(() => {
     let off = false
-    api(`/analytics/charts?from=${r.from}&to=${r.to}`).then((d) => { if (!off) { setData(d); setErr('') } }).catch((e) => { if (!off) setErr(e.message) })
+    api(ask).then((d) => { if (!off) { setData({ ...d, _ask: ask }); setErr('') } }).catch((e) => { if (!off) setErr(e.message) })
     return () => { off = true }
-  }, [r.from, r.to])
-  const ready = data && data.range.from === r.from && data.range.to === r.to
+  }, [ask])
+  const ready = !!data
+  const stale = ready && data._ask !== ask // the last charts stay, dimmed, until the new range arrives
   const draw = useFirstDraw(!!ready)
-  const series = useMemo(() => (ready ? group(data.daily, by) : []), [ready, data, by])
+  const cmp = ready && !!data.previous
+  const series = useMemo(() => (ready ? bucketize(data.daily, data.range.from, data.range.to, ['revenue', 'profit', 'orders', 'visitors'], { prevRows: data.previous?.daily, prevFrom: data.previous?.range.from }) : []), [ready, data])
 
   const statusRows = ready ? data.byStatus.filter((s) => s.count > 0).map((s) => ({ ...s, name: STATUS_LABEL[s.status] || s.status })) : []
   const totalOrders = statusRows.reduce((s, x) => s + x.count, 0)
@@ -78,32 +53,16 @@ export default function ChartsPanel() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="font-semibold">More charts</h2>
-          <p className="text-xs text-gray-500">{ready ? `${dayLabel(data.range.from)} – ${dayLabel(data.range.to)}` : 'Loading…'} · Qatar time · revenue = delivered orders only</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap rounded-full border bg-white p-0.5 text-xs" role="group" aria-label="Date range">
-            {RANGES.map(([k, l]) => (
-              <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}
-                className={`min-h-8 rounded-full px-3 ${range === k ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{l}</button>
-            ))}
-          </div>
-          {range === 'custom' && (
-            <span className="flex items-center gap-1 text-xs">
-              <input type="date" aria-label="From" value={custom.from} max={custom.to} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, from: e.target.value }))} className="rounded-lg border px-2 py-1" />
-              <span>–</span>
-              <input type="date" aria-label="To" value={custom.to} min={custom.from} max={qToday()} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, to: e.target.value }))} className="rounded-lg border px-2 py-1" />
-            </span>
-          )}
+          <p className="text-xs text-gray-500">{ready ? `${data.range.label} · ${STEP_LABEL[data.range.granularity]}` : 'Loading…'} · Qatar time · revenue = delivered orders only</p>
         </div>
       </div>
       {err && <p className="text-sm text-red-600">{err}</p>}
       {!ready && !err && <div className="grid gap-4 xl:grid-cols-2"><ChartSkeleton /><ChartSkeleton /></div>}
       {ready && (
-        <div className="nx-a-stagger grid gap-4 xl:grid-cols-2">
+        <div className={`nx-a-stagger grid gap-4 xl:grid-cols-2 transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-50' : 'opacity-100'}`} aria-busy={stale}>
           <ChartCard title="Revenue (delivered) and profit" hint="Profit as in the Reports cash view (revenue − product cost − delivery costs − ads)."
-            legend={[['revenue', 'Revenue', C.revenue, 'line'], ['profit', 'Profit (dashed)', C.profit, 'dashed']]}
-            columns={[['full', 'Date'], ['revenue', 'Revenue', money], ['profit', 'Profit', money]]} rows={series}
-            action={<div className="flex rounded-full border p-0.5 text-xs" role="group" aria-label="Group by">{[['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([k, l]) => <button key={k} type="button" aria-pressed={by === k} onClick={() => setBy(k)} className={`rounded-full px-2.5 py-1 ${by === k ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{l}</button>)}</div>}>
+            legend={[['revenue', 'Revenue', C.revenue, 'line'], ['profit', 'Profit (dashed)', C.profit, 'dashed'], ...(cmp ? [['prev_revenue', 'Revenue, compared period', C.prevRevenue, 'dashed'], ['prev_profit', 'Profit, compared period', C.prevProfit, 'dashed']] : [])]}
+            columns={[['full', 'Date'], ['revenue', 'Revenue', money], ['profit', 'Profit', money], ...(cmp ? [['prev_revenue', 'Revenue (compared)', money], ['prev_profit', 'Profit (compared)', money]] : [])]} rows={series}>
             {(hidden) => (
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -113,6 +72,8 @@ export default function ChartsPanel() {
                   <Tooltip content={<ChartTip titleFormat={(t) => series.find((x) => x.name === t)?.full || t} />} cursor={{ stroke: '#93C5FD', strokeDasharray: '3 3' }} />
                   <Area type="monotone" dataKey="revenue" name="Revenue" hide={hidden.has('revenue')} stroke={C.revenue} strokeWidth={2.25} fill="rgba(37,99,235,0.10)" dot={false} activeDot={activeDot(C.revenue)} {...draw} />
                   <Line type="monotone" dataKey="profit" name="Profit" hide={hidden.has('profit')} stroke={C.profit} strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={activeDot(C.profit)} {...draw} />
+                  {cmp && <Line type="monotone" dataKey="prev_revenue" name="Revenue (compared period)" hide={hidden.has('prev_revenue')} stroke={C.prevRevenue} strokeWidth={1.75} strokeDasharray="4 4" dot={false} activeDot={activeDot(C.prevRevenue)} {...draw} />}
+                  {cmp && <Line type="monotone" dataKey="prev_profit" name="Profit (compared period)" hide={hidden.has('prev_profit')} stroke={C.prevProfit} strokeWidth={1.5} strokeDasharray="2 3" dot={false} activeDot={activeDot(C.prevProfit)} {...draw} />}
                 </ComposedChart>
               </ResponsiveContainer>
             )}
@@ -254,15 +215,15 @@ export default function ChartsPanel() {
             )}
           </ChartCard>
 
-          <ChartCard title="Visitors vs orders" hint={`Unique visitors a day and website orders placed. Conversion (orders ÷ visitors) over the range: ${conv === null ? '–' : `${conv}%`}.`}
+          <ChartCard title="Visitors vs orders" hint={`Unique visitors (per day, added up) and website orders placed. Conversion (orders ÷ visitors) over the range: ${conv === null ? '–' : `${conv}%`}.`}
             legend={[['visitors', 'Visitors', C.visitors], ['orders', 'Orders', C.revenue]]}
             columns={[['full', 'Date'], ['visitors', 'Visitors'], ['orders', 'Orders'], ['conversion', 'Conversion %', (v) => (v === null ? '–' : `${v}%`)]]}
-            rows={data.daily.map((d) => ({ ...d, full: dayLabel(d.day) }))}>
+            rows={series.map((d) => ({ ...d, conversion: d.visitors ? Math.round((d.orders / d.visitors) * 1000) / 10 : null }))}>
             {(hidden) => (
               <div className="flex h-full flex-col">
                 <div className="min-h-0 flex-1">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.daily.map((d) => ({ ...d, name: dayLabel(d.day, { day: 'numeric', month: 'short' }) }))} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <BarChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                       <CartesianGrid stroke={C.grid} vertical={false} />
                       <XAxis dataKey="name" {...axisProps} interval="preserveStartEnd" minTickGap={28} />
                       <YAxis {...axisProps} axisLine={false} allowDecimals={false} width={36} tickCount={5} />
@@ -273,7 +234,7 @@ export default function ChartsPanel() {
                   </ResponsiveContainer>
                 </div>
                 {/* conversion % on its own small line (one axis per chart) */}
-                <div className="flex items-center gap-2 text-xs text-gray-600"><span className="shrink-0">Conversion %</span><Sparkline values={data.daily.map((d) => d.conversion || 0)} color={C.profit} label="Conversion % per day" /></div>
+                <div className="flex items-center gap-2 text-xs text-gray-600"><span className="shrink-0">Conversion %</span><Sparkline values={series.map((d) => (d.visitors ? (d.orders / d.visitors) * 100 : 0))} color={C.profit} label="Conversion % per step" /></div>
               </div>
             )}
           </ChartCard>

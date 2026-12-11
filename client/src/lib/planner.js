@@ -1,4 +1,5 @@
 // PLANNER calculations (admin "Planner" page). Pure functions: nothing here touches real data.
+import { priceSource } from './pricing.js'
 // Rounding keeps you on the safe side: costs, orders and budgets round UP; profits and CPAs round DOWN.
 
 export const DEFAULTS = {
@@ -23,12 +24,15 @@ export function defaultShares(n) {
   return Array.from({ length: n }, (_, i) => [60, 25, 10, 5][i] ?? 0)
 }
 
-// The rows of the "Pack prices and sales mix" box for a product: 1 piece (the product price) + every pack the
-// product really has, sorted by size, prices prefilled from the product (planner only, never saved to it).
-// A product with option prices (price per size) uses the product's base price (see note on the page).
-export function packRowsFor(product) {
-  const price = Number(product?.price) || 0
-  const packs = (product?.packs || []).filter((p) => Number(p.qty) > 1).sort((a, b) => Number(a.qty) - Number(b.qty))
+// The rows of the "Pack prices and sales mix" box for a product: 1 piece + every pack, sorted by size, prices prefilled
+// (planner only, never saved to the product). With `optionName` = an option with its own price: that option's price and
+// ITS OWN bundles (lib/pricing.js priceSource, the rule the shop charges); otherwise the product price and packs.
+export function packRowsFor(product, optionName = '') {
+  const variant = optionName ? (product?.variants || []).find((v) => v.name === optionName) : null
+  const src = priceSource(product || {}, variant)
+  const price = src.base
+  const list = src.pooled ? (product?.packs || []) : (variant.packs || [])
+  const packs = list.filter((p) => Number(p.qty) > 1).sort((a, b) => Number(a.qty) - Number(b.qty))
   const seen = new Set([1])
   const rows = [{ size: 1, price: price || '', label: '' }]
   for (const p of packs) {
@@ -53,8 +57,10 @@ export function variantCostOptions(product) {
   return new Set(list.map((v) => v.cost)).size > 1 ? list : []
 }
 
-// does the product have option prices (price per size)? (the planner then uses the base price)
+// does the product have option prices (price per size)? Then the Planner lets you choose whose packs to plan with.
 export const hasOptionPrices = (product) => (product?.variants || []).some((v) => Number(v.price) > 0)
+// the switched-on options with their own price (for the "Prices of" choice)
+export const pricedOptions = (product) => (product?.variants || []).filter((v) => v?.name && v.enabled !== false && Number(v.price) > 0)
 
 // pack prices prefilled from the product's own packs (planner only, never saved to the product)
 export function defaultsFor(product) {

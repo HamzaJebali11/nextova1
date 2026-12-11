@@ -54,6 +54,13 @@ export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits =
               Units bought for the current batch. Empty = stock + sold ({defaultUnits}).
             </span>
           </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium">Batch purchased on (optional)</span>
+            <input type="date" className={inputCls} value={f.batchPurchasedOn || ''} onChange={(e) => set('batchPurchasedOn', e.target.value)} data-batch-date />
+            <span className="mt-1 block text-xs text-gray-500">
+              Used by “Since last restock” for this product (Insights › Stock and batches). Empty = the Settings date. Only picks dates: the batch numbers below stay all time.
+            </span>
+          </label>
         </div>
 
         <div className="mt-3 grid gap-2 rounded-xl bg-white p-3 text-sm sm:grid-cols-4">

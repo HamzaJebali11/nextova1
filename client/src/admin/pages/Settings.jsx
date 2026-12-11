@@ -6,6 +6,7 @@ import {
   AlertTriangle, FileBarChart, Images, Mail,
 } from 'lucide-react'
 import { api } from '../../lib/api'
+import { forgetGlobalRestock } from '../useDateRange'
 import { uploadImage } from '../../lib/upload'
 import { optimizeImg } from '../../lib/image'
 import { cleanPixelId, pixelIdProblem } from '../../lib/pixelId'
@@ -76,6 +77,8 @@ const payloadOf = (s) => ({
   holdFlagged: !!s.holdFlagged,
   deliveryCostPerOrder: Math.max(0, Number(s.deliveryCostPerOrder) || 0),
   failedDeliveryCost: Math.max(0, Number(s.failedDeliveryCost) || 0),
+  // Part 1c (optional): sent only when it was set before or typed now; empty clears it. Only picks dates for a range preset.
+  ...('lastRestockDate' in s ? { lastRestockDate: /^\d{4}-\d{2}-\d{2}$/.test(s.lastRestockDate || '') ? s.lastRestockDate : '' } : {}),
   reportEmail: { to: (s.reportEmail?.to || '').trim(), weekly: !!s.reportEmail?.weekly, monthly: !!s.reportEmail?.monthly },
   alerts: {
     enabled: !!s.alerts?.enabled,
@@ -205,6 +208,7 @@ export default function Settings() {
     try {
       const body = { ...payloadOf(s), pixelId: pixel }
       await api('/settings', { method: 'PUT', body })
+      forgetGlobalRestock() // the date ranges read the new "Last restock date"
       setSavedJson(JSON.stringify(body))
       setToast({ ok: true, text: 'Settings saved' })
     } catch (err) {
@@ -407,6 +411,12 @@ export default function Settings() {
             </Field>
             <Field label="Cost of a failed delivery (QAR)">
               <input type="number" min="0" step="0.5" className={inputCls} value={s.failedDeliveryCost ?? 0} onChange={(e) => set('failedDeliveryCost', e.target.value)} />
+            </Field>
+            <Field label="Last restock date (optional)" hint="Adds a “Since last restock” choice to every date range (from this day to today). Empty or in the future = the choice is hidden. It only picks dates: no profit or cost number changes. A product's own “Batch purchased on” date is used first in product views.">
+              <span className="flex gap-2">
+                <input type="date" className={inputCls} value={s.lastRestockDate || ''} onChange={(e) => set('lastRestockDate', e.target.value)} data-last-restock />
+                {s.lastRestockDate && <button type="button" onClick={() => set('lastRestockDate', '')} className="shrink-0 rounded-lg border px-3 text-sm hover:bg-gray-100">Clear</button>}
+              </span>
             </Field>
           </div>
           <Field label="Send the report to (e-mail)" hint="Sent with your Resend set-up (RESEND_API_KEY on the server). Numbers only, no customer details.">

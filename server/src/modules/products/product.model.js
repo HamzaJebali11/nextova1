@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { isDayKey } from '../../utils/dateRange.js'
 
 // One sellable option (old products: a single list such as Red / Blue).
 // With option types (see optionTypes below) each variant is ONE combination, e.g. "100 ml / Black":
@@ -16,6 +17,18 @@ const variantSchema = new mongoose.Schema({
   enabled: Boolean, // false = switched off (not sold); empty = on
   compareAtPrice: Number, // optional "was" price of this combination
   cost: { type: Number, min: 0, select: false }, // private: own cost per unit; empty = the product cost
+  // this option's OWN bundles (only with its own price): total price for that many pieces. Empty or missing = its price ×
+  // quantity, exactly as before (the product packs are for the product price and never apply to it). No default: older
+  // products are never rewritten. Checked by optionPacksProblem (utils/pricing.js) before saving.
+  packs: {
+    type: [new mongoose.Schema({
+      qty: { type: Number, required: true, min: 2, max: 100 },
+      price: { type: Number, required: true, min: 0, max: 100000 },
+      badge: { en: String, ar: String },
+      allowHigher: Boolean, // you ticked "allow a higher price" (dearer than the pieces one by one)
+    }, { _id: false })],
+    default: undefined,
+  },
 })
 
 // a PAID ADD-ON (for example an electric pump): the customer can tick it under the packs; it is added to the
@@ -85,6 +98,9 @@ const productSchema = new mongoose.Schema({
   // units bought for the current batch: product ad spend is spread over these (see utils/realCost.js).
   // No default on purpose: when it is empty, stock + soldCount is used, so existing products need no migration.
   unitsPurchased: { type: Number, min: 0, select: false },
+  // Part 1 (optional): the day the current batch was bought (Qatar day YYYY-MM-DD). It ONLY selects the dates of the
+  // "Since last restock" range in product views; no profit or cost definition uses it. No default: old products stay as they are.
+  batchPurchasedOn: { type: String, select: false, validate: [(v) => v === '' || isDayKey(v), 'Batch purchased on must be a date (YYYY-MM-DD)'] },
   sku: String,
   stock: { type: Number, default: 0, min: 0 },
   lowStockAlert: { type: Number, default: 5 },

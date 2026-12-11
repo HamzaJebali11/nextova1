@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import ExcelJS from 'exceljs'
+import { parseRange, rangeLabel } from '../../utils/dateRange.js'
 import Order from '../orders/order.model.js'
 import Customer from './customer.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
@@ -27,6 +28,9 @@ const KEY = { $let: { vars: { m: { $regexFind: { input: { $ifNull: ['$customer.p
 function pipeline(query, { keys } = {}) {
   const { q, filter } = query
   const pre = [{ $match: { 'customer.phone': { $regex: /\d{8}\s*$/ } } }]
+  // Part 1 (optional): only the orders PLACED in a range (by order date); no from / to = all time, as before
+  const r = parseRange(query)
+  if (r) pre.push({ $match: { createdAt: { $gte: r.start, $lt: r.end } } })
   if (keys) pre.push({ $match: { $or: keys.map((k) => phoneMatch(k)) } })
   const post = []
   if (q && String(q).trim()) {
@@ -126,7 +130,14 @@ router.get('/export.xlsx', asyncHandler(async (req, res) => {
   }
   ws.getRow(1).font = { bold: true }
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  res.setHeader('Content-Disposition', 'attachment; filename="customers.xlsx"')
+  // the active range: first row and file name (Part 1b); no range = all time, the file is as before
+  const r = parseRange(req.query)
+  if (r) {
+    ws.spliceRows(1, 0, [`Orders placed ${rangeLabel(r, 'placed')}`])
+    ws.getRow(1).font = { bold: true, color: { argb: 'FF1E3A8A' } }
+    ws.getRow(2).font = { bold: true }
+  }
+  res.setHeader('Content-Disposition', `attachment; filename="${r ? `customers-${r.from}_to_${r.to}.xlsx` : 'customers.xlsx'}"`)
   await wb.xlsx.write(res)
   res.end()
 }))

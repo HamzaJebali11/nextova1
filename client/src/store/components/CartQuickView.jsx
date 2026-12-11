@@ -141,7 +141,7 @@ export default function CartQuickView({ headerHidden = false }) {
                   {items.map((i) => (
                     <li key={i.key} className="py-3">
                       <div className="flex gap-3">
-                        <img src={optimizeImg(i.image, 120)} alt="" width={56} height={56} loading="lazy"
+                        <img src={optimizeImg(i.image, 120) || undefined} alt="" width={56} height={56} loading="lazy"
                           className="h-14 w-14 shrink-0 rounded-xl bg-quiet object-cover" />
                         <div className="min-w-0 flex-1">
                           <div className="line-clamp-1 text-sm font-semibold">{pick(i.name)}</div>

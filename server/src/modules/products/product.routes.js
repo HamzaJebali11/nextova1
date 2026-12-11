@@ -18,6 +18,7 @@ import rateLimit from 'express-rate-limit'
 import { heroProducts } from '../../utils/heroProducts.js'
 import { batchReport } from '../../utils/batch.js'
 import { addonsProblem } from '../../utils/addons.js'
+import { optionPacksProblem } from '../../utils/pricing.js'
 
 // the add-ons as they are saved (only the known fields; an existing add-on keeps its id, so carts keep working)
 const optText = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : undefined)
@@ -59,7 +60,7 @@ const SORTS = {
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // admin view of a product: private cost fields + the real cost per unit (base cost + ads per unit)
-const PRIVATE = '+costPrice +unitsPurchased +variants.cost +addons.cost'
+const PRIVATE = '+costPrice +unitsPurchased +batchPurchasedOn +variants.cost +addons.cost'
 async function adminView(id) {
   const [p, ads] = await Promise.all([
     Product.findById(id).select(PRIVATE).populate('category', 'name slug').lean(),
@@ -292,11 +293,58 @@ function variantCostProblem(body) {
   return null
 }
 
+// the option list: a list of objects; an own price is a number from 0 to 100,000; the option's own bundles follow the
+// shared rule (utils/pricing.js optionPacksProblem: whole quantities 2-100, prices with 2 decimals, no repeats, at most 10,
+// not dearer than the pieces one by one unless "allow a higher price" is ticked). Strings, arrays, objects, NaN,
+// Infinity and unknown fields are refused.
+function variantsProblem(body) {
+  const list = body?.variants
+  if (list === undefined) return null
+  if (!Array.isArray(list) || list.length > 500) return 'The option list is not valid'
+  for (const v of list) {
+    if (!v || typeof v !== 'object' || Array.isArray(v) || typeof v.name !== 'string' || !v.name.trim()) return 'Each option needs a name'
+    const p = v.price
+    if (p !== undefined && p !== null && p !== '' && (typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 100000)) {
+      return `Price of "${v.name.slice(0, 60)}": enter an amount from 0 to 100,000 (or leave it empty)`
+    }
+    const bad = optionPacksProblem(v.name, p, v.packs)
+    if (bad) return bad
+  }
+  return null
+}
+
+// what is saved of the option bundles: only the known fields; none = no field at all (older products stay as they are)
+const cleanText = (s) => (typeof s === 'string' && s.trim() ? s.trim().slice(0, 40) : undefined)
+function cleanVariantPacks(list) {
+  return list.map((v) => {
+    const { packs, ...rest } = v
+    if (!Array.isArray(packs) || !packs.length) return rest
+    return {
+      ...rest,
+      packs: [...packs].sort((a, b) => a.qty - b.qty).map((p) => ({
+        qty: p.qty, price: p.price,
+        ...(cleanText(p.badge?.en) || cleanText(p.badge?.ar) ? { badge: { en: cleanText(p.badge?.en), ar: cleanText(p.badge?.ar) } } : {}),
+        ...(p.allowHigher === true ? { allowHigher: true } : {}),
+      })),
+    }
+  })
+}
+
+// fields the product form never sends: an operator ($set, $inc…), a dotted path or a counter in the body is dropped
+const NEVER = new Set(['_id', '__v', 'createdAt', 'updatedAt', 'soldCount', 'ratingAvg', 'ratingCount'])
+function cleanBody(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(400, 'Invalid product')
+  const out = {}
+  for (const [k, v] of Object.entries(body)) if (!k.startsWith('$') && !k.includes('.') && !NEVER.has(k)) out[k] = v
+  if (Array.isArray(out.variants)) out.variants = cleanVariantPacks(out.variants)
+  return out
+}
+
 router.post('/', protect, asyncHandler(async (req, res) => {
-  const bad = optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
+  const bad = variantsProblem(req.body) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
   if (bad) throw httpError(400, bad)
-  const slug = await uniqueSlug(Product, req.body.slug || req.body.name?.en)
-  const body = { ...req.body }
+  const body = cleanBody(req.body)
+  const slug = await uniqueSlug(Product, body.slug || body.name?.en)
   if (Array.isArray(body.addons)) body.addons = body.addons.length ? cleanAddons(body.addons) : undefined
   else delete body.addons
   const doc = await Product.create({ ...body, slug })
@@ -305,9 +353,10 @@ router.post('/', protect, asyncHandler(async (req, res) => {
 }))
 
 router.put('/:id', protect, asyncHandler(async (req, res) => {
-  const bad = optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Product not found' })
+  const bad = variantsProblem(req.body) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
   if (bad) throw httpError(400, bad)
-  const update = { ...req.body }
+  const update = cleanBody(req.body)
   // add-ons are only sent by the form when the product has (or had) some: other products are saved as before
   if (Array.isArray(update.addons)) update.addons = cleanAddons(update.addons)
   else delete update.addons

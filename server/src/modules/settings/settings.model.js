@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { isDayKey } from '../../utils/dateRange.js'
 
 const settingsSchema = new mongoose.Schema({
   key: { type: String, default: 'main', unique: true },
@@ -57,6 +58,8 @@ const settingsSchema = new mongoose.Schema({
   holdFlagged: { type: Boolean, default: false },
   // Reports (cash view): what one delivery costs you, and what a failed delivery costs you
   deliveryCostPerOrder: { type: Number, default: 0, min: 0 },
+  // Part 1 (optional, no default): last restock date (Qatar day YYYY-MM-DD) for the "Since last restock" range. Dates only.
+  lastRestockDate: { type: String, validate: [(v) => v === '' || isDayKey(v), 'Last restock date must be a date (YYYY-MM-DD)'] },
   failedDeliveryCost: { type: Number, default: 0, min: 0 },
   // weekly (Sunday 08:00) and monthly (day 1, 08:00) profit report by email, Qatar time
   reportEmail: {

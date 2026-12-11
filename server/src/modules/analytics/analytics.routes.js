@@ -6,9 +6,10 @@ import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
 import { realCostMap, lineCostParts } from '../../utils/realCost.js'
 import { batchReport } from '../../utils/batch.js'
-import { bestSellers, chartData } from './charts.js'
+import { bestSellers, bestSellersRange, chartData } from './charts.js'
 import { cached, qToday as qTodayKey } from './charts.js'
 import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
+import { parseRange, rangeInfo } from '../../utils/dateRange.js'
 
 const router = Router()
 
@@ -100,22 +101,71 @@ async function dashboardData(req) {
   // (yesterday; the same days of last week; the first days of last month). The chart keeps its trend range.
   const span = periodSpan(period, today)
   const sinceKey = [prevKey, monthStartKey, span.prevFrom].sort()[0]
-  const since = new Date(keyToMs(sinceKey) - OFFSET)
   const rangeStart = new Date(keyToMs(keys[0]) - OFFSET)
 
-  const [placed, deliveredOrders, inProg, missingCost, ads] = await Promise.all([
+  const [{ daily, topProducts }, inProg, missingCost] = await Promise.all([
+    collect(sinceKey, today, rangeStart, null),
+    inProgress(),
+    missingCostCount(),
+  ])
+
+  const rolled = new Map()
+  for (const [k, v] of daily) {
+    const b = keyFn(k)
+    const t = rolled.get(b) || blank()
+    for (const f of Object.keys(t)) t[f] += v[f]
+    rolled.set(b, t)
+  }
+  const buckets = keys.map((key) => ({ key, ...finish(rolled.get(key) || blank()) }))
+  const sumFrom = (fromKey, beforeKey = '9999-12-31') => sumDays(daily, fromKey, beforeKey)
+
+  return ({
+    period,
+    buckets,
+    // totals of the chart range and of the period of the same length just before it
+    current: sumFrom(span.from),
+    previous: sumFrom(span.prevFrom, span.prevTo),
+    span,
+    trend: { current: sumFrom(keys[0]), previous: sumFrom(prevKey, keys[0]) },
+    kpis: { today: sumFrom(today), week: sumFrom(weekStart(today)), month: sumFrom(monthStartKey) },
+    inProgress: inProg,
+    missingCost,
+    products: shapeProducts(topProducts),
+  })
+}
+
+const inProgress = async () => {
+  const r = await Order.aggregate([
+    { $match: { status: { $in: ['new', 'confirmed', 'processing', 'out_for_delivery'] } } },
+    { $group: { _id: null, count: { $sum: 1 }, value: { $sum: '$total' } } },
+  ])
+  return r[0] ? { count: r[0].count, value: r[0].value } : { count: 0, value: 0 }
+}
+const missingCostCount = () => Product.countDocuments({ isActive: true, $or: [{ costPrice: { $exists: false } }, { costPrice: { $lte: 0 } }] })
+const shapeProducts = (list) => list.map((p) => ({
+  id: p.id, name: p.name, units: p.units, revenue: r2(p.revenue), cogs: r2(p.cogs), adCost: r2(p.adCost),
+  profit: r2(p.revenue - p.cogs - p.adCost),
+}))
+function sumDays(daily, fromKey, beforeKey = '9999-12-31') {
+  const t = blank()
+  for (const [k, v] of daily) if (k >= fromKey && k < beforeKey) for (const f of Object.keys(t)) t[f] += v[f]
+  return finish(t)
+}
+
+// Every Qatar day from sinceKey to untilKey (both included): orders placed (order date), delivered orders, revenue
+// and costs (delivery date, real cost per unit), general ads spread over their days. Best products: delivered in
+// [topStart, topEnd) (topEnd null = no end). The SAME definitions for the old Day/Week/Month buttons and for a range.
+async function collect(sinceKey, untilKey, topStart, topEnd) {
+  const since = new Date(keyToMs(sinceKey) - OFFSET)
+  const until = new Date(keyToMs(addDays(untilKey, 1)) - OFFSET)
+  const [placed, deliveredOrders, ads] = await Promise.all([
     Order.aggregate([
-      { $match: { createdAt: { $gte: since } } },
+      { $match: { createdAt: { $gte: since, $lt: until } } },
       { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: TZ } }, orders: { $sum: 1 } } },
     ]),
-    Order.find({ status: 'delivered', $or: [{ deliveredAt: { $gte: since } }, { deliveredAt: null, updatedAt: { $gte: since } }] })
+    Order.find({ status: 'delivered', $or: [{ deliveredAt: { $gte: since, $lt: until } }, { deliveredAt: null, updatedAt: { $gte: since, $lt: until } }] })
       .select('total shippingCost deliveredAt updatedAt items.product items.name items.variantName items.qty items.price items.cost items.addons')
       .limit(50000).lean(),
-    Order.aggregate([
-      { $match: { status: { $in: ['new', 'confirmed', 'processing', 'out_for_delivery'] } } },
-      { $group: { _id: null, count: { $sum: 1 }, value: { $sum: '$total' } } },
-    ]),
-    Product.countDocuments({ isActive: true, $or: [{ costPrice: { $exists: false } }, { costPrice: { $lte: 0 } }] }),
     AdSpend.find().lean(),
   ])
 
@@ -131,12 +181,13 @@ async function dashboardData(req) {
     d.orders += 1
     d.revenue += o.total || 0
     d.shipping += o.shippingCost || 0
+    const when = new Date(o.deliveredAt || o.updatedAt)
     for (const it of o.items) {
       const part = lineCostParts(it, costs)
       const addCost = lineAddonsCost(it) // paid add-ons: their saved cost (no ads on them)
       d.cogs += part.base + addCost
       d.adCost += part.ad
-      if (new Date(o.deliveredAt || o.updatedAt) >= rangeStart) {
+      if (when >= topStart && (!topEnd || when < topEnd)) {
         const id = String(it.product || it.name)
         const t = top.get(id) || { id: it.product, name: it.name?.replace(/ \(free gift\)$/, ''), units: 0, revenue: 0, cogs: 0, adCost: 0 }
         t.units += it.price > 0 ? it.qty : 0
@@ -164,59 +215,67 @@ async function dashboardData(req) {
   }
 
   const daily = new Map()
-  for (let k = sinceKey; k <= today; k = addDays(k, 1)) daily.set(k, blank())
+  for (let k = sinceKey; k <= untilKey; k = addDays(k, 1)) daily.set(k, blank())
   placed.forEach((p) => { const d = daily.get(p._id); if (d) d.placed += p.orders })
   delivered.forEach((p, k) => {
     const d = daily.get(k)
     if (d) { d.delivered += p.orders; d.revenue += p.revenue; d.cogs += p.cogs; d.adCost += p.adCost; d.shipping += p.shipping }
   })
   Object.entries(adByDay).forEach(([k, v]) => { const d = daily.get(k); if (d) d.ads += v })
+  return { daily, topProducts }
+}
 
-  const rolled = new Map()
-  for (const [k, v] of daily) {
-    const b = keyFn(k)
-    const t = rolled.get(b) || blank()
-    for (const f of Object.keys(t)) t[f] += v[f]
-    rolled.set(b, t)
+// ---- a date range (Part 1): from / to / compare. All numbers of the screen use this one range ----
+// revenue, profit, delivered: by DELIVERY date; orders placed: by ORDER date; general ads: by the days of the ad entry
+async function rangeDashboard(r) {
+  const today = todayKey()
+  const sinceKey = r.prev && r.prev.from < r.from ? r.prev.from : r.from
+  const [{ daily, topProducts }, inProg, missingCost] = await Promise.all([
+    collect(sinceKey, r.to, r.start, r.end),
+    inProgress(),
+    missingCostCount(),
+  ])
+  // the Today / This week / This month snapshots need days that may be outside the range
+  const snapStart = [monthStart(today), weekStart(today)].sort()[0]
+  const snap = sinceKey <= snapStart && r.to === today ? daily : (await collect(snapStart, today, r.start, r.end)).daily
+  const rows = (from, to) => {
+    const out = []
+    for (let k = from; k <= to; k = addDays(k, 1)) out.push({ day: k, ...finish(daily.get(k) || blank()) })
+    return out
   }
-  const buckets = keys.map((key) => ({ key, ...finish(rolled.get(key) || blank()) }))
-
-  const sumFrom = (fromKey, beforeKey = '9999-12-31') => {
-    const t = blank()
-    for (const [k, v] of daily) if (k >= fromKey && k < beforeKey) for (const f of Object.keys(t)) t[f] += v[f]
-    return finish(t)
-  }
-
-  return ({
-    period,
-    buckets,
-    // totals of the chart range and of the period of the same length just before it
-    current: sumFrom(span.from),
-    previous: sumFrom(span.prevFrom, span.prevTo),
-    span,
-    trend: { current: sumFrom(keys[0]), previous: sumFrom(prevKey, keys[0]) },
-    kpis: { today: sumFrom(today), week: sumFrom(weekStart(today)), month: sumFrom(monthStartKey) },
-    inProgress: inProg[0] ? { count: inProg[0].count, value: inProg[0].value } : { count: 0, value: 0 },
+  return {
+    range: rangeInfo(r, 'mixed'),
+    daily: rows(r.from, r.to),
+    prevDaily: r.prev ? rows(r.prev.from, r.prev.to) : null,
+    current: sumDays(daily, r.from, addDays(r.to, 1)),
+    previous: r.prev ? sumDays(daily, r.prev.from, addDays(r.prev.to, 1)) : null,
+    kpis: { today: sumDays(snap, today), week: sumDays(snap, weekStart(today)), month: sumDays(snap, monthStart(today)) },
+    inProgress: inProg,
     missingCost,
-    products: topProducts.map((p) => ({
-      id: p.id, name: p.name, units: p.units, revenue: r2(p.revenue), cogs: r2(p.cogs), adCost: r2(p.adCost),
-      profit: r2(p.revenue - p.cogs - p.adCost),
-    })),
-  })
+    products: shapeProducts(topProducts),
+  }
 }
 
 // cached 45 s (same answer for the same request within 45 s: polling and coming back stay fast with many orders)
 router.get('/', protect, asyncHandler(async (req, res) => {
+  const r = parseRange(req.query) // null = no from / to: the old Day / Week / Month parameter
+  if (r) return res.json(await cached(`dash:r:${r.from}:${r.to}:${r.compare}:${qTodayKey()}`, () => rangeDashboard(r)))
   res.json(await cached(`dash:${req.query.period}:${qTodayKey()}`, () => dashboardData(req)))
 }))
 
 
 // ---- best seller of a period (Task 5c) and chart data for a date range (Task 5d) ----
+// from / to / compare (Part 1) or the old period=month|last|30d
 router.get('/best-seller', protect, asyncHandler(async (req, res) => {
+  const r = parseRange(req.query)
+  if (r) return res.json(await bestSellersRange(r))
   res.json(await bestSellers(String(req.query.period || 'month')))
 }))
 router.get('/charts', protect, asyncHandler(async (req, res) => {
-  res.json(await chartData(req.query.from, req.query.to))
+  const r = parseRange(req.query, { fallback: (t) => ({ from: addDays(t, -29), to: t }) })
+  const current = await chartData(r.from, r.to)
+  const previous = r.prev ? await chartData(r.prev.from, r.prev.to) : null
+  res.json({ ...current, range: { ...current.range, ...rangeInfo(r, 'mixed') }, previous })
 }))
 
 // ---- batch profit (all time) per product + totals + pending orders (Task 2 definitions, utils/batch.js) ----

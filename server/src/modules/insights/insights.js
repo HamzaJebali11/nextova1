@@ -10,6 +10,7 @@ import { batchReport } from '../../utils/batch.js'
 import { profitReport } from '../../utils/reportData.js'
 import { OVERDUE_MS } from '../../utils/deliveryRoute.js'
 import { cached, cleanRange, qToday, addDays, startOf } from '../analytics/charts.js'
+import { isDayKey, daysIn, compareRange, MAX_DAYS } from '../../utils/dateRange.js'
 
 const r1 = (n) => Math.round(n * 10) / 10
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100
@@ -235,6 +236,41 @@ export async function stock() {
       rows: rows.map((r) => ({ ...r, low: isLow(r, s.insights) })).sort((a, b) => Number(b.low) - Number(a.low) || (a.daysLeft ?? 1e9) - (b.daysLeft ?? 1e9)),
     }
   })
+}
+
+// ---------- Part 1: units and revenue DELIVERED in a range, per product (Stock and batches tab) ----------
+// perProduct: "since last restock" in a product view = each product from its own "Batch purchased on" date when it has
+// a valid one (not in the future), else from the range start (the global "Last restock date"). Only selects dates:
+// the batch recovery % above keeps its full (all-time) definition.
+export async function soldInRange(r, perProduct = false) {
+  const today = qToday()
+  const products = perProduct ? await Product.find({ batchPurchasedOn: { $type: 'string', $ne: '' } }).select('batchPurchasedOn').lean() : []
+  const fromOf = new Map(products.filter((p) => isDayKey(p.batchPurchasedOn) && p.batchPurchasedOn <= today && daysIn(p.batchPurchasedOn, r.to) <= MAX_DAYS).map((p) => [String(p._id), p.batchPurchasedOn]))
+  const rangeFor = (id) => {
+    const from = fromOf.get(id) || r.from
+    return { from, prev: compareRange(from, r.to, r.compare) }
+  }
+  const starts = [r.from, ...fromOf.values()].flatMap((f) => [f, compareRange(f, r.to, r.compare)?.from].filter(Boolean)).sort()
+  const since = startOf(starts[0])
+  const end = startOf(addDays(r.to, 1))
+  const rows = await Order.aggregate([
+    { $match: { status: 'delivered', $or: [{ deliveredAt: { $gte: since, $lt: end } }, { deliveredAt: null, updatedAt: { $gte: since, $lt: end } }] } },
+    { $unwind: '$items' },
+    { $match: { 'items.price': { $gt: 0 }, 'items.product': { $ne: null } } },
+    { $group: { _id: { p: '$items.product', d: { $dateToString: { format: '%Y-%m-%d', date: { $ifNull: ['$deliveredAt', '$updatedAt'] }, timezone: 'Asia/Qatar' } } }, units: { $sum: '$items.qty' }, revenue: { $sum: { $multiply: ['$items.price', '$items.qty'] } } } },
+  ])
+  const out = new Map()
+  for (const x of rows) {
+    const id = String(x._id.p)
+    const R = rangeFor(id)
+    const o = out.get(id) || { soldUnits: 0, soldRevenue: 0, prevUnits: R.prev ? 0 : null, prevRevenue: R.prev ? 0 : null, from: R.from }
+    if (x._id.d >= R.from && x._id.d <= r.to) { o.soldUnits += x.units; o.soldRevenue += x.revenue }
+    if (R.prev && x._id.d >= R.prev.from && x._id.d <= R.prev.to) { o.prevUnits += x.units; o.prevRevenue += x.revenue }
+    out.set(id, o)
+  }
+  for (const [id, from] of fromOf) if (!out.has(id)) out.set(id, { soldUnits: 0, soldRevenue: 0, prevUnits: r.prev ? 0 : null, prevRevenue: r.prev ? 0 : null, from })
+  for (const o of out.values()) { o.soldRevenue = r2(o.soldRevenue); if (o.prevRevenue !== null) o.prevRevenue = r2(o.prevRevenue) }
+  return out
 }
 
 export { stockRows as _stockRows, isLow }

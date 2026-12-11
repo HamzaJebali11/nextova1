@@ -162,7 +162,7 @@ export default function Products() {
                 <tr key={p._id} className={`align-middle ${p.isActive ? '' : 'bg-gray-50/60'}`}>
                   <td className="p-3">
                     <div className="flex items-center gap-3">
-                      <img src={optimizeImg(p.images?.[0]?.url, 120)} alt=""
+                      <img src={optimizeImg(p.images?.[0]?.url, 120) || undefined} alt=""
                         className="h-12 w-12 shrink-0 rounded-xl bg-gray-100 object-cover" />
                       <div className="min-w-0">
                         <button type="button" onClick={() => setForm(p)} className="text-start font-semibold hover:underline">

@@ -8,6 +8,7 @@ import { httpError } from '../../utils/httpError.js'
 import { protect } from '../../middleware/auth.js'
 import { realCostMap, lineCost } from '../../utils/realCost.js'
 import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
+import { parseRange, rangeInfo, startOf, lastDays } from '../../utils/dateRange.js'
 
 const router = Router()
 router.use(protect)
@@ -16,7 +17,6 @@ const OFFSET = 3 * 60 * 60 * 1000 // Qatar is UTC+3
 const DAY = 24 * 60 * 60 * 1000
 const keyToMs = (k) => Date.parse(`${k}T00:00:00Z`)
 const msToKey = (ms) => new Date(ms).toISOString().slice(0, 10)
-const qDay = () => msToKey(Date.now() + OFFSET)
 const addDays = (k, n) => msToKey(keyToMs(k) + n * DAY)
 const r2 = (n) => Math.round(n * 100) / 100
 
@@ -25,10 +25,15 @@ router.get('/', asyncHandler(async (req, res) => {
 }))
 
 // ad cost and results per product, for the last N days
+// Part 1: from / to / compare (strict), or the old days=N (the last N days)
 router.get('/by-product', asyncHandler(async (req, res) => {
-  const days = Math.min(365, Math.max(1, Number(req.query.days) || 30))
-  const today = qDay()
-  const from = addDays(today, -(days - 1))
+  const r = parseRange(req.query, { fallback: lastDays(req.query.days) })
+  const [cur, prev] = await Promise.all([byProduct(r.from, r.to), r.prev ? byProduct(r.prev.from, r.prev.to) : null])
+  res.json({ days: r.days, ...cur, range: rangeInfo(r, 'ad spend by ad entry date, units and revenue by order date (orders placed in the range, delivered)'), previous: prev })
+}))
+
+async function byProduct(from, today) {
+  const end = startOf(addDays(today, 1))
 
   // each ad entry is spread evenly over the days it covers
   const entries = await AdSpend.find().lean()
@@ -47,7 +52,7 @@ router.get('/by-product', asyncHandler(async (req, res) => {
 
   // paid units DELIVERED from orders placed in the period (revenue = delivered orders only; free gifts not counted)
   const sales = await Order.aggregate([
-    { $match: { createdAt: { $gte: new Date(`${from}T00:00:00+03:00`) }, status: 'delivered' } },
+    { $match: { createdAt: { $gte: startOf(from), $lt: end }, status: 'delivered' } },
     { $unwind: '$items' },
     { $match: { 'items.price': { $gt: 0 } } },
     {
@@ -63,7 +68,7 @@ router.get('/by-product', asyncHandler(async (req, res) => {
 
   // paid add-ons sold with each product in the period: their price and saved cost (ads are never spread on them)
   const extras = await Order.aggregate([
-    { $match: { createdAt: { $gte: new Date(`${from}T00:00:00+03:00`) }, status: 'delivered', 'items.addons.0': { $exists: true } } },
+    { $match: { createdAt: { $gte: startOf(from), $lt: end }, status: 'delivered', 'items.addons.0': { $exists: true } } },
     { $unwind: '$items' },
     { $unwind: '$items.addons' },
     { $group: { _id: '$items.product', revenue: { $sum: { $multiply: ['$items.addons.price', '$items.addons.qty'] } }, cost: { $sum: { $multiply: [{ $ifNull: ['$items.addons.cost', 0] }, '$items.addons.qty'] } } } },
@@ -123,8 +128,8 @@ router.get('/by-product', asyncHandler(async (req, res) => {
     }
   }).sort((a, b) => b.spend - a.spend || b.revenue - a.revenue)
 
-  res.json({ days, rows, unassigned: r2(unassigned) })
-}))
+  return { rows, unassigned: r2(unassigned) }
+}
 
 router.post('/', asyncHandler(async (req, res) => {
   const { startDate, days = 7, amount, platform, note, product } = req.body

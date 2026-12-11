@@ -45,7 +45,7 @@ export default function Checkout() {
           <ul className="divide-y">
             {items.map((i) => (
               <li key={i.key} className="flex gap-3 py-2.5 md:py-3">
-                <img src={optimizeImg(i.image, 120)} alt="" width={64} height={64} className="h-14 w-14 shrink-0 rounded-xl bg-white object-cover md:h-16 md:w-16" />
+                <img src={optimizeImg(i.image, 120) || undefined} alt="" width={64} height={64} className="h-14 w-14 shrink-0 rounded-xl bg-white object-cover md:h-16 md:w-16" />
                 <div className="min-w-0 flex-1">
                   <div className="line-clamp-2 text-sm font-medium">{pick(i.name)}</div>
                   {i.variantName && <div className="text-sm font-semibold text-emerald-700">{pick(i.variantLabel) || i.variantName}</div>}

@@ -6,7 +6,7 @@ import { fetchOnce } from '../../lib/prefetch'
 import { resolveAngle } from '../../lib/angle'
 import { optimizeImg } from '../../lib/image'
 import { track } from '../../lib/pixel'
-import { MAX_LINE, packLabel, packPlan, repriceCart } from '../../lib/pricing'
+import { MAX_LINE, packLabel, packPlan, priceSource, repriceCart } from '../../lib/pricing'
 import { flyToCart } from '../../lib/flyToCart'
 import { usePageMeta } from '../../lib/seo'
 import { useStore } from '../storeContext'
@@ -309,8 +309,8 @@ function ProductView({ product }) {
           }
         }
         const variant = variants.find((v) => v.name === name)
-        const ownPrice = variant ? Number(variant.price) || 0 : 0
-        const basePrice = ownPrice || Number(product.price) || 0
+        // lib/pricing.js priceSource: an option with its own price brings ITS OWN bundles (none = price × quantity)
+        const src = priceSource(product, variant)
 
         return {
           productId: product._id,
@@ -320,10 +320,10 @@ function ProductView({ product }) {
           variantName: name,
           ...(grouped ? { variantLabel: comboLabels(product, name) } : {}),
           qty: n,
-          base: basePrice,
-          price: basePrice,
-          packs: ownPrice ? [] : packs,
-          poolable: !ownPrice,
+          base: src.base,
+          price: src.base,
+          packs: src.packs,
+          poolable: src.pooled,
           gift: product.gift || null,
         }
       })
@@ -385,11 +385,13 @@ function ProductView({ product }) {
           (1 - displayBase / compareAt) * 100
         )
       : 0
-  // pack cards: a combination with its own price is sold at that price for every quantity (no pack price),
-  // exactly as the server charges it; otherwise the pack offers as they are
-  const ownUnit = grouped && firstVariant && Number(firstVariant.price) > 0 ? Number(firstVariant.price) : 0
-  const cardBase = ownUnit || product.price
-  const cardPacks = ownUnit ? packOffers.map((x) => ({ qty: x.qty, price: r2(ownUnit * x.qty) })) : packOffers
+  // pack cards = what the server charges (lib/pricing.js priceSource): the chosen option's OWN bundles when it has its own
+  // price (none: no cards, only the quantity and the total), otherwise the product packs as they are
+  const cardSrc = firstVariant ? priceSource(product, firstVariant) : null
+  const cardBase = cardSrc ? cardSrc.base : Number(product.price) || 0
+  const cardPacks = cardSrc && !cardSrc.pooled
+    ? [...(firstVariant.packs || [])].filter((x) => cardSrc.packs.some((c) => c.qty === Number(x.qty))).sort((a, b) => a.qty - b.qty)
+    : packOffers
   const fromText = t('fromPrice').replace('{amt}', money(range.min))
   const showFrom = choosing && range.min !== range.max
 
@@ -458,7 +460,7 @@ function ProductView({ product }) {
   }, [preload])
 
   // Saving shown once, on the main picture (display only; no price is changed here)
-  const hasPacks = packOffers.length > 0
+  const hasPacks = cardPacks.length > 0
   const oldUnit = compareAt > displayBase ? compareAt : displayBase
   const oldTotal = oldUnit * safeQty
   const savePct = oldTotal > 0 && total < oldTotal ? Math.round((1 - total / oldTotal) * 100) : 0
@@ -715,8 +717,8 @@ function ProductView({ product }) {
             )}
 
             {!out && (
-              <PackOffers base={grouped ? cardBase : product.price} compareAt={grouped ? compareAt : product.compareAtPrice}
-                packs={grouped ? cardPacks : packOffers}
+              <PackOffers base={cardBase} compareAt={grouped ? compareAt : product.compareAtPrice}
+                packs={cardPacks}
                 qty={safeQty} max={maxQty} onPick={changeQty} />
             )}
             {/* "not included" notes under the pack prices (the place stays when hidden: no jump) */}
@@ -733,8 +735,10 @@ function ProductView({ product }) {
 
             {/* more than the largest pack: any number of pieces (priced by the pack rule, lib/pricing.js priceFor) */}
             {!out && hasPacks && (() => {
-              const sizes = [1, ...packOffers.map((p) => Number(p.qty))]
-              const plan = sizes.includes(safeQty) || ownUnit ? null : packPlan(safeQty, grouped ? cardBase : product.price, grouped ? cardPacks : packOffers)
+              const sizes = [1, ...cardPacks.map((p) => Number(p.qty))]
+              // pieces with DIFFERENT options are priced per option: then no single pack plan describes the total
+              const mixed = new Set(unitPicks).size > 1
+              const plan = sizes.includes(safeQty) || mixed ? null : packPlan(safeQty, cardBase, cardPacks)
               const partText = (p) => (p.size === 1 ? packLabel(p.count, lang) : `${p.count > 1 ? `${p.count} × ` : ''}${packLabel(p.size, lang)}`)
               return (
                 <div className="flex flex-col gap-2 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-x-3 max-md:gap-y-1" data-more-qty>

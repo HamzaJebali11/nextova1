@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { AlertTriangle, Ban, Copy, RotateCcw, X } from 'lucide-react'
+import { AlertTriangle, Ban, Copy, Pencil, RotateCcw, X } from 'lucide-react'
 import { FAIL_REASONS, reasonLabel } from '../../lib/constants'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 
@@ -13,6 +13,17 @@ export function FlagChips({ flags, held }) {
   if (flags.duplicate) chips.push(<span key="d" className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900" title={flags.duplicateOf ? `Same phone: ${flags.duplicateOf}` : ''}><Copy size={11} aria-hidden="true" /> Duplicate{flags.duplicateOf ? ` of ${flags.duplicateOf}` : ''}</span>)
   if (held) chips.push(<span key="h" className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-300"><AlertTriangle size={11} aria-hidden="true" /> On hold</span>)
   return chips.length ? <span className="inline-flex flex-wrap gap-1">{chips}</span> : null
+}
+
+// Part 3: a price changed by hand on "Register an order" (never set on other orders)
+export function ManualPriceChip({ order }) {
+  if (!order?.manualPrice?.on) return null
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-300" data-manual-price
+      title={`Manual price: ${order.manualPrice.reason || ''} · automatic total ${order.manualPrice.autoTotal}`}>
+      <Pencil size={11} aria-hidden="true" /> Manual price
+    </span>
+  )
 }
 
 // the failed-delivery reason

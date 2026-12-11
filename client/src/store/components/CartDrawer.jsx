@@ -76,7 +76,7 @@ export default function CartDrawer() {
                 <ul className="flex-1 divide-y overflow-y-auto px-4">
                   {items.map((i) => (
                     <li key={i.key} className="flex gap-3 py-4">
-                      <img src={optimizeImg(i.image, 160)} alt="" className="h-20 w-20 shrink-0 rounded-xl bg-quiet object-cover" />
+                      <img src={optimizeImg(i.image, 160) || undefined} alt="" className="h-20 w-20 shrink-0 rounded-xl bg-quiet object-cover" />
                       <div className="min-w-0 flex-1">
                         <div className="line-clamp-2 text-sm font-medium">{pick(i.name)}</div>
                         {i.variantName && <div className="text-sm font-semibold text-emerald-700">{pick(i.variantLabel) || i.variantName}</div>}

@@ -28,7 +28,7 @@ export default function PackOffers({ base, compareAt, packs, qty, max, onPick })
           const oldTotal = r2(oldUnit * o.qty)
           return (
             <button key={o.qty} type="button" disabled={disabled} onClick={() => onPick(o.qty)}
-              aria-pressed={active}
+              aria-pressed={active} data-pack-card={o.qty}
               className={`glass relative min-w-0 rounded-2xl px-2.5 py-2 text-start text-sm transition sm:px-3.5 sm:py-3 disabled:cursor-not-allowed disabled:opacity-40 ${
                 active ? 'is-selected' : 'nx-lift'
               }`}>

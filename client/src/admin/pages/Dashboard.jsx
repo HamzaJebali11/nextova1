@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { AlertTriangle } from 'lucide-react'
@@ -16,21 +16,17 @@ import BestSellerCard from '../components/BestSellerCard'
 import ChartsPanel from '../components/ChartsPanel'
 import TodayPanel from '../components/TodayPanel'
 import { useFirstDraw } from '../motion'
+import { RangeHeader } from '../components/DateRange'
+import { useDateRange } from '../useDateRange'
+import { bucketize, rangeText } from '../dateRange'
 
 // one chart style for the admin: chartStyle.js + components/ChartKit.jsx
-// Period buttons (Task 5e): Day = today from 00:00 Qatar time, Week = this week (Saturday to today, as in Reports),
-// Month = this calendar month; each compared with the same days of the period before. The charts show the trend.
-const PERIODS = [
-  ['day', 'Day', 'last 30 days'],
-  ['week', 'Week', 'last 12 weeks'],
-  ['month', 'Month', 'last 12 months'],
-]
-
-function label(period, key) {
-  const d = new Date(`${key}T00:00:00Z`)
-  if (period === 'month') return d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' })
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-}
+// Part 1: ONE date range for the whole page (components/DateRange.jsx): KPI cards, charts, best seller and More charts.
+// The old Day / Week / Month buttons are the quick presets Today / This week / This month (Day = the default, as before).
+// Revenue and profit by DELIVERY date, orders placed by ORDER date. The Today panel always shows today.
+const BASIS = 'revenue and profit by delivery date, orders by order date'
+const NOTE = 'Revenue, profit, delivered and the best seller count an order on the day it was DELIVERED. "Orders placed" counts it on the day it was PLACED. General ad spend is spread over the days of its entry.'
+const KEYS = ['placed', 'delivered', 'revenue', 'cogs', 'adCost', 'shipping', 'ads', 'profit']
 
 function Snapshot({ title, k }) {
   return (
@@ -73,7 +69,7 @@ function Skeleton() {
 // ---------------- page ----------------
 
 export default function Dashboard() {
-  const [period, setPeriod] = useState('day')
+  const r = useDateRange('dashboard', { defaultPreset: 'today' })
   const [data, setData] = useState(null)
   const [low, setLow] = useState([])
   const [recent, setRecent] = useState([])
@@ -81,27 +77,30 @@ export default function Dashboard() {
 
   useEffect(() => {
     let cancelled = false
-    api(`/analytics?period=${period}`)
-      .then((d) => { if (!cancelled) { setData({ ...d, forPeriod: period }); setError('') } })
+    api(`/analytics?${r.query}`)
+      .then((d) => { if (!cancelled) { setData({ ...d, forQuery: r.query }); setError('') } })
       .catch((e) => { if (!cancelled) setError(e.message) })
     return () => { cancelled = true }
-  }, [period])
+  }, [r.query])
 
   useEffect(() => {
     api('/products/admin/all?lowStock=true&limit=8').then((d) => setLow(d.items)).catch(() => {})
     api('/orders?limit=5').then((d) => setRecent(d.items)).catch(() => {})
   }, [])
 
-  const [, , rangeLabel] = PERIODS.find((p) => p[0] === period)
-  const ready = data && data.forPeriod === period
-  const periodLabel = ready ? data.span.label : ''
-  const prevLabel = ready ? data.span.prevLabel : 'the previous period'
+  // a new range keeps the last numbers on screen, dimmed, until the new ones arrive (cross-fade, no flash);
+  // the skeleton is only for the very first load
+  const ready = !!data
+  const stale = ready && data.forQuery !== r.query
+  const cmp = ready && !!data.previous
+  const prevLabel = cmp ? rangeText(data.range.prev.from, data.range.prev.to, false) : ''
   const draw = useFirstDraw(!!ready)
-  // sparklines: the trend of each number over the chart buckets
-  const spark = (k) => (ready ? data.buckets.map((b) => b[k]) : [])
-  const rows = ready ? data.buckets.map((b) => ({ ...b, name: label(period, b.key) })) : []
+  // chart buckets: daily up to 31 days, weekly up to 180, monthly after; the compared period lines up by day number
+  const rows = useMemo(() => (ready ? bucketize(data.daily, data.range.from, data.range.to, KEYS, { prevRows: data.prevDaily, prevFrom: data.range.prev?.from }) : []), [ready, data])
+  const spark = (k) => rows.map((b) => b[k])
   const cur = ready ? data.current : null
-  const prev = ready ? data.previous : null
+  const prev = cmp ? data.previous : {} // compare off: no "before" value, no arrow
+  const empty = ready && !cur.placed && !cur.delivered && !cur.revenue && !cur.ads
   const margin = (k) => (k && k.revenue > 0 ? Math.round((k.profit / k.revenue) * 1000) / 10 : 0)
   const products = ready
     ? [...data.products].sort((a, b) => b.profit - a.profit).map((p) => ({ ...p, short: p.name?.length > 22 ? `${p.name.slice(0, 21)}…` : p.name }))
@@ -109,20 +108,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold">Dashboard <LiveChip /></h1>
-          <p className="text-sm text-gray-500" data-period-label>{periodLabel ? `Numbers for ${periodLabel}, compared with ${prevLabel}. Charts: ${rangeLabel}.` : 'Revenue, profit and orders.'}</p>
-        </div>
-        <div className="flex rounded-full border bg-white p-1" role="group" aria-label="Group by">
-          {PERIODS.map(([value, text]) => (
-            <button key={value} type="button" onClick={() => setPeriod(value)} aria-pressed={period === value}
-              className={`min-h-9 rounded-full px-4 text-sm font-medium transition ${period === value ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>
-              {text}
-            </button>
-          ))}
-        </div>
-      </div>
+      <RangeHeader title={<>Dashboard <LiveChip /></>} subtitle="Revenue, profit and orders." r={r} basis={BASIS} note={NOTE} />
 
       {data?.missingCost > 0 && (
         <div className="flex items-start gap-3 rounded-2xl border border-gray-300 bg-white p-4 text-sm text-ink">
@@ -138,27 +124,29 @@ export default function Dashboard() {
       {/* what needs you today (Task 6a) */}
       <TodayPanel />
 
-      {/* best seller of the month (Task 5c) */}
-      <BestSellerCard />
+      {/* best seller of the range (Task 5c, Part 1) */}
+      <BestSellerCard range={r} />
 
       {!ready && !error && <Skeleton />}
 
-      {ready && (
-        <>
+      {empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed, delivered or ad spend in these dates.</p>}
+
+      {ready && !empty && (
+        <div className={`space-y-6 transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-50' : 'opacity-100'}`} aria-busy={stale} data-stale={stale || undefined}>
           {/* Period totals with comparison */}
           <div className="nx-a-stagger grid grid-cols-2 gap-3 lg:grid-cols-4" data-kpis>
             <Kpi title="Revenue (delivered)" value={cur.revenue} now={cur.revenue} before={prev.revenue} prevLabel={prevLabel} spark={spark('revenue')} sparkColor={C.revenue} />
             <Kpi title="Profit" value={cur.profit} now={cur.profit} before={prev.profit} prevLabel={prevLabel} negative={cur.profit < 0} spark={spark('profit')} sparkColor={C.profit} />
             <Kpi title="Orders placed" value={cur.placed} format={(v) => Math.round(v).toLocaleString('en-US')} now={cur.placed} before={prev.placed} prevLabel={prevLabel} spark={spark('placed')} sparkColor={C.orders} />
-            <Kpi title="Margin" value={margin(cur)} format={(v) => `${Math.round(v * 10) / 10}%`} now={margin(cur)} before={margin(prev)} prevLabel={prevLabel} />
+            <Kpi title="Margin" value={margin(cur)} format={(v) => `${Math.round(v * 10) / 10}%`} now={margin(cur)} before={cmp ? margin(prev) : undefined} prevLabel={prevLabel} />
           </div>
 
           <div className="nx-a-stagger grid gap-4 xl:grid-cols-2">
             <ChartCard
               title="Revenue and profit"
               hint="Cash collected on delivered orders, and what is left after costs."
-              legend={[['revenue', 'Revenue', C.revenue, 'line'], ['profit', 'Profit (dashed)', C.profit, 'dashed']]}
-              columns={[['name', 'Date'], ['revenue', 'Revenue', money], ['profit', 'Profit', money]]}
+              legend={[['revenue', 'Revenue', C.revenue, 'line'], ['profit', 'Profit (dashed)', C.profit, 'dashed'], ...(cmp ? [['prev_revenue', `Revenue, ${prevLabel}`, C.prevRevenue, 'dashed'], ['prev_profit', `Profit, ${prevLabel}`, C.prevProfit, 'dashed']] : [])]}
+              columns={[['full', 'Date'], ['revenue', 'Revenue', money], ['profit', 'Profit', money], ...(cmp ? [['prev_revenue', 'Revenue (compared)', money], ['prev_profit', 'Profit (compared)', money]] : [])]}
               rows={rows}
             >
               {(hidden) => (<ResponsiveContainer width="100%" height="100%">
@@ -172,9 +160,11 @@ export default function Dashboard() {
                   <CartesianGrid stroke={C.grid} strokeDasharray="0" vertical={false} />
                   <XAxis dataKey="name" {...axisProps} interval="preserveStartEnd" minTickGap={24} />
                   <YAxis {...axisProps} axisLine={false} tickFormatter={compact} width={44} />
-                  <Tooltip content={<ChartTip />} cursor={{ stroke: '#93C5FD', strokeDasharray: '3 3' }} />
+                  <Tooltip content={<ChartTip titleFormat={(t) => rows.find((x) => x.name === t)?.full || t} />} cursor={{ stroke: '#93C5FD', strokeDasharray: '3 3' }} />
                   <Area type="monotone" dataKey="revenue" name="Revenue" hide={hidden.has('revenue')} stroke={C.revenue} strokeWidth={2.25} fill="url(#nxRevenueFill)" dot={false} activeDot={activeDot(C.revenue)} {...draw} />
                   <Line type="monotone" dataKey="profit" name="Profit" hide={hidden.has('profit')} stroke={C.profit} strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={activeDot(C.profit)} {...draw} />
+                  {cmp && <Line type="monotone" dataKey="prev_revenue" name="Revenue (compared)" hide={hidden.has('prev_revenue')} stroke={C.prevRevenue} strokeWidth={1.75} strokeDasharray="4 4" dot={false} activeDot={activeDot(C.prevRevenue)} {...draw} data-prev-series />}
+                  {cmp && <Line type="monotone" dataKey="prev_profit" name="Profit (compared)" hide={hidden.has('prev_profit')} stroke={C.prevProfit} strokeWidth={1.5} strokeDasharray="2 3" dot={false} activeDot={activeDot(C.prevProfit)} {...draw} />}
                 </ComposedChart>
               </ResponsiveContainer>)}
             </ChartCard>
@@ -182,8 +172,8 @@ export default function Dashboard() {
             <ChartCard
               title="Orders"
               hint="Placed by order date, delivered by delivery date."
-              legend={[['placed', 'Placed (light blue)', C.placed], ['delivered', 'Delivered (blue)', C.delivered]]}
-              columns={[['name', 'Date'], ['placed', 'Placed'], ['delivered', 'Delivered']]}
+              legend={[['placed', 'Placed (light blue)', C.placed], ['delivered', 'Delivered (blue)', C.delivered], ...(cmp ? [['prev_placed', 'Placed, compared (thin)', C.prevBar], ['prev_delivered', 'Delivered, compared (thin)', C.prevProfit]] : [])]}
+              columns={[['full', 'Date'], ['placed', 'Placed'], ['delivered', 'Delivered'], ...(cmp ? [['prev_placed', 'Placed (compared)'], ['prev_delivered', 'Delivered (compared)']] : [])]}
               rows={rows}
             >
               {(hidden) => (<ResponsiveContainer width="100%" height="100%">
@@ -191,9 +181,11 @@ export default function Dashboard() {
                   <CartesianGrid stroke={C.grid} vertical={false} />
                   <XAxis dataKey="name" {...axisProps} interval="preserveStartEnd" minTickGap={24} />
                   <YAxis {...axisProps} axisLine={false} allowDecimals={false} width={32} />
-                  <Tooltip content={<ChartTip format={(v) => v} />} cursor={{ fill: 'rgba(37,99,235,0.06)' }} />
+                  <Tooltip content={<ChartTip format={(v) => v} titleFormat={(t) => rows.find((x) => x.name === t)?.full || t} />} cursor={{ fill: 'rgba(37,99,235,0.06)' }} />
                   <Bar dataKey="placed" name="Placed" hide={hidden.has('placed')} fill={C.placed} radius={[4, 4, 0, 0]} maxBarSize={18} {...draw} />
                   <Bar dataKey="delivered" name="Delivered" hide={hidden.has('delivered')} fill={C.delivered} radius={[4, 4, 0, 0]} maxBarSize={18} {...draw} />
+                  {cmp && <Bar dataKey="prev_placed" name="Placed (compared)" hide={hidden.has('prev_placed')} fill={C.prevBar} radius={[2, 2, 0, 0]} maxBarSize={4} {...draw} />}
+                  {cmp && <Bar dataKey="prev_delivered" name="Delivered (compared)" hide={hidden.has('prev_delivered')} fill={C.prevProfit} radius={[2, 2, 0, 0]} maxBarSize={4} {...draw} />}
                 </BarChart>
               </ResponsiveContainer>)}
             </ChartCard>
@@ -202,7 +194,7 @@ export default function Dashboard() {
           <div className="nx-a-stagger grid gap-4 xl:grid-cols-2">
             <ChartCard
               title="Profit per product"
-              hint={`Delivered in the ${rangeLabel} (the chart range): revenue − units × real cost per unit (base cost + product ads).`}
+              hint="Delivered in the range: revenue − units × real cost per unit (base cost + product ads)."
               columns={[['name', 'Product'], ['units', 'Units'], ['revenue', 'Revenue', money], ['cogs', 'Base cost', money], ['adCost', 'Ads in cost', money], ['profit', 'Profit', money]]}
               rows={products}
               height={products.length ? 'h-64 md:h-72' : 'h-24'}
@@ -228,7 +220,7 @@ export default function Dashboard() {
               title="Where your revenue goes"
               hint="Base cost + product ads + shipping + general ads + profit = revenue."
               legend={[['cogs', 'Base cost', C.cogs], ['adCost', 'Product ads', C.adCost], ['shipping', 'Shipping', C.shipping], ['ads', 'General ads', C.ads], ['profit', 'Profit (white, blue outline)', C.revenue, 'outline']]}
-              columns={[['name', 'Date'], ['cogs', 'Base cost', money], ['adCost', 'Product ads', money], ['shipping', 'Shipping', money], ['ads', 'General ads', money], ['profit', 'Profit', money]]}
+              columns={[['full', 'Date'], ['cogs', 'Base cost', money], ['adCost', 'Product ads', money], ['shipping', 'Shipping', money], ['ads', 'General ads', money], ['profit', 'Profit', money]]}
               rows={rows}
             >
               {(hidden) => (<ResponsiveContainer width="100%" height="100%">
@@ -246,7 +238,8 @@ export default function Dashboard() {
             </ChartCard>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <h2 className="-mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">Fixed periods (not the range above)</h2>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-fixed-periods>
             <Snapshot title="Today" k={data.kpis.today} />
             <Snapshot title="This week" k={data.kpis.week} />
             <Snapshot title="This month" k={data.kpis.month} />
@@ -266,11 +259,11 @@ export default function Dashboard() {
               <li>Costs use <b>today&apos;s</b> values for every order, old ones too. Orders are never rewritten; a deleted product uses the cost saved on its orders.</li>
             </ul>
           </details>
-        </>
+        </div>
       )}
 
       {/* more charts for a date range (Task 5d) */}
-      <ChartsPanel />
+      <ChartsPanel range={r} />
 
       {/* batch profit (all time) per product: the Task 2 definitions */}
       <BatchSection />

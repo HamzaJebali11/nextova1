@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import { optimizeImg } from '../../lib/image'
-import { blankCombo, combinationsOf, fromOldVariants } from './optionsForm'
+import { blankCombo, combinationsOf, fromOldVariants, packRow } from './optionsForm'
+import OptionBundles from './OptionBundles'
 
 const inputCls = 'w-full rounded-lg border px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 const cellCls = 'w-full min-w-[4.5rem] rounded-md border px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-gray-900'
@@ -12,11 +13,11 @@ const r2 = (n) => Math.round(n * 100) / 100
 // With 2 types every Size x Color pair gets a row (stock, price, on/off, cost). With 1 type: one row per value,
 // like the older variant list. Nothing is saved until "Save product"; removing a value that has stock or
 // open orders always asks first.
-export default function ProductOptions({ f, setF, productId, images, basePrice }) {
+export default function ProductOptions({ f, setF, productId, images, basePrice, baseCost }) {
   const types = f.optionTypes
   const [usage, setUsage] = useState({}) // open orders per combination name (read only)
   const [draft, setDraft] = useState({}) // the "add a value" text of each type
-  const [bulk, setBulk] = useState({ stock: '', price: '', value: '', valuePrice: '' })
+  const [bulk, setBulk] = useState({ stock: '', price: '', value: '', valuePrice: '', bundleFrom: '' })
 
   useEffect(() => {
     if (!productId) return
@@ -110,6 +111,24 @@ export default function ProductOptions({ f, setF, productId, images, basePrice }
   const totalStock = combos.reduce((n, c) => n + (Number(rowOf(c.name).stock) || 0), 0)
   const onStock = on.reduce((n, c) => n + (Number(rowOf(c.name).stock) || 0), 0)
   const prices = on.map((c) => (Number(rowOf(c.name).price) > 0 ? Number(rowOf(c.name).price) : Number(basePrice) || 0))
+  // bundles helpers: every combination with its own price can have its own bundles
+  const priced = combos.filter((c) => Number(rowOf(c.name).price) > 0)
+  const withBundles = priced.filter((c) => (rowOf(c.name).packs || []).some((r) => String(r.qty).trim() !== ''))
+  const bundleSource = withBundles.find((c) => c.name === bulk.bundleFrom) ? bulk.bundleFrom : withBundles[0]?.name || ''
+  // the same quantities for every priced combination: a price already typed for that quantity is kept, else empty
+  function sameQuantities() {
+    const src = (rowOf(bundleSource).packs || []).filter((r) => String(r.qty).trim() !== '')
+    setAll(priced.map((c) => c.name).filter((n) => n !== bundleSource), (row) => ({
+      packs: src.map((s) => packRow({ ...(row.packs || []).find((r) => Number(r.qty) === Number(s.qty)), qty: s.qty, price: (row.packs || []).find((r) => Number(r.qty) === Number(s.qty))?.price ?? '' })),
+    }))
+  }
+  // quantities AND prices of one combination copied to every priced combination ("fill all combinations")
+  function fillAll() {
+    const src = (rowOf(bundleSource).packs || []).filter((r) => String(r.qty).trim() !== '')
+    const names = priced.map((c) => c.name).filter((n) => n !== bundleSource)
+    if (names.some((n) => (rowOf(n).packs || []).length) && !window.confirm('Replace the bundles of the other priced options with these? Nothing is saved until you press Save.')) return
+    setAll(names, () => ({ packs: src.map((s) => packRow(s)) }))
+  }
   const allValues = types.flatMap((t, ti) => t.values.filter((v) => v.en.trim()).map((v) => ({ ti, en: v.en.trim(), label: `${t.name.en || 'Type'}: ${v.en.trim()}` })))
 
   return (
@@ -208,6 +227,22 @@ export default function ProductOptions({ f, setF, productId, images, basePrice }
             )}
           </div>
 
+          {priced.length > 1 && (
+            <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 p-2 text-sm" data-bundle-bulk>
+              <span className="font-medium">Bundles</span>
+              {withBundles.length ? (
+                <>
+                  <label className="flex items-center gap-1">from
+                    <select className="max-w-[14rem] rounded-md border bg-white px-2 py-1 text-sm" value={bundleSource} onChange={(e) => setBulk((b) => ({ ...b, bundleFrom: e.target.value }))}>
+                      {withBundles.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" onClick={sameQuantities} className="rounded-md border bg-white px-2 py-1 hover:bg-gray-100" data-bundle-same-qty>Use the same bundle quantities for all options</button>
+                  <button type="button" onClick={fillAll} className="rounded-md border bg-white px-2 py-1 hover:bg-gray-100" data-bundle-fill-all>{types.length > 1 ? 'Fill all combinations' : 'Copy to all options'} (quantities and prices)</button>
+                </>
+              ) : <span className="text-xs text-gray-500">Add bundles to one option below, then copy them to the others here.</span>}
+            </div>
+          )}
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-xs text-gray-600">
@@ -224,7 +259,8 @@ export default function ProductOptions({ f, setF, productId, images, basePrice }
                 {combos.map((c) => {
                   const row = rowOf(c.name)
                   return (
-                    <tr key={c.name} className={`border-t ${row.enabled === false ? 'bg-gray-50 text-gray-400' : ''}`}>
+                    <Fragment key={c.name}>
+                    <tr className={`border-t ${row.enabled === false ? 'bg-gray-50 text-gray-400' : ''}`}>
                       <td className="whitespace-nowrap p-2 font-medium">
                         {c.name}
                         {!f.combos[c.name] && <span className="ms-1 rounded bg-blue-50 px-1 text-[10px] font-semibold text-accent">new</span>}
@@ -238,6 +274,18 @@ export default function ProductOptions({ f, setF, productId, images, basePrice }
                       <td className="p-1"><input type="number" min="0" step="0.01" aria-label={`${c.name} old price`} className={cellCls} value={row.compareAtPrice} onChange={(e) => setCombo(c.name, { compareAtPrice: e.target.value })} /></td>
                       <td className="p-1"><input type="number" min="0" step="0.01" aria-label={`${c.name} cost`} placeholder="product" className={cellCls} value={row.cost} onChange={(e) => setCombo(c.name, { cost: e.target.value })} /></td>
                     </tr>
+                    {/* this combination's own bundles (only with its own price) */}
+                    <tr className={row.enabled === false ? 'bg-gray-50' : ''}>
+                      <td colSpan={6} className="px-2 pb-2">
+                        {/* stays in view while the wide table scrolls sideways on phones */}
+                        <div className="sticky start-2 max-w-[calc(100vw-4.5rem)] sm:max-w-none">
+                        <OptionBundles name={c.name} unit={row.price} cost={row.cost !== '' ? row.cost : baseCost} rows={row.packs || []}
+                          onChange={(packs) => setCombo(c.name, { packs })}
+                          others={combos.filter((o) => o.name !== c.name).map((o) => ({ name: o.name, rows: rowOf(o.name).packs || [] }))} />
+                        </div>
+                      </td>
+                    </tr>
+                    </Fragment>
                   )
                 })}
               </tbody>
@@ -248,8 +296,8 @@ export default function ProductOptions({ f, setF, productId, images, basePrice }
             {prices.length > 0 && <> · Price <b>QAR {r2(Math.min(...prices))}</b>{Math.min(...prices) !== Math.max(...prices) && <> – <b>QAR {r2(Math.max(...prices))}</b></>}</>}
           </p>
           <p className="mt-1 text-xs text-gray-500">
-            Empty price = the product price (and the pack offers). A combination with its own price is sold at that price for every
-            quantity (pack prices are for the product price). Empty cost = the product cost.
+            Empty price = the product price (and the product packs). A combination with its own price is sold at that price, with its
+            OWN bundles when you add some (the product packs are for the product price). A bundle's cost = pieces × this option's cost. Empty cost = the product cost.
           </p>
         </div>
       )}
