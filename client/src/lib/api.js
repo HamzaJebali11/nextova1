@@ -47,5 +47,9 @@ export async function api(path, { method = 'GET', body } = {}) {
     err.network = true
     throw err
   }
+  // an order you registered, edited or changed (admin): the numbers on screen (conversion rate...) fetch again at once
+  if (method !== 'GET' && token && /^\/(orders|manual-orders)(\/|\?|$)/.test(path)) {
+    try { window.dispatchEvent(new Event('nx:numbers-changed')) } catch { /* old browser */ }
+  }
   return data
 }

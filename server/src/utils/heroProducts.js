@@ -7,7 +7,7 @@ import { hasOptionTypes, isOn, priceRange } from './options.js'
 // Only visible (isActive) products that can really be bought now: a product with option types needs a
 // switched-on combination with stock; other products need stock > 0 (same as the storefront).
 const MAX = 5
-const FIELDS = 'name slug price compareAtPrice images stock isActive createdAt soldCount bestSeller ratingAvg ratingCount optionTypes variants.price variants.enabled variants.stock'
+const FIELDS = 'name slug price bundleOnly compareAtPrice images stock isActive createdAt soldCount bestSeller ratingAvg ratingCount optionTypes variants.price variants.enabled variants.stock'
 
 const inStock = (p) => (hasOptionTypes(p)
   ? (p.variants || []).some((v) => isOn(v) && (Number(v.stock) || 0) > 0)
@@ -16,14 +16,15 @@ const inStock = (p) => (hasOptionTypes(p)
 // only what the card needs (no cost, no stock numbers)
 function view(p, best) {
   const { min, max } = priceRange(p)
-  const ranged = min !== max // "From QAR X": no old price, like the product cards
+  // "From QAR X": no old price, like the product cards (bundle-only: always "From" the cheapest bundle)
+  const ranged = min !== max || p.bundleOnly === true
   const old = !ranged && Number(p.compareAtPrice) > Number(p.price) ? Number(p.compareAtPrice) : null
   return {
     id: String(p._id),
     slug: p.slug,
     name: { en: p.name?.en || '', ar: p.name?.ar || '' },
     image: p.images?.[0]?.url || null,
-    price: ranged ? min : p.price,
+    price: p.bundleOnly === true ? p.price : ranged ? min : p.price,
     from: ranged,
     oldPrice: old,
     savePct: old ? Math.round((1 - p.price / old) * 100) : 0,

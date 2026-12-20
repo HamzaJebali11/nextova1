@@ -10,7 +10,8 @@ import { httpError } from '../../utils/httpError.js'
 import { protect } from '../../middleware/auth.js'
 import { sendOrderEmail } from '../../utils/mailer.js'
 import { MAX_LINE } from '../../utils/pricing.js'
-import { isPooled, priceOrderRows, giftQuantities, deliveryFeeFor } from '../../utils/orderPricing.js'
+import { isPooled, priceOrderRows, giftQuantities, deliveryFeeFor, isBundleOnly, bundleSnapshot, qtyRuleProblem } from '../../utils/orderPricing.js'
+import { bundleFor } from '../../utils/pricing.js'
 import { reserveStock, releaseStock } from '../../utils/stock.js'
 import { comboDetails, comboProblem, ownCost } from '../../utils/options.js'
 import { withRealCost } from '../../utils/realCost.js'
@@ -21,6 +22,7 @@ import { orderFlags, isFlagged, FLAGGED } from '../../utils/orderFlags.js'
 import { OVERDUE_MS } from '../../utils/deliveryRoute.js'
 import { isActive, isLimited, reserveAddon, releaseAddon, retakeAddon, missingChoice, MAX_ADDON_QTY, MAX_ADDONS } from '../../utils/addons.js'
 import { parseRange, rangeInfo } from '../../utils/dateRange.js'
+import { notifyNewOrder } from '../push/push.service.js'
 
 const router = Router()
 
@@ -48,7 +50,9 @@ const createSchema = z.object({
   items: z.array(z.object({
     productId: z.string().length(24),
     variantName: z.string().max(100).optional(),
-    qty: z.number().int().min(1).max(MAX_LINE),
+    qty: z.number().int().min(1).max(MAX_LINE), // bundle-only products: the NUMBER OF BUNDLES
+    // bundle-only products: the size of the bundle chosen (it must be one of the product's / option's bundles)
+    bundle: z.number().int().min(1).max(MAX_LINE).optional(),
     // paid add-ons for this line: only the id and quantity are used (price and name always come from the database)
     addons: z.array(z.object({
       id: z.string().regex(/^[a-f0-9]{24}$/i),
@@ -58,7 +62,7 @@ const createSchema = z.object({
     declined: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).max(MAX_ADDONS).optional(),
   })).min(1).max(30),
   offer: z.boolean().optional(), // the "leaving" discount (only works if you switched it on)
-  source: z.enum(['website', 'whatsapp']).default('website'),
+  source: z.enum(['website', 'whatsapp']).optional(), // accepted for older pages, ignored (always 'website')
   utm: z.object({
     source: z.string().max(100).optional(), medium: z.string().max(100).optional(), campaign: z.string().max(150).optional(),
   }).optional(),
@@ -147,6 +151,12 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
         }
         if (isActive(a)) declined.push(a)
       }
+      // bundle-only products: the bundle must belong to this product / option (sold only in bundles); a bundle sent for
+      // any other product is refused (the cart is older than a change of the product)
+      if (isBundleOnly(product) ? !bundleFor(product, variant, it.bundle) : it.bundle !== undefined) {
+        throw httpError(400, `This offer of ${product.name.en} is no longer available. Please choose it again on the product page.`,
+          `هذا العرض من ${product.name.ar || product.name.en} لم يعد متوفراً. يرجى اختياره مرة أخرى من صفحة المنتج.`)
+      }
       // an option with its own price is priced alone with its own bundles (none = its price × quantity)
       return { it, product, variant, pooled: isPooled(variant), extras, declined }
     })
@@ -169,34 +179,41 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
       }
     }
 
-    // 2) lines of the same product share the pack offers (1 red + 1 blue counts as 2 for "2 packs")
-    const allQty = {}
-    for (const r of rows) {
-      const id = String(r.product._id)
-      allQty[id] = (allQty[id] || 0) + r.it.qty
-    }
-    // "Maximum pieces per order" (Settings; 0 = only the stock limits it), per product, all its options together
-    const perOrder = Number(settings.maxPerOrder ?? 10)
-    if (perOrder > 0) {
-      for (const [id, q] of Object.entries(allQty)) {
-        if (q > perOrder) {
-          const p = byId.get(id)
-          throw httpError(400, `You can order at most ${perOrder} pieces of ${p.name.en} in one order.`,
-            `يمكنك طلب ${perOrder} قطع كحد أقصى من ${p.name.ar || p.name.en} في الطلب الواحد.`)
-        }
-      }
-    }
     // the price ALWAYS comes from the database (any price in the request is ignored): utils/orderPricing.js
-    const priced = priceOrderRows(rows.map((r) => ({ product: r.product, variant: r.variant, qty: r.it.qty })))
+    const priced = priceOrderRows(rows.map((r) => ({ product: r.product, variant: r.variant, qty: r.it.qty, bundle: r.it.bundle })))
+
+    // 2) lines of the same product share the pack offers (1 red + 1 blue counts as 2 for "2 packs").
+    // allQty = PIECES of each product (bundle lines: pieces included × bundles): free gifts and the stock use pieces
+    const allQty = {}
+    for (const [k, r] of rows.entries()) {
+      const id = String(r.product._id)
+      allQty[id] = (allQty[id] || 0) + (priced[k].bundle ? priced[k].pieces : r.it.qty)
+    }
+    // anti-spam quantity rule (utils/pricing.js, the same rule as the shop and the cart): "Maximum pieces per order"
+    // (per product, all its options together) for the pieces a customer builds; your packs / bundles are always allowed,
+    // at most "Maximum bundles of the same pack per order" of each. Checked on the database product, never the browser.
+    const tooMany = qtyRuleProblem(rows.map((r) => ({ product: r.product, variant: r.variant, qty: r.it.qty, bundle: r.it.bundle })), settings, byId)
+    if (tooMany) {
+      const p = byId.get(tooMany.product)
+      const ar = p.name.ar || p.name.en
+      if (tooMany.code === 'bundles') {
+        throw httpError(400, `You can order at most ${tooMany.cap} of the same bundle of ${p.name.en} in one order. For bigger orders please contact us on WhatsApp.`,
+          `يمكنك طلب ${tooMany.cap} كحد أقصى من نفس العرض من ${ar} في الطلب الواحد. للطلبات الأكبر يرجى التواصل معنا عبر واتساب.`)
+      }
+      throw httpError(400, `You can order at most ${tooMany.limit} pieces of ${p.name.en} in one order (the bundles on the product page are always allowed). For bigger orders please contact us on WhatsApp.`,
+        `يمكنك طلب ${tooMany.limit} قطع كحد أقصى من ${ar} في الطلب الواحد (العروض في صفحة المنتج متاحة دائماً). للطلبات الأكبر يرجى التواصل معنا عبر واتساب.`)
+    }
 
     // 3) reserve stock and build the order lines (price always comes from the database)
     for (const [k, r] of rows.entries()) {
-      if (!(await reserveStock(r.product._id, r.variant?.name, r.it.qty))) {
+      // pieces that leave the stock: bundle lines = pieces included × number of bundles
+      const pieces = priced[k].bundle ? priced[k].pieces : r.it.qty
+      if (!(await reserveStock(r.product._id, r.variant?.name, pieces))) {
         const ar = comboDetails(r.product, r.variant).variantNameAr || r.variant?.name
         throw httpError(409, `Sorry, ${r.product.name.en}${r.variant ? ` (${r.variant.name})` : ''} is out of stock`,
           `عذراً، ${r.product.name.ar || r.product.name.en}${r.variant ? ` (${ar})` : ''} غير متوفر حالياً`)
       }
-      reserved.push({ id: r.product._id, variantName: r.variant?.name, qty: r.it.qty })
+      reserved.push({ id: r.product._id, variantName: r.variant?.name, qty: pieces })
       // add-ons with a limited stock are taken together with the product (all or nothing: see the catch below)
       const addons = []
       for (const x of r.extras) {
@@ -220,12 +237,14 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
         name: r.product.name.en,
         variantName: r.variant?.name,
         ...comboDetails(r.product, r.variant), // options [{ type, value }] + Arabic name (products with option types)
-        price: priced[k].unit,
+        // bundle lines: the price PER PIECE (bundle price ÷ pieces included), so price × qty = the bundles' total
+        price: priced[k].bundle ? priced[k].perPiece : priced[k].unit,
         autoPrice: priced[k].auto, // the automatic price of the whole line (snapshot)
         ...(priced[k].pack ? { pack: priced[k].pack } : {}), // the bundle used (snapshot), e.g. "3-pack + 1 piece"
-        // a combination with its own cost uses it; otherwise the product cost, exactly as before
+        ...(priced[k].bundle ? { bundle: bundleSnapshot(priced[k].bundle, r.it.qty) } : {}), // never recalculated
+        // a combination with its own cost uses it; otherwise the product cost, exactly as before (cost is PER PIECE)
         cost: ownCost(r.variant) ?? (r.product.costPrice || 0),
-        qty: r.it.qty,
+        qty: pieces,
         image: r.variant?.image || r.product.images?.[0]?.url,
       })
     }
@@ -276,7 +295,9 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
       customer: data.customer, items: lines, subtotal, discount, couponCode, deliveryFee,
       ...(addonsTotal > 0 || lines.some((l) => l.addons) ? { addonsTotal } : {}),
       total: r2(afterDiscount + addonsTotal + deliveryFee), shippingCost: Number(settings.shippingCostPerOrder) || 0,
-      source: data.source, ip: req.ip,
+      // an order placed on the website is always a website order: a "source" sent by the browser is ignored (it could
+      // otherwise pass a website order off as a WhatsApp / manual one in the conversion rate)
+      source: 'website', ip: req.ip,
       utm: data.utm || (data.attribution && {
         source: data.attribution.source, medium: data.attribution.medium, campaign: data.attribution.campaign,
       }),
@@ -299,6 +320,7 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
   }
 
   sendOrderEmail(order, settings).catch((e) => console.error('Order email error:', e.message))
+  notifyNewOrder(order) // web push to the admin's phone: fire and forget (never delays or breaks the order)
   res.status(201).json({ orderNumber: order.orderNumber, total: order.total })
 }))
 
@@ -541,12 +563,19 @@ export async function applyStatus(order, status, note, opts = {}) {
   if (status === 'returned' && !FAIL_REASONS.includes(reason)) throw httpError(400, 'Choose why the delivery failed')
   const released = releasedNow(order)
   const toClosed = CLOSED.includes(status)
+  // stock moved by THIS change (undone if the order was edited in the meantime: see the save below)
+  const moved = []
 
   if (toClosed && order.stockTaken !== false && !released && restock) {
     for (const it of order.items) {
       if (!it.product) continue
       await releaseStock(it.product, it.variantName, it.qty) // put items back
-      for (const a of it.addons || []) if (a.tracked) await releaseAddon(it.product, a.addon, a.qty) // and their add-ons
+      moved.push({ back: true, product: it.product, variantName: it.variantName, qty: it.qty })
+      for (const a of it.addons || []) {
+        if (!a.tracked) continue
+        await releaseAddon(it.product, a.addon, a.qty) // and their add-ons
+        moved.push({ back: true, product: it.product, addon: a.addon, qty: a.qty })
+      }
     }
     order.stockReleased = true
   }
@@ -577,6 +606,7 @@ export async function applyStatus(order, status, note, opts = {}) {
         if (got === 'taken') taken.push({ product: it.product, addon: a.addon, qty: a.qty })
       }
     }
+    moved.push(...taken)
     order.stockReleased = false
   }
   if (toClosed && order.stockReleased === undefined) order.stockReleased = released
@@ -593,7 +623,24 @@ export async function applyStatus(order, status, note, opts = {}) {
   order.status = status
   order.deliveredAt = status === 'delivered' ? new Date() : undefined
   order.statusHistory.push({ status, note: [note, label].filter(Boolean).join(' · ') || undefined, by })
-  await order.save()
+  // saved only if the order was not edited since it was loaded (Edit order changes the lines and their stock):
+  // otherwise the stock moved above is put back as it was and the change is refused ("reload")
+  order.$where = { editVersion: order.editVersion > 0 ? order.editVersion : { $in: [null, 0] } }
+  try {
+    await order.save()
+  } catch (e) {
+    // edited meanwhile: the save filter (editVersion) matched nothing; Mongoose names it VersionError when the
+    // status history array was changed too, DocumentNotFoundError otherwise
+    if (e?.name !== 'DocumentNotFoundError' && e?.name !== 'VersionError') throw e
+    for (const m of moved.reverse()) {
+      if (m.back) {
+        if (m.addon) await retakeAddon(m.product, m.addon, m.qty)
+        else await reserveStock(m.product, m.variantName, m.qty)
+      } else if (m.addon) await releaseAddon(m.product, m.addon, m.qty)
+      else await releaseStock(m.product, m.variantName, m.qty)
+    }
+    throw httpError(409, `${order.orderNumber} was edited a moment ago. Reload it and change the status again.`)
+  }
 }
 
 const statusBody = z.object({

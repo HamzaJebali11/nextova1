@@ -11,6 +11,8 @@ import QuickSearch from './components/QuickSearch'
 import { pageIn, SPRING, DUR, EASE } from './motion'
 import AlertsBell from './components/AlertsBell'
 import { usePageMeta } from '../lib/seo'
+import SoundBanner from './components/SoundBanner'
+import { refreshPush, setIconBadge } from './lib/push'
 
 export default function AdminLayout() {
   const { admin, logout } = useAuth()
@@ -19,9 +21,13 @@ export default function AdminLayout() {
   const [counts, setCounts] = useState({})
   const [drawer, setDrawer] = useState(false)
 
+  // the red circles; the Home Screen icon badge shows the SAME number as "Orders" (one server count)
   const loadCounts = useCallback(() => {
-    api('/counts').then(setCounts).catch(() => {})
+    api('/counts').then((c) => { setCounts(c); setIconBadge(c?.orders ?? 0) }).catch(() => {})
   }, [])
+
+  // a push subscription the browser renewed by itself is sent to the server again (nothing is asked here)
+  useEffect(() => { refreshPush() }, [])
 
   // refresh every 30 seconds, when you come back to the tab, and when you change page
   useEffect(() => {
@@ -112,6 +118,7 @@ export default function AdminLayout() {
         </aside>
 
         <div className="min-w-0 flex-1">
+          <SoundBanner />
           {/* Phones: top bar with the menu button (the same grouped menu in a drawer) */}
           <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b bg-white px-3 py-2 md:hidden print:hidden">
             <button ref={burger} type="button" onClick={() => { setDrawerFor(pathname); setDrawer(true) }} aria-label="Open the menu" aria-expanded={drawer} aria-controls="nx-admin-drawer"

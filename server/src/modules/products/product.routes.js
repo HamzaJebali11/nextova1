@@ -18,7 +18,7 @@ import rateLimit from 'express-rate-limit'
 import { heroProducts } from '../../utils/heroProducts.js'
 import { batchReport } from '../../utils/batch.js'
 import { addonsProblem } from '../../utils/addons.js'
-import { optionPacksProblem } from '../../utils/pricing.js'
+import { optionPacksProblem, bundleOnlyProblem, bundlesProblem, cheapestBundle, MAX_BUNDLE_DESC } from '../../utils/pricing.js'
 
 // the add-ons as they are saved (only the known fields; an existing add-on keeps its id, so carts keep working)
 const optText = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : undefined)
@@ -218,6 +218,7 @@ router.get('/search', asyncHandler(async (req, res) => {
   const limit = Math.min(8, Math.max(1, Number(req.query.limit) || 6))
   const view = (p) => ({
     _id: p._id, slug: p.slug, name: p.name, price: p.price, compareAtPrice: p.compareAtPrice,
+    ...(p.bundleOnly === true ? { bundleOnly: true } : {}), // "Bundles from QAR X" (its price = the cheapest bundle)
     // products with option types: lowest / highest combination price ("From QAR X" when they differ)
     priceMin: priceRange(p).min, priceMax: priceRange(p).max,
     image: p.images?.[0]?.url, inStock: (p.stock || 0) > 0,
@@ -227,7 +228,7 @@ router.get('/search', asyncHandler(async (req, res) => {
   let popular = []
   if (found.length === 0) {
     popular = (await Product.find({ isActive: true, stock: { $gt: 0 } }).sort({ soldCount: -1 }).limit(limit)
-      .select('name slug price compareAtPrice images stock ratingAvg ratingCount optionTypes variants.price variants.enabled').lean()).map(view)
+      .select('name slug price bundleOnly compareAtPrice images stock ratingAvg ratingCount optionTypes variants.price variants.enabled').lean()).map(view)
   }
   res.set('Cache-Control', 'public, max-age=60')
   res.json({ q, items: await markBestSellers(found), popular: await markBestSellers(popular) })
@@ -297,7 +298,7 @@ function variantCostProblem(body) {
 // shared rule (utils/pricing.js optionPacksProblem: whole quantities 2-100, prices with 2 decimals, no repeats, at most 10,
 // not dearer than the pieces one by one unless "allow a higher price" is ticked). Strings, arrays, objects, NaN,
 // Infinity and unknown fields are refused.
-function variantsProblem(body) {
+function variantsProblem(body, bundleOnly = false) {
   const list = body?.variants
   if (list === undefined) return null
   if (!Array.isArray(list) || list.length > 500) return 'The option list is not valid'
@@ -307,43 +308,93 @@ function variantsProblem(body) {
     if (p !== undefined && p !== null && p !== '' && (typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 100000)) {
       return `Price of "${v.name.slice(0, 60)}": enter an amount from 0 to 100,000 (or leave it empty)`
     }
-    const bad = optionPacksProblem(v.name, p, v.packs)
+    // bundle-only products: the option's bundles are full prices of their own (checked by bundlesProblem below)
+    const bad = bundleOnly ? bundlesProblem(v.name, v.packs) : optionPacksProblem(v.name, p, v.packs)
     if (bad) return bad
   }
   return null
 }
 
 // what is saved of the option bundles: only the known fields; none = no field at all (older products stay as they are)
-const cleanText = (s) => (typeof s === 'string' && s.trim() ? s.trim().slice(0, 40) : undefined)
-function cleanVariantPacks(list) {
+const cleanText = (s, max = 40) => (typeof s === 'string' && s.trim() ? s.trim().slice(0, max) : undefined)
+// one bundle as saved: label, and for a bundle-only product its description and pieces included (when not = qty)
+function cleanPack(p, bundleOnly) {
+  const desc = { en: cleanText(p.desc?.en, MAX_BUNDLE_DESC), ar: cleanText(p.desc?.ar, MAX_BUNDLE_DESC) }
+  return {
+    qty: p.qty, price: p.price,
+    ...(cleanText(p.badge?.en) || cleanText(p.badge?.ar) ? { badge: { en: cleanText(p.badge?.en), ar: cleanText(p.badge?.ar) } } : {}),
+    ...(p.allowHigher === true ? { allowHigher: true } : {}),
+    ...(desc.en || desc.ar ? { desc } : {}),
+    ...(bundleOnly && Number.isInteger(p.pieces) && p.pieces !== p.qty ? { pieces: p.pieces } : {}),
+  }
+}
+function cleanVariantPacks(list, bundleOnly) {
   return list.map((v) => {
     const { packs, ...rest } = v
     if (!Array.isArray(packs) || !packs.length) return rest
-    return {
-      ...rest,
-      packs: [...packs].sort((a, b) => a.qty - b.qty).map((p) => ({
-        qty: p.qty, price: p.price,
-        ...(cleanText(p.badge?.en) || cleanText(p.badge?.ar) ? { badge: { en: cleanText(p.badge?.en), ar: cleanText(p.badge?.ar) } } : {}),
-        ...(p.allowHigher === true ? { allowHigher: true } : {}),
-      })),
-    }
+    return { ...rest, packs: [...packs].sort((a, b) => a.qty - b.qty).map((p) => cleanPack(p, bundleOnly)) }
   })
+}
+
+// the product packs of a normal product: whole quantities from 2 (1 piece = the price), a price of 0 or more, an optional
+// label (40) and description (120); "pieces included" is only for bundle-only products (dropped otherwise)
+function productPacksProblem(packs) {
+  if (packs === undefined || packs === null) return null
+  if (!Array.isArray(packs) || packs.length > 20) return 'The pack offers are not valid'
+  for (const p of packs) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return 'A pack offer is not valid'
+    if (typeof p.qty !== 'number' || !Number.isInteger(p.qty) || p.qty < 2 || p.qty > 1000) return 'Pack offers: the quantity must be a whole number from 2 to 1000'
+    if (typeof p.price !== 'number' || !Number.isFinite(p.price) || p.price < 0 || p.price > 100000) return `Pack of ${p.qty}: enter a price from 0 to 100,000`
+    for (const k of ['en', 'ar']) {
+      const d = p.desc?.[k]
+      if (d !== undefined && d !== null && (typeof d !== 'string' || d.length > MAX_BUNDLE_DESC)) return `Pack of ${p.qty}: the description must be text of at most ${MAX_BUNDLE_DESC} characters`
+    }
+  }
+  return null
+}
+
+// SOLD IN BUNDLES ONLY: checks the bundles of the product as it will be after saving (the body over the saved product)
+// and sets the product price to the cheapest bundle (cards, sorting and "From QAR X"; never 0). Returns a message or null.
+function bundleRules(body, current) {
+  if (body.bundleOnly !== undefined && typeof body.bundleOnly !== 'boolean') return 'Sold in bundles only: not valid'
+  const on = body.bundleOnly !== undefined ? body.bundleOnly : current?.bundleOnly === true
+  if (!on) return productPacksProblem(body.packs)
+  const next = {
+    bundleOnly: true,
+    packs: body.packs !== undefined ? body.packs : current?.packs || [],
+    variants: body.variants !== undefined ? body.variants : current?.variants || [],
+  }
+  const bad = bundleOnlyProblem(next)
+  if (bad) return bad
+  body.price = cheapestBundle(next)
+  return null
+}
+
+// "Maximum bundles of the same pack per order" of this product: empty (null) = the store's number, else a whole number 1-20
+function maxBundlesProblem(body) {
+  const v = body.maxBundles
+  if (v === undefined || v === null) return null
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 20 ? null : 'Maximum bundles of the same pack: a whole number from 1 to 20, or empty'
 }
 
 // fields the product form never sends: an operator ($set, $inc…), a dotted path or a counter in the body is dropped
 const NEVER = new Set(['_id', '__v', 'createdAt', 'updatedAt', 'soldCount', 'ratingAvg', 'ratingCount'])
-function cleanBody(body) {
+function cleanBody(body, bundleOnly = false) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(400, 'Invalid product')
   const out = {}
   for (const [k, v] of Object.entries(body)) if (!k.startsWith('$') && !k.includes('.') && !NEVER.has(k)) out[k] = v
-  if (Array.isArray(out.variants)) out.variants = cleanVariantPacks(out.variants)
+  if (Array.isArray(out.variants)) out.variants = cleanVariantPacks(out.variants, bundleOnly)
+  if (Array.isArray(out.packs)) out.packs = [...out.packs].sort((a, b) => a.qty - b.qty).map((p) => cleanPack(p, bundleOnly))
   return out
 }
 
 router.post('/', protect, asyncHandler(async (req, res) => {
-  const bad = variantsProblem(req.body) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) throw httpError(400, 'Invalid product')
+  const bundleOnly = req.body.bundleOnly === true
+  const bad = variantsProblem(req.body, bundleOnly) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
+    || bundleRules(req.body, null) || maxBundlesProblem(req.body)
   if (bad) throw httpError(400, bad)
-  const body = cleanBody(req.body)
+  const body = cleanBody(req.body, bundleOnly)
   const slug = await uniqueSlug(Product, body.slug || body.name?.en)
   if (Array.isArray(body.addons)) body.addons = body.addons.length ? cleanAddons(body.addons) : undefined
   else delete body.addons
@@ -354,9 +405,14 @@ router.post('/', protect, asyncHandler(async (req, res) => {
 
 router.put('/:id', protect, asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Product not found' })
-  const bad = variantsProblem(req.body) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) throw httpError(400, 'Invalid product')
+  const current = await Product.findById(req.params.id).select('bundleOnly packs variants').lean()
+  if (!current) return res.status(404).json({ message: 'Product not found' })
+  const bundleOnly = req.body.bundleOnly !== undefined ? req.body.bundleOnly === true : current.bundleOnly === true
+  const bad = variantsProblem(req.body, bundleOnly) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
+    || bundleRules(req.body, current) || maxBundlesProblem(req.body)
   if (bad) throw httpError(400, bad)
-  const update = cleanBody(req.body)
+  const update = cleanBody(req.body, bundleOnly)
   // add-ons are only sent by the form when the product has (or had) some: other products are saved as before
   if (Array.isArray(update.addons)) update.addons = cleanAddons(update.addons)
   else delete update.addons

@@ -5,34 +5,12 @@ import { ShoppingBag, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import { SPRING } from '../motion'
 import { FlagChips } from './OrderFlags'
+import { announceOrders } from '../lib/orderSound'
+import { pushOnHere } from '../lib/push'
 
 const POLL_MS = 15000
 const SHOW_MS = 6000
 const MAX = 3
-
-// a soft two-note chime (Web Audio: no sound file to download)
-function chime() {
-  try {
-    const Ctx = window.AudioContext || window.webkitAudioContext
-    if (!Ctx) return
-    const ctx = new Ctx()
-    ;[[660, 0], [880, 0.16]].forEach(([freq, at]) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'sine'
-      osc.frequency.value = freq
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime + at)
-      gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + at + 0.02)
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.35)
-      osc.connect(gain).connect(ctx.destination)
-      osc.start(ctx.currentTime + at)
-      osc.stop(ctx.currentTime + at + 0.4)
-    })
-    setTimeout(() => ctx.close(), 1000)
-  } catch {
-    // the browser may block sound until you click somewhere in the admin once
-  }
-}
 
 function Toast({ t, onClose, onOpen }) {
   // each toast keeps its own 6 s, even when other toasts arrive and the list re-renders
@@ -65,19 +43,17 @@ function Toast({ t, onClose, onOpen }) {
   )
 }
 
-// New website orders while the admin is open: a toast at the top (up to 3), optional chime,
+// New website orders while the admin is open: a toast at the top (up to 3), the order sound (lib/orderSound.js),
 // and onNew(n) so the layout can show "(n) New order" in the tab title.
 export default function OrderToasts({ onNew }) {
   const navigate = useNavigate()
   const [toasts, setToasts] = useState([])
   const cursor = useRef(null)
-  const sound = useRef(false)
   const onNewRef = useRef(onNew)
   useEffect(() => { onNewRef.current = onNew })
 
   useEffect(() => {
     let stopped = false
-    api('/settings/admin').then((s) => { sound.current = !!s.orderSound }).catch(() => {})
     // start from the server's "now": orders that already exist never show a toast
     api('/orders/new-since').then((d) => { cursor.current = d.now }).catch(() => {})
 
@@ -90,7 +66,11 @@ export default function OrderToasts({ onNew }) {
         if (d.items.length > 0) {
           setToasts((list) => [...list, ...d.items.map((x) => ({ ...x, key: `${x.id}` }))].slice(-MAX))
           onNewRef.current?.(d.items.length)
-          if (sound.current) chime()
+          // the "money" sound (Settings › New order sound): once per order id, once for several orders, one tab only;
+          // quiet while the page is hidden when this device gets push notifications (the push makes its own sound)
+          announceOrders(d.items.map((x) => x.id), { quietWhenHidden: await pushOnHere() })
+          // the bell and the Orders badge give a short pulse
+          try { window.dispatchEvent(new CustomEvent('nx:new-order', { detail: { n: d.items.length } })) } catch { /* old browser */ }
         }
       } catch {
         // try again at the next tick

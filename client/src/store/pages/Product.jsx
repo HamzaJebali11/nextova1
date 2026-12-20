@@ -6,7 +6,14 @@ import { fetchOnce } from '../../lib/prefetch'
 import { resolveAngle } from '../../lib/angle'
 import { optimizeImg } from '../../lib/image'
 import { track } from '../../lib/pixel'
-import { MAX_LINE, packLabel, packPlan, priceSource, repriceCart } from '../../lib/pricing'
+import {
+  MAX_LINE, bundleLimit, bundlesFor, cheapestBundle, cleanPacks, isBundleOnly, packLabel, packPlan, pieceLimit, priceSource, quantityProblem,
+  repriceCart, stepQty,
+} from '../../lib/pricing'
+import { cartProblem } from '../../cart/cartLines'
+import LimitNote from '../components/LimitNote'
+import { bundleLineText, optionSellable, stockOf } from '../../lib/bundles'
+import BundlePicker from '../components/BundlePicker'
 import { flyToCart } from '../../lib/flyToCart'
 import { usePageMeta } from '../../lib/seo'
 import { useStore } from '../storeContext'
@@ -107,7 +114,7 @@ function fitParts(product, types, current, n) {
 
 function ProductView({ product }) {
   const { t, lang, pick, money, settings, event } = useStore()
-  const { addMany } = useCart()
+  const { addMany, problemWith } = useCart()
   const [sp] = useSearchParams()
 
   // paid add-ons (for example a pump): unticked by default; the choice survives pack, option, quantity and
@@ -186,6 +193,18 @@ function ProductView({ product }) {
   )
   const [parts, setParts] = useState(() => (grouped ? fitParts(product, types, [], startQty) : []))
   const [missing, setMissing] = useState(() => new Set()) // "unit:type" groups to highlight
+
+  // BUNDLE-ONLY products (no single-piece price): one option, one bundle, a number of bundles (lib/pricing.js)
+  const bundleMode = isBundleOnly(product)
+  const [bVariant, setBVariant] = useState(() => {
+    if (!bundleMode || !variants.length) return ''
+    // one option only: chosen straight away; several: the visitor chooses first (the cards follow the option)
+    const sellable = variants.filter((v) => optionSellable(product, v))
+    return sellable.length === 1 ? sellable[0].name : ''
+  })
+  const [bSize, setBSize] = useState(() => Number(sp.get('pack')) || Number(product.defaultQty) || 0)
+  const [bCount, setBCount] = useState(1)
+  const [bAlert, setBAlert] = useState(false)
   const groupEls = useRef({})
   // the gallery picture to show; after a reload with an add-on chosen: that add-on's picture (as before the reload)
   const [focus, setFocus] = useState(() => {
@@ -196,13 +215,40 @@ function ProductView({ product }) {
   const [formOpen, setFormOpen] = useState(false)
   const closeForm = useCallback(() => setFormOpen(false), [])
 
-  const out = totalStock <= 0
-  // most pieces: the stock (all switched-on options together, as before) and "Maximum pieces per order" (Settings)
-  const perOrder = Number(settings.maxPerOrder ?? 10)
-  const orderCap = perOrder > 0 ? Math.min(perOrder, MAX_LINE) : MAX_LINE
-  const maxQty = Math.max(1, Math.min(orderCap, totalStock))
-  const maxBy = totalStock <= orderCap ? 'stock' : 'order'
-  const safeQty = Math.min(qty, maxQty)
+  const bVariantObj = bundleMode ? variants.find((v) => v.name === bVariant) || null : null
+  const bNeedOption = bundleMode && variants.length > 0 && !bVariantObj
+  const bList = bundleMode && !bNeedOption ? bundlesFor(product, bVariantObj) : []
+  const bStock = bundleMode ? stockOf(product, bVariantObj) : 0
+  // the chosen bundle (else the first one in stock, as the pack cards preselect)
+  const bChosen = bList.find((b) => b.qty === bSize && b.pieces <= bStock) || bList.find((b) => b.pieces <= bStock) || null
+  // a bundle-only product is sold out when no option can give its smallest bundle
+  const bundleOut = bundleMode && !(variants.length ? variants.some((v) => optionSellable(product, v)) : optionSellable(product, null))
+  const out = totalStock <= 0 || bundleOut
+  // ANTI-SPAM QUANTITY RULE (lib/pricing.js, the same rule as the cart and the server): + adds loose pieces up to
+  // "Maximum pieces per order"; your packs are always allowed (also above it), at most "Maximum bundles of the same
+  // pack" of each; the stock (all switched-on options together, as before) always limits.
+  const limit = pieceLimit(settings)
+  const cap = bundleLimit(settings, product)
+  const stockCap = Math.max(1, Math.min(MAX_LINE, totalStock))
+  // the packs that price the pieces: the first chosen option's OWN packs (an option with its own price), else the product's
+  const leadVariant = grouped ? comboOf(product, parts[0] || types.map(() => null)) || null
+    : variants.length ? variants.find((v) => v.name === (picks[0] || firstInStock)) || null : null
+  const leadSrc = leadVariant ? priceSource(product, leadVariant) : null
+  const ruleSizes = (leadSrc && !leadSrc.pooled ? leadSrc.packs : cleanPacks(product.packs)).map((p) => p.qty)
+  const pieceOk = (q) => q >= 1 && q <= stockCap && !quantityProblem({ groups: [{ qty: q, sizes: ruleSizes }] }, limit, cap)
+  // why + cannot add one more piece: 'stock', or the rule ('pieces' | 'bundles')
+  const whyUp = (q) => (q + 1 > stockCap ? (totalStock <= MAX_LINE ? 'stock' : '') : quantityProblem({ groups: [{ qty: q + 1, sizes: ruleSizes }] }, limit, cap))
+  const safeQty = pieceOk(qty) ? qty : stepQty(Math.min(qty, stockCap) + 1, -1, pieceOk)
+  const piecesStep = (v, dir) => stepQty(v, dir, pieceOk, stockCap)
+  const upWhy = piecesStep(safeQty, 1) === safeQty ? whyUp(safeQty) : ''
+  // the note after a + stopped by the rule (or Add to cart / Order now refused by it); cleared by any other change
+  const [limitHit, setLimitHit] = useState('')
+  const stockNote = upWhy === 'stock' && stockCap > 1
+  const blockedByRule = upWhy === 'pieces' || upWhy === 'bundles' ? () => setLimitHit(upWhy) : undefined
+  // most bundles (bundle-only): "Maximum bundles of the same pack" and the stock in pieces
+  const bStockMax = bChosen ? Math.floor(bStock / bChosen.pieces) : 1
+  const bMax = bChosen ? Math.max(1, Math.min(cap, bStockMax)) : 1
+  const bCountSafe = Math.min(bCount, bMax)
 
   // One option per unit
   const unitParts = grouped
@@ -236,7 +282,11 @@ function ProductView({ product }) {
   }
 
   function changeQty(n) {
-    const newQty = Math.max(1, Math.min(Number(n) || 1, maxQty))
+    const want = Math.floor(Number(n) || 1)
+    // a pack card (any of your packs) or a step of the + / − buttons: always an allowed quantity; anything else is ignored
+    if (!pieceOk(want)) return
+    const newQty = want
+    setLimitHit('')
 
     setQty(newQty)
 
@@ -249,6 +299,7 @@ function ProductView({ product }) {
   // products with option types: choose (or clear) one value of one type for one unit
   function pickPart(i, ti, value) {
     setNotifyFor(null)
+    setLimitHit('') // another option can have other packs: the note of the last + no longer applies
     const vals = [...unitParts[i]]
     vals[ti] = value
     setParts(unitParts.map((x, j) => (j === i ? vals : x)))
@@ -268,6 +319,15 @@ function ProductView({ product }) {
 
   // before Add to cart / Order now: every type chosen for every unit, else scroll to the first missing group
   function ensureChosen() {
+    if (bundleMode) {
+      if (bChosen) return true
+      setBAlert(true)
+      const el = document.querySelector('[data-bundle-picker]')
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      el?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+      el?.querySelector('button:not([disabled])')?.focus({ preventScroll: true })
+      return false
+    }
     if (!grouped) return true
     const gaps = new Set()
     unitParts.forEach((vals, i) => vals.forEach((v, ti) => { if (!v) gaps.add(`${i}:${ti}`) }))
@@ -282,6 +342,7 @@ function ProductView({ product }) {
 
   function pickVariant(i, name) {
     setNotifyFor(null)
+    setLimitHit('') // another option can have other packs: the note of the last + no longer applies
 
     setPicks((current) => {
       const next = [...current]
@@ -293,19 +354,31 @@ function ProductView({ product }) {
   }
 
   function sameForAll(name) {
+    setLimitHit('') // another option can have other packs: the note of the last + no longer applies
     setPicks(unitPicks.map(() => name))
     showVariantPicture(name)
     setNotifyFor(null)
   }
 
-  // Products being purchased
-  const lines = variants.length
+  // Products being purchased (bundle-only: ONE line, qty = the number of bundles, price = one bundle)
+  const bundleLines = bundleMode
+    ? (bChosen ? [{
+        productId: product._id, slug: product.slug, name: product.name,
+        image: bVariantObj?.image || images[0]?.url,
+        ...(bVariantObj ? { variantName: bVariantObj.name } : {}),
+        ...(bVariantObj && grouped ? { variantLabel: comboLabels(product, bVariantObj.name) } : {}),
+        qty: bCountSafe,
+        bundle: { qty: bChosen.qty, pieces: bChosen.pieces, price: bChosen.price, ...(bChosen.desc ? { desc: bChosen.desc } : {}), ...(bChosen.badge ? { badge: bChosen.badge } : {}) },
+        base: bChosen.price, price: bChosen.price, packs: [], poolable: false, gift: product.gift || null, ...(product.maxBundles ? { maxBundles: product.maxBundles } : {}),
+      }] : [])
+    : null
+  const lines = bundleLines || (variants.length
     ? Object.entries(countBy(unitPicks)).map(([name, n]) => {
         if (grouped && !name) {
           // not chosen yet: display only (Add to cart and Order now first ask for the choice)
           return {
             productId: product._id, slug: product.slug, name: product.name, image: images[0]?.url, variantName: '',
-            qty: n, base: range.min, price: range.min, packs: [], poolable: false, gift: product.gift || null, incomplete: true,
+            qty: n, base: range.min, price: range.min, packs: [], poolable: false, gift: product.gift || null, ...(product.maxBundles ? { maxBundles: product.maxBundles } : {}), incomplete: true,
           }
         }
         const variant = variants.find((v) => v.name === name)
@@ -324,7 +397,7 @@ function ProductView({ product }) {
           price: src.base,
           packs: src.packs,
           poolable: src.pooled,
-          gift: product.gift || null,
+          gift: product.gift || null, ...(product.maxBundles ? { maxBundles: product.maxBundles } : {}),
         }
       })
     : [
@@ -338,9 +411,9 @@ function ProductView({ product }) {
           price: product.price,
           packs,
           poolable: true,
-          gift: product.gift || null,
+          gift: product.gift || null, ...(product.maxBundles ? { maxBundles: product.maxBundles } : {}),
         },
-      ]
+      ])
 
   const pricedProducts = repriceCart(lines)
 
@@ -392,8 +465,9 @@ function ProductView({ product }) {
   const cardPacks = cardSrc && !cardSrc.pooled
     ? [...(firstVariant.packs || [])].filter((x) => cardSrc.packs.some((c) => c.qty === Number(x.qty))).sort((a, b) => a.qty - b.qty)
     : packOffers
-  const fromText = t('fromPrice').replace('{amt}', money(range.min))
-  const showFrom = choosing && range.min !== range.max
+  const fromText = bundleMode ? t('bundlesFrom').replace('{amt}', money(cheapestBundle(product) || product.price))
+    : t('fromPrice').replace('{amt}', money(range.min))
+  const showFrom = bundleMode ? !bChosen : choosing && range.min !== range.max
 
   // Product gallery images plus variant images
   const extra = [
@@ -460,10 +534,15 @@ function ProductView({ product }) {
   }, [preload])
 
   // Saving shown once, on the main picture (display only; no price is changed here)
-  const hasPacks = cardPacks.length > 0
+  // (bundle-only: the bundle cards ARE the offer: no separate price line or piece quantity)
+  const hasPacks = bundleMode || cardPacks.length > 0
   const oldUnit = compareAt > displayBase ? compareAt : displayBase
   const oldTotal = oldUnit * safeQty
-  const savePct = oldTotal > 0 && total < oldTotal ? Math.round((1 - total / oldTotal) * 100) : 0
+  const bCompare = Number(bVariantObj?.compareAtPrice) > 0 ? Number(bVariantObj.compareAtPrice) : Number(product.compareAtPrice) || 0
+  const bOld = bChosen && bCompare > 0 ? bCompare * bChosen.pieces : 0
+  const savePct = bundleMode
+    ? (bChosen && bOld > bChosen.price ? Math.round((1 - bChosen.price / bOld) * 100) : 0)
+    : oldTotal > 0 && total < oldTotal ? Math.round((1 - total / oldTotal) * 100) : 0
 
   // Short description: first paragraph of the description, trimmed
   const fullText = (pick(product.description) || '').trim()
@@ -524,15 +603,19 @@ function ProductView({ product }) {
       content_ids: [product._id],
       content_name: product.name?.en || '',
       content_type: 'product',
-      value: grouped ? range.min : product.price, // option types: the lowest price until one is chosen
+      // option types: the lowest price until one is chosen; bundle-only: the cheapest bundle (never 0)
+      value: bundleMode ? (cheapestBundle(product) || product.price) : grouped ? range.min : product.price,
       currency: 'QAR',
     })
-  }, [product._id, product.name, product.price, grouped, range.min])
+  }, [product, product._id, product.name, product.price, grouped, range.min, bundleMode])
 
 
   function addToCart(e) {
     if (!ensureChosen()) return
     if (!ensureAddons()) return
+    // the anti-spam rule over the cart as it will be (e.g. a 4th 12-pack, or a pack + loose pieces above the limit)
+    const tooMany = problemWith(priced)
+    if (tooMany) { setLimitHit(tooMany.code); return }
     const lines = priced
     const button = e?.currentTarget
 
@@ -572,6 +655,9 @@ function ProductView({ product }) {
     if (out) return
     if (!ensureChosen()) return
     if (!ensureAddons()) return // the sticky bar button comes here too: it scrolls to the choice
+    // Order now orders only this page's lines: the same rule on them (options of different prices above the limit)
+    const tooMany = cartProblem(priced, settings)
+    if (tooMany) { setLimitHit(tooMany.code); return }
     setFormOpen(true)
 
     if (checkoutTracked.current === product._id) return
@@ -580,7 +666,7 @@ function ProductView({ product }) {
       content_ids: [product._id],
       content_type: 'product',
       value: grandTotal,
-      num_items: priced.reduce((n, line) => n + line.qty, 0),
+      num_items: priced.reduce((n, line) => n + line.qty * (line.bundle ? line.bundle.pieces : 1), 0),
       currency: 'QAR',
     })
   }
@@ -686,6 +772,15 @@ function ProductView({ product }) {
 
           {/* 2. the offer: price or packs, options per item, notify, free gift */}
           <div className="flex flex-col gap-4 empty:hidden">
+            {/* bundle-only: option, bundle cards, number of bundles (replaces the price line, packs and quantity) */}
+            {bundleMode && !out && (
+              <BundlePicker product={product} types={types} variantName={bVariant}
+                onVariant={(name) => { setBVariant(name); setBAlert(false); setNotifyFor(null); if (name) showVariantPicture(name) }}
+                size={bChosen?.qty} onSize={(n) => { setBSize(n); setBAlert(false); setLimitHit('') }}
+                count={bCountSafe} onCount={(n) => { setBCount(Math.max(1, Math.min(Number(n) || 1, bMax))); setLimitHit('') }} maxCount={bMax} alert={bAlert}
+                onCountBlocked={cap <= bStockMax ? () => setLimitHit('bundles') : undefined}
+                note={limitHit ? <LimitNote kind={limitHit} n={limitHit === 'bundles' ? cap : limit} name={pick(product.name)} /> : null} />
+            )}
             {/* price line only when there are no packs (with packs, prices show only in the pack cards) */}
             {!hasPacks && (
               <div className="flex flex-wrap items-baseline gap-x-2.5">
@@ -694,7 +789,7 @@ function ProductView({ product }) {
               </div>
             )}
             {/* the chosen combination, e.g. "100 ml / Black" (with packs and nothing chosen: the from-price) */}
-            {grouped && !out && (firstVariant || (hasPacks && showFrom)) && (
+            {grouped && !out && !bundleMode && (firstVariant || (hasPacks && showFrom)) && (
               <p className="-mt-2 text-sm text-gray-600" aria-live="polite">
                 {firstVariant ? t('optionChosen').replace('{v}', comboLabel(product, firstVariant.name, lang)) : fromText}
               </p>
@@ -716,10 +811,10 @@ function ProductView({ product }) {
               <AddonPicker addons={addonsBefore} choice={addonChoice} onChange={changeAddons} alert={addonAlert} showTotal={false} />
             )}
 
-            {!out && (
+            {!out && !bundleMode && (
               <PackOffers base={cardBase} compareAt={grouped ? compareAt : product.compareAtPrice}
                 packs={cardPacks}
-                qty={safeQty} max={maxQty} onPick={changeQty} />
+                qty={safeQty} max={stockCap} onPick={changeQty} />
             )}
             {/* "not included" notes under the pack prices (the place stays when hidden: no jump) */}
             {!out && hasPacks && addonList.some((a) => a.showNote) && (
@@ -734,7 +829,7 @@ function ProductView({ product }) {
 
 
             {/* more than the largest pack: any number of pieces (priced by the pack rule, lib/pricing.js priceFor) */}
-            {!out && hasPacks && (() => {
+            {!out && hasPacks && !bundleMode && (() => {
               const sizes = [1, ...cardPacks.map((p) => Number(p.qty))]
               // pieces with DIFFERENT options are priced per option: then no single pack plan describes the total
               const mixed = new Set(unitPicks).size > 1
@@ -744,7 +839,7 @@ function ProductView({ product }) {
                 <div className="flex flex-col gap-2 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-x-3 max-md:gap-y-1" data-more-qty>
                   <span className="text-sm font-semibold">{t('needMore')}</span>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <QtyStepper value={safeQty} onChange={changeQty} max={maxQty} />
+                    <QtyStepper value={safeQty} onChange={changeQty} max={stockCap} step={piecesStep} onBlocked={blockedByRule} />
                     {!sizes.includes(safeQty) && (
                       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm" aria-live="polite">
                         <span className="text-ink">
@@ -759,21 +854,18 @@ function ProductView({ product }) {
                       </span>
                     )}
                   </div>
-                  {safeQty >= maxQty && maxQty > 1 && (
-                    <p className="text-xs font-medium text-gray-700" aria-live="polite">
-                      {(maxBy === 'stock' ? t('maxStock') : t('maxOrder')).replace('{n}', maxQty)}
-                    </p>
-                  )}
+                  {stockNote && <LimitNote kind="stock" n={stockCap} />}
+                  {limitHit && <LimitNote kind={limitHit} n={limitHit === 'bundles' ? cap : limit} name={pick(product.name)} />}
                 </div>
               )
             })()}
 
             {/* option for each item */}
-            {grouped && !out && (
+            {grouped && !out && !bundleMode && (
               <OptionPicker product={product} types={types} parts={unitParts} onPart={pickPart} onSame={samePartsForAll}
                 onSoldOut={setNotifyFor} missing={missing} groupRef={(i, ti, el) => { groupEls.current[`${i}:${ti}`] = el }} />
             )}
-            {variants.length > 0 && !grouped && !out && (
+            {variants.length > 0 && !grouped && !out && !bundleMode && (
               <VariantPicker variants={variants} picks={unitPicks} onPick={pickVariant} onSame={sameForAll} onSoldOut={setNotifyFor} />
             )}
 
@@ -813,18 +905,15 @@ function ProductView({ product }) {
             {/* quantity + Add to cart: with packs, the packs ARE the quantity (no separate selector) */}
             {!out && (
               <div className="flex items-center gap-2">
-                {!hasPacks && <QtyStepper value={safeQty} onChange={changeQty} max={maxQty} />}
+                {!hasPacks && <QtyStepper value={safeQty} onChange={changeQty} max={stockCap} step={piecesStep} onBlocked={blockedByRule} />}
                 <button onClick={addToCart}
                   className="glass-btn min-h-11 flex-1 px-4 text-[15px] md:min-h-12">
                   <ShoppingBag size={19} /> {t('addToCart')}
                 </button>
               </div>
             )}
-            {!out && !hasPacks && safeQty >= maxQty && maxQty > 1 && (
-              <p className="text-xs font-medium text-gray-700" aria-live="polite">
-                {(maxBy === 'stock' ? t('maxStock') : t('maxOrder')).replace('{n}', maxQty)}
-              </p>
-            )}
+            {!out && !hasPacks && stockNote && <LimitNote kind="stock" n={stockCap} />}
+            {!out && !hasPacks && limitHit && <LimitNote kind={limitHit} n={limitHit === 'bundles' ? cap : limit} name={pick(product.name)} />}
 
             {/* main Order now button: the biggest thing in the buy box */}
             {/* phones: the main Order now comes first (above Add to cart); desktop keeps its place */}
@@ -895,7 +984,7 @@ function ProductView({ product }) {
         >
           <div className="nx-sticky-inner glass glass-float flex items-center gap-3 rounded-2xl p-1.5 ps-3 md:p-2.5 md:ps-4">
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-xs text-gray-600">{(hasPacks && safeQty > 1 ? `${packLabel(safeQty, lang)} · ` : '')}{chosenAddons.length ? `+ ${chosenAddons.map((a) => pick(a.name)).join(', ')} · ` : ''}{t('total')}</div>
+              <div className="truncate text-xs text-gray-600">{bundleMode ? (priced[0]?.bundle ? `${bundleLineText(priced[0], pick, t)} · ` : '') : (hasPacks && safeQty > 1 ? `${packLabel(safeQty, lang)} · ` : '')}{chosenAddons.length ? `+ ${chosenAddons.map((a) => pick(a.name)).join(', ')} · ` : ''}{t('total')}</div>
               <div className="text-lg font-extrabold">{showFrom ? fromText : money(grandTotal)}</div>
             </div>
             <button onClick={openForm}

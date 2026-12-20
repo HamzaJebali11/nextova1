@@ -2,20 +2,23 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'framer-motion'
-import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { ShoppingBag, Trash2 } from 'lucide-react'
 import { optimizeImg } from '../../lib/image'
-import { cartMax, packLabel } from '../../lib/pricing'
+import { packLabel } from '../../lib/pricing'
+import CartQty, { CartLimitNote } from './CartQty'
 import { useStore } from '../storeContext'
 import { useCart } from '../../cart/cartContext'
 import AddonLines from './AddonLines'
 import Recommendations from './Recommendations'
+import { bundleLineText } from '../../lib/bundles'
 
 // Cart icon + quick view (header). Hover opens it on desktop, a tap or the keyboard toggles it.
 // It never opens by itself after "Add to cart". All prices come from the cart provider (existing
 // pricing code): line total = line price x quantity, total = cart subtotal. Nothing is recalculated here.
 export default function CartQuickView({ headerHidden = false }) {
-  const { t, lang, pick, money, settings } = useStore()
-  const { items, count, subtotal, setQty, remove, removeAddon, setOpen: openDrawer } = useCart()
+  const { t, lang, pick, money } = useStore()
+  const { items, count, subtotal, remove, removeAddon, setOpen: openDrawer } = useCart()
+  const [limitAt, setLimitAt] = useState(null) // the line whose + was stopped by the quantity rule
   const navigate = useNavigate()
   const reduce = useReducedMotion()
   const [open, setOpen] = useState(false)
@@ -146,20 +149,10 @@ export default function CartQuickView({ headerHidden = false }) {
                         <div className="min-w-0 flex-1">
                           <div className="line-clamp-1 text-sm font-semibold">{pick(i.name)}</div>
                           <div className="text-xs text-gray-600">
-                            {[pick(i.variantLabel) || i.variantName, isPack(i) && packLabel(i.qty, lang)].filter(Boolean).join(' · ')}
+                            {[pick(i.variantLabel) || i.variantName, i.bundle ? bundleLineText(i, pick, t) : isPack(i) && packLabel(i.qty, lang)].filter(Boolean).join(' · ')}
                           </div>
                           <div className="mt-1.5 flex items-center justify-between gap-2">
-                            <div className="glass-btn gap-0">
-                              <button type="button" onClick={() => setQty(i.key, i.qty - 1)} disabled={i.qty <= 1}
-                                aria-label={`${t('quantity')} −`} className="grid h-11 w-11 place-items-center rounded-full hover:bg-quiet disabled:opacity-40">
-                                <Minus size={14} />
-                              </button>
-                              <span className="w-6 text-center text-sm font-semibold" aria-live="polite">{i.qty}</span>
-                              <button type="button" onClick={() => setQty(i.key, i.qty + 1)} disabled={i.qty >= cartMax(settings)}
-                                aria-label={`${t('quantity')} +`} className="grid h-11 w-11 place-items-center rounded-full hover:bg-quiet disabled:opacity-40">
-                                <Plus size={14} />
-                              </button>
-                            </div>
+                            <CartQty item={i} onLimit={setLimitAt} compact />
                             <span className="text-sm font-bold">{money(i.price * i.qty)}</span>
                             <button type="button" onClick={() => remove(i.key)} aria-label={`${t('remove')} ${pick(i.name)}`}
                               className="grid h-11 w-11 place-items-center rounded-full text-red-600 hover:bg-red-50">
@@ -168,6 +161,7 @@ export default function CartQuickView({ headerHidden = false }) {
                           </div>
                         </div>
                       </div>
+                      <CartLimitNote limitAt={limitAt} item={i} className="mt-1" />
                       <AddonLines line={i} onRemove={(id) => removeAddon(i.key, id)} className="mt-1" />
                       {i.giftQty > 0 && (
                         <div className="mt-2 flex items-center gap-2 rounded-xl bg-quiet p-2 text-xs">

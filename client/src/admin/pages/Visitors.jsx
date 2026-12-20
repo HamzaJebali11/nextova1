@@ -7,6 +7,7 @@ import { RangeHeader } from '../components/DateRange'
 import { useDateRange } from '../useDateRange'
 import { bucketize, qToday } from '../dateRange'
 import { LiveNowCard } from '../components/LiveNow'
+import ConversionCard from '../components/ConversionCard'
 
 // Part 1: the shared date range (visits by visit day, orders by order date); the old 7 / 30 / 90 days are presets
 const BASIS = 'visits by visit day, orders by order date'
@@ -88,12 +89,11 @@ export default function Visitors() {
       {empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no visits and no website orders in these dates.</p>}
       {ready && !empty && (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             {[
               ['Visitors', t.range, endIsToday ? `today ${t.today} · yesterday ${t.yesterday} · 7 days ${t.last7}` : `last day of the range ${t.today} · the day before ${t.yesterday} · its last 7 days ${t.last7}`, 'range'],
               ['Page views', t.pageViews, t.range ? `${Math.round((t.pageViews / t.range) * 10) / 10} per visitor` : '', 'pageViews'],
               ['Website orders', t.orders, 'placed in the range', 'orders'],
-              ['Conversion rate', `${t.conversion}%`, 'orders ÷ visitors', 'conversion'],
             ].map(([name, value, hint, k]) => (
               <div key={name} className="rounded-2xl border bg-white p-4 shadow-sm">
                 <div className="text-xs font-medium text-gray-500">{name}</div>
@@ -104,6 +104,9 @@ export default function Visitors() {
             ))}
           </div>
 
+          {/* the conversion rate: the same number and switch as every screen (all orders ÷ unique visitors) */}
+          <ConversionCard r={r} />
+
           <div className="grid gap-4 lg:grid-cols-2">
             <DayChart title={`Visitors per ${r.granularity === 'day' ? 'day' : r.granularity === 'week' ? 'week' : 'month'}`} rows={rows} dataKey="visitors" name="Visitors" color={C.visitors} cmp={cmp} />
             <DayChart title={`Website orders per ${r.granularity === 'day' ? 'day' : r.granularity === 'week' ? 'week' : 'month'}`} rows={rows} dataKey="orders" name="Orders" color={C.orders} cmp={cmp} />
@@ -111,7 +114,7 @@ export default function Visitors() {
 
           <section className="rounded-2xl border bg-white p-5 shadow-sm">
             <h2 className="mb-1 font-semibold">Sources and conversion</h2>
-            <p className="mb-3 text-xs text-gray-500">Visitors per source, the website orders that came from it, and its conversion rate.</p>
+            <p className="mb-3 text-xs text-gray-500">Visitors per source, the website orders that came from it, and its conversion rate (website orders only: WhatsApp / manual orders have no visit source, see the conversion rate above).</p>
             {data.sources.length === 0 && <p className="text-sm text-gray-500">No data yet.</p>}
             {data.sources.length > 0 && (
               <div className="relative overflow-x-auto">

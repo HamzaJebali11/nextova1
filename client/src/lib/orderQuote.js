@@ -3,7 +3,7 @@
 // when you save): product packs shared by the lines of a product, an option with its own price priced alone with ITS
 // OWN bundles (none = its price × quantity), paid add-ons at their price (never discounted), free gifts, delivery free
 // from the threshold. Only the texts are made here.
-import { priceFor, packPlan, priceSource, priceRows, giftPieces, deliveryFeeFor, cleanPacks } from './pricing.js'
+import { priceFor, packPlan, priceSource, priceRows, giftPieces, deliveryFeeFor, cleanPacks, isBundleOnly } from './pricing.js'
 
 const r2 = (n) => Math.round(n * 100) / 100
 const qar = (n) => `QAR ${Number.isInteger(n) ? n : r2(n).toFixed(2)}`
@@ -23,7 +23,14 @@ export function breakdownText(n, base, packs = []) {
   return `${pieces(n)} = ${parts.join(' + ')} = ${qar(total)}`
 }
 
-// items: [{ productId, variantName, qty, addons: { id: { qty } }, override: number | null }]
+// bundle-only products: '2 × bundle "3 locks + 1 lock" = QAR 160, 8 pieces'
+export function bundleBreakdown(b, count) {
+  const name = (b.desc?.en || b.badge?.en || '').trim() || `${b.qty}-bundle`
+  return `${count} × bundle "${name}" = ${qar(r2(b.price * count))}, ${pieces(b.pieces * count)}`
+}
+
+// items: [{ productId, variantName, qty, bundle?, addons: { id: { qty } }, override: number | null }]
+// (bundle-only products: qty = the number of bundles, bundle = the bundle size; the line has no price without one)
 // products: the admin product list; settings: { deliveryFee, freeDeliveryThreshold }
 export function quoteOrder(items, products, settings = {}, { discount = 0, totalOverride = null } = {}) {
   const byId = new Map(products.map((p) => [String(p._id), p]))
@@ -32,12 +39,15 @@ export function quoteOrder(items, products, settings = {}, { discount = 0, total
     const qty = Math.floor(Number(it.qty))
     if (!product || !(qty >= 1)) return null
     const variant = product.variants?.length ? product.variants.find((v) => v.name === it.variantName) || null : null
-    return { it, product, variant, qty, src: { ...priceSource(product, variant), qty } }
+    const src = { ...priceSource(product, variant, it.bundle), qty }
+    if (isBundleOnly(product) && !src.bundle) return null // choose a bundle first
+    return { it, product, variant, qty, src }
   })
   const ok = rows.filter(Boolean)
   const priced = priceRows(ok.map((r) => r.src))
   const allQty = {}
-  for (const r of ok) allQty[String(r.product._id)] = (allQty[String(r.product._id)] || 0) + r.qty
+  // pieces (bundle lines: pieces included × bundles): free gifts follow pieces
+  for (const r of ok) allQty[String(r.product._id)] = (allQty[String(r.product._id)] || 0) + r.qty * (r.src.bundle ? r.src.bundle.pieces : 1)
 
   const lines = rows.map((r) => {
     if (!r) return null
@@ -51,7 +61,8 @@ export function quoteOrder(items, products, settings = {}, { discount = 0, total
     }).filter(Boolean)
     return {
       auto: x.auto, unit: x.unit, exact: x.unit * qty, final: override ?? x.auto, override, pooled: src.pooled,
-      breakdown: breakdownText(x.groupQty, src.base, src.packs), saving: x.saving, sharedWith,
+      breakdown: src.bundle ? bundleBreakdown(src.bundle, qty) : breakdownText(x.groupQty, src.base, src.packs), saving: x.saving, sharedWith,
+      ...(src.bundle ? { bundle: src.bundle, pieces: src.bundle.pieces * qty } : {}),
       addons, addonsTotal: r2(addons.reduce((s, a) => s + a.price * a.qty, 0)),
     }
   })

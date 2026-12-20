@@ -9,6 +9,7 @@ import Settings from '../settings/settings.model.js'
 import { batchReport } from '../../utils/batch.js'
 import { profitReport } from '../../utils/reportData.js'
 import { OVERDUE_MS } from '../../utils/deliveryRoute.js'
+import { conversionData, MANUAL_SOURCES } from '../../utils/conversion.js'
 import { cached, cleanRange, qToday, addDays, startOf } from '../analytics/charts.js'
 import { isDayKey, daysIn, compareRange, MAX_DAYS } from '../../utils/dateRange.js'
 
@@ -153,7 +154,7 @@ export async function funnel(fromKey, toKey) {
   const { from, to } = cleanRange(fromKey, toKey)
   return cached(`ins:funnel:${from}:${to}`, async () => {
     const start = startOf(from), end = startOf(addDays(to, 1))
-    const [visits, leads, orders] = await Promise.all([
+    const [visits, leads, orders, recovered, conv, uniqueViewers] = await Promise.all([
       Visit.aggregate([
         { $match: { day: { $gte: from, $lte: to } } },
         { $project: { device: { $ifNull: ['$device', 'unknown'] }, viewed: { $gt: [{ $size: { $ifNull: ['$products', []] } }, 0] }, capture: { $regexFind: { input: { $ifNull: ['$landing', ''] }, regex: '[?&](?:angle|a)=([a-z0-9-]+)' } } } },
@@ -161,10 +162,21 @@ export async function funnel(fromKey, toKey) {
       ]),
       Lead.countDocuments({ createdAt: { $gte: start, $lt: end } }),
       Order.aggregate([
-        { $match: { createdAt: { $gte: start, $lt: end }, source: 'website' } },
+        // website orders placed, not cancelled (the same orders as the website figure of the conversion rate)
+        { $match: { createdAt: { $gte: start, $lt: end }, source: 'website', status: { $ne: 'cancelled' } } },
         { $lookup: { from: 'visits', let: { v: '$visitorId' }, pipeline: [{ $match: { $expr: { $and: [{ $eq: ['$visitorId', '$$v'] }, { $gte: ['$day', from] }, { $lte: ['$day', to] }] } } }, { $limit: 1 }, { $project: { device: 1 } }], as: 'visit' } },
         { $group: { _id: { device: { $ifNull: [{ $arrayElemAt: ['$visit.device', 0] }, 'unknown'] }, angle: { $ifNull: ['$angle.slug', '(none)'] } }, placed: { $sum: 1 }, delivered: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } } } },
       ]),
+      // unfinished checkouts converted to orders by hand ("Convert to order"), placed in the range;
+      // revenue = the delivered ones only (same rule as everywhere)
+      Order.aggregate([
+        { $match: { 'recovered.at': { $exists: true }, createdAt: { $gte: start, $lt: end } } },
+        { $group: { _id: null, orders: { $sum: 1 }, delivered: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } }, revenue: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, '$total', 0] } } } },
+      ]),
+      // THE conversion rate and its orders by source (utils/conversion.js): unique visitors, every source
+      conversionData(from, to),
+      // unique visitors who opened a product page in the range
+      Visit.aggregate([{ $match: { day: { $gte: from, $lte: to }, 'products.0': { $exists: true } } }, { $group: { _id: '$visitorId' } }, { $count: 'n' }]),
     ])
     const sum = (list, k) => list.reduce((a, x) => a + (x[k] || 0), 0)
     const steps = (v, pv, co, pl, de) => {
@@ -183,12 +195,29 @@ export async function funnel(fromKey, toKey) {
     }
     return {
       range: { from, to },
-      steps: steps(sum(visits, 'visitors'), sum(visits, 'viewers'), leads, sum(orders, 'placed'), sum(orders, 'delivered')),
+      // the website funnel, unique visitors over the range (the same visitors as the conversion rate)
+      steps: steps(conv.visitors, uniqueViewers[0]?.n || 0, leads, sum(orders, 'placed'), sum(orders, 'delivered')),
+      // the orders that did not come through the website checkout: their own branch, next to the website funnel
+      branch: [
+        { step: 'WhatsApp / manual orders', n: conv.breakdown.manual, pct: pct(conv.breakdown.manual, conv.visitors), sources: Object.fromEntries(MANUAL_SOURCES.map((k) => [k, conv.bySource[k]])) },
+        { step: 'Recovered checkouts', n: conv.breakdown.recovered, pct: pct(conv.breakdown.recovered, conv.visitors) },
+      ],
+      conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, all: conv.all, breakdown: conv.breakdown, label: conv.label },
       byDevice: by('device'),
       byAngle: by('angle'),
+      recovery: {
+        unfinished: leads, // unfinished checkouts captured in the range (= "Checkout started")
+        recovered: recovered[0]?.orders || 0,
+        rate: pct(recovered[0]?.orders || 0, leads), // converted / all unfinished (null when there were none)
+        delivered: recovered[0]?.delivered || 0,
+        revenue: r2(recovered[0]?.revenue || 0),
+      },
       notes: ['Add to cart is not stored by the store (only sent to the Meta Pixel), so it is left out.',
         'Checkout started = unfinished-order captures (a valid phone typed in the order form).',
-        'Device of an order = the device of its visitor that day (orders without a visitor id: "unknown").'],
+        'Device of an order = the device of its visitor that day (orders without a visitor id: "unknown").',
+        'Visitors and product views = unique visitors over the range. By device / by angle: visitors per day added up (a visitor on two days counts twice there). Orders placed = not cancelled.',
+        'WhatsApp / manual orders and recovered checkouts are their own branch: they did not go through the website checkout, but they count in the conversion rate.',
+        'Recovered orders = unfinished checkouts you converted to an order (Unfinished orders › Convert to order), counted on the day you converted them. Recovered revenue = the delivered ones only. Unfinished checkouts delete themselves after 30 days without activity.'],
     }
   })
 }

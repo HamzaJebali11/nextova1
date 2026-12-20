@@ -75,7 +75,13 @@ export const ownPriced = (variant) => !!variant && Number(variant.price) > 0
 
 // what a line is priced from. Lines with the same `group` share their packs (1 red + 2 blue = the 3-pack when the
 // options use the product price, as before); an option with its own price is a group of its own.
-export function priceSource(product, variant) {
+// size = the bundle chosen (bundle-only products only, see below): that bundle is a group of its own, priced as
+// bundle price × number of bundles (no pack mix, no single pieces).
+export function priceSource(product, variant, size) {
+  if (isBundleOnly(product)) {
+    const bundle = bundleFor(product, variant, size)
+    return { group: `${product?._id}|${variant?.name || ''}|b${Number(size)}`, base: bundle ? bundle.price : 0, packs: [], pooled: false, bundle }
+  }
   if (ownPriced(variant)) {
     return { group: `${product?._id}|${variant.name}`, base: Number(variant.price), packs: cleanPacks(variant.packs), pooled: false }
   }
@@ -163,4 +169,166 @@ export function optionPacksProblem(name, unit, packs) {
     }
   }
   return ''
+}
+// ------------------------------------------------------------------------------------------------------
+// BUNDLE-ONLY PRODUCTS (no single-piece price). The customer picks ONE bundle (of one option) and a number of bundles:
+// price = bundle price × number of bundles. Each bundle: qty = the pack size the customer sees, pieces = the pieces that
+// really leave the stock ("3 + 1" = qty 3, pieces 4; empty = qty), desc = your text ("3 locks + 1 lock", en / ar).
+// Stock, cost and the sold counters use pieces × number of bundles. Older products have no bundleOnly field: unchanged.
+// ------------------------------------------------------------------------------------------------------
+export const isBundleOnly = (product) => product?.bundleOnly === true
+export const MAX_BUNDLE_DESC = 120
+const wholeIn = (n, lo, hi) => typeof n === 'number' && Number.isInteger(n) && n >= lo && n <= hi
+export const piecesIn = (pack) => (wholeIn(pack?.pieces, 1, MAX_LINE) ? pack.pieces : Number(pack?.qty))
+
+// the bundles on sale for one option: the option's own bundles when it has some, else the product bundles (by size)
+export function bundlesFor(product, variant) {
+  if (!isBundleOnly(product)) return []
+  const own = variant && Array.isArray(variant.packs) && variant.packs.length ? variant.packs : product?.packs
+  return (Array.isArray(own) ? own : [])
+    .map((p) => ({ qty: Number(p?.qty), price: Number(p?.price), pieces: piecesIn(p), badge: p?.badge, desc: p?.desc }))
+    .filter((p) => Number.isInteger(p.qty) && p.qty >= 1 && Number.isFinite(p.price) && p.price > 0 && Number.isInteger(p.pieces) && p.pieces >= 1)
+    .sort((a, b) => a.qty - b.qty)
+}
+export const bundleFor = (product, variant, size) => bundlesFor(product, variant).find((b) => b.qty === Number(size)) || null
+
+// the cheapest bundle of the product over its switched-on options ("From QAR X"); 0 = none
+export function cheapestBundle(product) {
+  const vs = Array.isArray(product?.variants) && product.variants.length ? product.variants.filter((v) => v?.enabled !== false) : [null]
+  let min = 0
+  for (const v of vs) for (const b of bundlesFor(product, v)) if (!min || b.price < min) min = b.price
+  return min
+}
+
+// what one bundle line costs and weighs: total price, pieces, price per piece (exact)
+export function bundleLine(bundle, count) {
+  const n = Math.max(0, Math.floor(Number(count) || 0))
+  return { total: round2(bundle.price * n), pieces: bundle.pieces * n, perPiece: bundle.price / bundle.pieces }
+}
+
+// the bundles of a bundle-only product (product list, or one option's own list), checked the same way in the product
+// form and on the server. Returns '' or a message. Prices are TOTALS for the whole bundle (more than 0).
+const BUNDLE_KEYS = ['qty', 'price', 'badge', 'desc', 'pieces', 'allowHigher', '_id']
+const textPair = (o, max) => o === undefined || o === null || (isPlain(o) && Object.keys(o).every((k) => ['en', 'ar'].includes(k))
+  && Object.values(o).every((v) => v === undefined || v === null || (typeof v === 'string' && v.length <= max)))
+export function bundlesProblem(name, packs) {
+  const who = name ? `Bundles of "${String(name).slice(0, 60)}"` : 'Bundles'
+  if (packs === undefined || packs === null) return ''
+  if (!Array.isArray(packs)) return `${who}: not a list.`
+  if (packs.length > MAX_OPTION_PACKS) return `${who}: at most ${MAX_OPTION_PACKS} bundles.`
+  const seen = new Set()
+  for (const p of packs) {
+    if (!isPlain(p) || Object.keys(p).some((k) => !BUNDLE_KEYS.includes(k))) return `${who}: a bundle is not valid.`
+    if (!wholeIn(p.qty, 1, MAX_LINE)) return `${who}: the bundle quantity must be a whole number from 1 to ${MAX_LINE}.`
+    if (typeof p.price !== 'number' || !Number.isFinite(p.price) || p.price <= 0 || p.price > MAX_PACK_PRICE
+      || Math.abs(Math.round(p.price * 100) - p.price * 100) > 1e-6) {
+      return `${who}: the price of the ${p.qty}-bundle must be more than 0, at most QAR ${MAX_PACK_PRICE}, with at most 2 decimals.`
+    }
+    if (p.pieces !== undefined && p.pieces !== null && !wholeIn(p.pieces, 1, MAX_LINE)) {
+      return `${who}: "pieces included" of the ${p.qty}-bundle must be a whole number from 1 to ${MAX_LINE}.`
+    }
+    if (seen.has(p.qty)) return `${who}: the quantity ${p.qty} is there twice (each bundle needs its own quantity).`
+    seen.add(p.qty)
+    if (!textPair(p.badge, 40)) return `${who}: the label of the ${p.qty}-bundle must be text of at most 40 characters.`
+    if (!textPair(p.desc, MAX_BUNDLE_DESC)) return `${who}: the description of the ${p.qty}-bundle must be text of at most ${MAX_BUNDLE_DESC} characters.`
+    if (p.allowHigher !== undefined && typeof p.allowHigher !== 'boolean') return `${who}: a bundle is not valid.`
+  }
+  return ''
+}
+
+// a bundle-only product: every switched-on option (or the product itself) must have at least one bundle
+export function bundleOnlyProblem(product) {
+  const bad = bundlesProblem('', product?.packs)
+  if (bad) return bad
+  for (const v of product?.variants || []) {
+    const b = bundlesProblem(v?.name, v?.packs)
+    if (b) return b
+  }
+  const vs = (product?.variants || []).filter((v) => v?.enabled !== false)
+  if (!vs.length) return bundlesFor(product, null).length ? '' : 'Sold in bundles only: add at least one bundle.'
+  const without = vs.find((v) => !bundlesFor(product, v).length)
+  return without ? `Sold in bundles only: "${String(without.name).slice(0, 60)}" has no bundle (add product bundles or its own).` : ''
+}
+
+// ------------------------------------------------------------------------------------------------------
+// QUANTITY LIMIT (anti-spam): ONE rule for the product page, the cart, the checkout and the server.
+// "Maximum pieces per order" (Settings) limits the pieces a customer BUILDS himself (loose pieces with +), per product
+// (all its options together), as before. The packs / bundles YOU defined are always allowed, even above that limit: a
+// quantity is allowed when it is within the limit OR made only of your whole packs (any mix), at most "Maximum bundles
+// of the same pack per order" of each pack (Settings, or the product's own number). Bundle-only products: the number of
+// each bundle is limited by that number only. Admin "Register / Edit an order" is not limited (ADMIN_MAX_QTY only).
+// ------------------------------------------------------------------------------------------------------
+export const DEFAULT_MAX_BUNDLES = 3
+export const MAX_BUNDLES = 20
+export const ADMIN_MAX_QTY = 1000
+
+// "Maximum pieces per order" (0 = no limit: only the stock); older settings without it: 10, as before
+export function pieceLimit(settings) {
+  const n = Number(settings?.maxPerOrder ?? 10)
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), MAX_LINE) : 0
+}
+
+// "Maximum bundles of the same pack per order": the product's own number, else the store's, else 3
+export function bundleLimit(settings, product) {
+  if (wholeIn(product?.maxBundles, 1, MAX_BUNDLES)) return product.maxBundles
+  return wholeIn(settings?.maxBundlesPerPack, 1, MAX_BUNDLES) ? settings.maxBundlesPerPack : DEFAULT_MAX_BUNDLES
+}
+
+// can exactly `qty` pieces be made ONLY of whole packs of these sizes (2 or more), at most `cap` packs of each size?
+export function packsOnly(qty, sizes, cap) {
+  const n = qty
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 2) return false
+  const list = [...new Set((Array.isArray(sizes) ? sizes : []).map(Number))].filter((s) => Number.isInteger(s) && s >= 2 && s <= n)
+  let reach = new Set([0])
+  for (const s of list) {
+    const next = new Set(reach)
+    for (const r of reach) for (let k = 1; k <= cap && r + k * s <= n; k++) next.add(r + k * s)
+    reach = next
+    if (reach.has(n)) return true
+  }
+  return reach.has(n)
+}
+
+// the rule for ONE product of an order. groups: [{ qty, sizes }] = its pieces per price group (sizes = the pack sizes of
+// that group, [] = none); bundles: [{ count }] = its bundle lines (bundle-only products: the number of each bundle).
+// '' = allowed; 'pieces' = above the pieces limit and not made only of your packs; 'bundles' = too many of one pack.
+export function quantityProblem({ groups = [], bundles = [] } = {}, limit, cap) {
+  for (const b of bundles) if (b.count > cap) return 'bundles'
+  const list = groups.filter((g) => g.qty > 0)
+  const total = list.reduce((s, g) => s + g.qty, 0)
+  if (!limit || total <= limit) return ''
+  if (list.every((g) => packsOnly(g.qty, g.sizes, cap))) return ''
+  return list.every((g) => packsOnly(g.qty, g.sizes, g.qty)) ? 'bundles' : 'pieces'
+}
+
+// the rule over every line of an order (the cart, or the server). lines: [{ product, group, qty, sizes, bundle }]
+// (a bundle line: qty = the number of bundles). capOf(product id) = its bundle limit. null = allowed, else
+// { product, code: 'pieces' | 'bundles', limit, cap }
+export function orderQtyProblem(lines, limit, capOf) {
+  const byProduct = new Map()
+  for (const l of lines) {
+    const id = String(l.product)
+    if (!byProduct.has(id)) byProduct.set(id, { groups: new Map(), bundles: new Map() })
+    const e = byProduct.get(id)
+    const map = l.bundle ? e.bundles : e.groups
+    const g = map.get(l.group) || { qty: 0, count: 0, sizes: l.sizes || [] }
+    g.qty += l.qty
+    g.count += l.qty
+    map.set(l.group, g)
+  }
+  for (const [id, e] of byProduct) {
+    const cap = capOf(id)
+    const code = quantityProblem({ groups: [...e.groups.values()], bundles: [...e.bundles.values()] }, limit, cap)
+    if (code) return { product: id, code, limit, cap }
+  }
+  return null
+}
+
+// the quantity the + / − buttons go to: + = one more piece only when it is allowed (never a jump); − = the nearest
+// allowed quantity below (from a 12-pack above a limit of 10: 10). Blocked = the same quantity.
+export function stepQty(qty, dir, ok, max = MAX_LINE) {
+  const n = Math.floor(Number(qty) || 0)
+  if (dir > 0) return n + 1 <= max && ok(n + 1) ? n + 1 : n
+  for (let q = n - 1; q >= 1; q--) if (ok(q)) return q
+  return n
 }

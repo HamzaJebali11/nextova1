@@ -12,6 +12,8 @@ import { optimizeImg } from '../../lib/image'
 import { cleanPixelId, pixelIdProblem } from '../../lib/pixelId'
 import { WA_DEFAULT } from '../whatsapp'
 import HeroProductsSettings, { MAX_HERO } from '../components/HeroProductsSettings'
+import NotificationsCard from '../components/NotificationsCard'
+import OrderSoundCard from '../components/OrderSoundCard'
 
 const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
@@ -90,6 +92,9 @@ const payloadOf = (s) => ({
   stockBarMax: Math.max(1, Math.round(Number(s.stockBarMax) || 15)),
   // most pieces of one product per order (0 = only the stock limits it); default 10
   maxPerOrder: Math.min(100, Math.max(0, Math.round(Number(s.maxPerOrder ?? 10) || 0))),
+  // most bundles of the same pack per order: sent only when set (or when it was set): older settings are not rewritten
+  ...(s.maxBundlesPerPack !== undefined && s.maxBundlesPerPack !== null && s.maxBundlesPerPack !== ''
+    ? { maxBundlesPerPack: Math.min(20, Math.max(1, Math.round(Number(s.maxBundlesPerPack)) || 3)) } : {}),
   deliveryInfo: { en: s.deliveryInfo?.en || '', ar: s.deliveryInfo?.ar || '' },
   returnsInfo: { en: s.returnsInfo?.en || '', ar: s.returnsInfo?.ar || '' },
   pixelId: s.pixelId || '',
@@ -367,8 +372,11 @@ export default function Settings() {
             <Field label="Show “Only N left in stock” at or below" hint="Uses the real stock. Default 15.">
               <input type="number" min="1" className={inputCls} value={s.stockBarMax ?? 15} onChange={(e) => set('stockBarMax', e.target.value)} />
             </Field>
-            <Field label="Maximum pieces per order" hint="Of one product, all its options together. Default 10. 0 or empty = only the stock limits it. Checked again by the server.">
-              <input type="number" min="0" max="100" className={inputCls} value={s.maxPerOrder ?? 10} onChange={(e) => set('maxPerOrder', e.target.value)} />
+            <Field label="Maximum pieces per order" hint="Limits pieces a customer adds himself. Bundles you create are always allowed. Of one product, all its options together. Default 10. 0 or empty = only the stock limits it. Checked again by the server.">
+              <input type="number" min="0" max="100" step="1" inputMode="numeric" className={inputCls} value={s.maxPerOrder ?? 10} onChange={(e) => set('maxPerOrder', e.target.value)} data-setting="maxPerOrder" />
+            </Field>
+            <Field label="Maximum bundles of the same pack per order" hint="Your packs and bundles are allowed above the pieces limit, at most this many of each pack (spam protection). Whole number 1 to 20. Default 3. A product can have its own number (product form › Pack offers).">
+              <input type="number" min="1" max="20" step="1" inputMode="numeric" className={inputCls} value={s.maxBundlesPerPack ?? 3} onChange={(e) => set('maxBundlesPerPack', e.target.value)} data-setting="maxBundlesPerPack" />
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -388,13 +396,9 @@ export default function Settings() {
           <p className="text-xs text-gray-500">An empty text hides that accordion. Write only what is true for your business.</p>
         </Card>
 
-        <Card icon={Bell} title="Admin notifications" hint="A notification shows at the top of the admin when a new website order arrives (checked every 15 seconds).">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={!!s.orderSound} onChange={(e) => set('orderSound', e.target.checked)} />
-            Order notification sound (a soft chime)
-          </label>
-          <p className="text-xs text-gray-500">Browsers only play sound after you have clicked somewhere in the admin once.</p>
-        </Card>
+        {/* Part 4 / 5: per device (not part of "Save settings"): push on this phone + the new order sound */}
+        <NotificationsCard />
+        <OrderSoundCard />
 
         <Card icon={ShieldCheck} title="Flagged orders" hint="New orders are checked for: failed before (this phone has failed deliveries), duplicate (same phone in the last 24 hours) and blocked phone. The customer never sees a difference.">
           <label className="flex items-start gap-2 text-sm">

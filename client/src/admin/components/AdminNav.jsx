@@ -11,10 +11,10 @@ const readOpen = () => {
   try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {} } catch { return {} }
 }
 
-function Badge({ n, className = '' }) {
+function Badge({ n, className = '', pulse = 0 }) {
   if (!n) return null
   return (
-    <span className={`grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white ${className}`}>
+    <span key={pulse} className={`grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white ${pulse ? 'nx-a-pulse' : ''} ${className}`}>
       {n > 99 ? '99+' : n}
     </span>
   )
@@ -27,6 +27,13 @@ export default function AdminNav({ counts = {}, onNavigate, highlightId = 'nx-ad
   const activeGroup = GROUPS.find((g) => g.items.some((it) => it.to === active))?.key
   const [open, setOpen] = useState(() => ({ ...readOpen(), ...(activeGroup ? { [activeGroup]: true } : {}) }))
   const baseId = useId()
+  // a new order: the Orders badge gives a short pulse (reduced motion: none, see index.css)
+  const [pulse, setPulse] = useState(0)
+  useEffect(() => {
+    const on = () => setPulse((p) => p + 1)
+    window.addEventListener('nx:new-order', on)
+    return () => window.removeEventListener('nx:new-order', on)
+  }, [])
 
   // the group of the page on screen opens by itself (and is remembered)
   const [lastGroup, setLastGroup] = useState(activeGroup)
@@ -64,7 +71,7 @@ export default function AdminNav({ counts = {}, onNavigate, highlightId = 'nx-ad
               <GroupIcon size={14} aria-hidden="true" className="shrink-0" />
               <span className="flex-1 text-start">{g.title}</span>
               {/* closed group: one small number for the badges inside (or the live dot) */}
-              {!isOpen && badgeSum > 0 && <Badge n={badgeSum} />}
+              {!isOpen && badgeSum > 0 && <Badge n={badgeSum} pulse={g.key === 'orders' ? pulse : 0} />}
               {!isOpen && g.key === 'overview' && <LiveDot />}
               <ChevronDown size={14} aria-hidden="true" className={`transition-transform duration-200 ${isOpen ? 'rotate-0' : '-rotate-90 rtl:rotate-90'}`} />
             </button>
@@ -84,7 +91,7 @@ export default function AdminNav({ counts = {}, onNavigate, highlightId = 'nx-ad
                           {on && <motion.span layoutId={highlightId} className="nx-nav-pill absolute inset-0 -z-0 rounded-lg" transition={{ duration: DUR.enter, ease: EASE }} />}
                           <Icon size={17} className="relative" aria-hidden="true" />
                           <span className="relative flex-1 truncate">{it.label}</span>
-                          {it.badge && <Badge n={counts[it.badge]} className="relative" />}
+                          {it.badge && <Badge n={counts[it.badge]} className="relative" pulse={it.badge === 'orders' ? pulse : 0} />}
                           {it.live && <LiveDot className="relative" />}
                         </Link>
                       </li>

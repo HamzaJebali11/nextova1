@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Ban, Download, MapPin, Phone, Printer, Search, SlidersHorizontal, Truck, X } from 'lucide-react'
+import { Ban, Copy, Download, MapPin, Pencil, Phone, Printer, Search, SlidersHorizontal, Truck, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { addressParts } from '../../lib/address'
-import { STATUSES, FAIL_REASONS, money, fmtDate, fmtDay, reasonLabel } from '../../lib/constants'
+import { STATUSES, FAIL_REASONS, money, fmtDate, fmtDay, reasonLabel, statusInfo } from '../../lib/constants'
 import StatusBadge from '../components/StatusBadge'
 import ReceiptPanel from '../components/ReceiptPanel'
 import CostsPanel from '../components/CostsPanel'
@@ -13,11 +13,44 @@ import { WhatsAppState, LocationState } from '../components/OrderBadges'
 import { WhatsAppIcon } from '../../store/components/icons'
 import { FilterMenu, MenuOption, ProductPicker, ActiveChip } from '../components/FilterMenu'
 import { useDialogFocus } from '../../lib/useDialogFocus'
-import { FlagChips, FailureChip, FailedDialog, ManualPriceChip } from '../components/OrderFlags'
+import { FlagChips, FailureChip, FailedDialog, ManualPriceChip, EditedChip, RecoveredChip } from '../components/OrderFlags'
 
-import { choiceLines } from '../../lib/addonChoice'
+import { bundleText, choiceLines } from '../../lib/addonChoice'
 import { waLink as baseWaLink } from '../whatsapp'
 import { openPrint } from '../../lib/print'
+
+// Edit order (Part 2): every status before "Delivered"; delivered, cancelled and failed / returned are locked
+const EDITABLE = ['new', 'on_hold', 'confirmed', 'processing', 'out_for_delivery']
+const canEdit = (o) => EDITABLE.includes(o?.status)
+
+// the edit log of an order: who, when, the reason, and before -> after of every changed field and line
+function EditLog({ order }) {
+  const log = order.editLog || []
+  if (!log.length) return null
+  return (
+    <section className="mb-5" data-edit-log>
+      <h3 className="mb-2 font-semibold">Edits</h3>
+      <ol className="relative space-y-3 border-s ps-4 text-xs">
+        {[...log].reverse().map((e, i) => (
+          <li key={i} className="relative">
+            <span className="absolute -start-[1.32rem] top-1 h-2.5 w-2.5 rounded-full bg-sky-500 ring-2 ring-white" aria-hidden="true" />
+            <div className="text-gray-600">{fmtDate(e.at)}{e.by ? ` · ${e.by}` : ''}</div>
+            {e.reason && <div className="mt-0.5 italic text-gray-700">“{e.reason}”</div>}
+            <ul className="mt-1 space-y-1">
+              {(e.changes || []).map((c, j) => (
+                <li key={j} className="rounded-lg bg-gray-50 p-2">
+                  <div className="font-semibold text-ink">{c.field}</div>
+                  {c.before && <div className="text-gray-500 line-through decoration-gray-400">{c.before}</div>}
+                  {c.after && <div className="text-ink">{c.after}</div>}
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
 
 const itemsSummary = (o) =>
   o.items
@@ -245,10 +278,12 @@ function Drawer({ order, onClose, onChanged }) {
           <FailureChip failure={order.failure} />
           <FlagChips flags={order.flags} held={order.flags?.held && order.status === 'on_hold'} />
           <ManualPriceChip order={order} />
+          <EditedChip order={order} />
+          <RecoveredChip order={order} />
           <WhatsAppState order={order} />
           <LocationState order={order} />
         </div>
-        <div className="mb-3 text-xs text-gray-500">{fmtDate(order.createdAt)} · {order.source}</div>
+        <div className="mb-3 text-xs text-gray-500">{fmtDate(order.createdAt)} · {order.source === 'recovered' ? 'recovered from an unfinished checkout' : order.source}</div>
         {order.manualPrice?.on && (
           <div className="mb-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900" data-manual-price-note>
             <b>Manual price</b>: {order.manualPrice.reason} · charged {money(order.total)}, automatic {money(order.manualPrice.autoTotal)}
@@ -263,9 +298,22 @@ function Drawer({ order, onClose, onChanged }) {
           </div>
         )}
         <div className="mb-5 flex flex-wrap gap-2">
+          {canEdit(order) ? (
+            <Link to={`/admin/orders/${order._id}/edit`} className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-sm font-semibold text-white hover:bg-gray-800" data-edit-order>
+              <Pencil size={15} aria-hidden="true" /> Edit order
+            </Link>
+          ) : (
+            <Link to={`/admin/new-order?from=${order._id}`} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold hover:bg-gray-100" data-duplicate-order
+              title={`${statusInfo(order.status).label} orders are locked: their money and stock are final`}>
+              <Copy size={15} aria-hidden="true" /> Duplicate as new order
+            </Link>
+          )}
           <button onClick={() => openPrint([order._id], 'slips')} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm hover:bg-gray-100"><Printer size={15} /> Packing slip</button>
           <button onClick={() => openPrint([order._id], 'labels')} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm hover:bg-gray-100"><Printer size={15} /> Label</button>
         </div>
+        {!canEdit(order) && (
+          <p className="-mt-3 mb-5 text-xs text-gray-500" data-edit-locked>{statusInfo(order.status).label} orders cannot be edited (their money and stock are final). Use “Duplicate as new order” instead.</p>
+        )}
 
         <section className="mb-5 rounded-xl bg-gray-50 p-4 text-sm">
           <div className="font-semibold">{c.name}</div>
@@ -311,9 +359,11 @@ function Drawer({ order, onClose, onChanged }) {
                       {it.variantName}
                     </div>
                   )}
+                  {/* bundle-only: the bundle saved with the order ("3 locks + 1 lock × 2 = 8 pieces") */}
+                  {it.bundle && <div className="mt-0.5 text-xs font-semibold text-ink [overflow-wrap:anywhere]" data-line-bundle>{bundleText(it)}</div>}
                 </div>
                 <div className="text-right">
-                  {it.qty} × {it.price === 0 ? 'FREE' : money(it.price)}
+                  {it.bundle ? <>{it.bundle.count} × {money(it.bundle.price)}</> : <>{it.qty} × {it.price === 0 ? 'FREE' : money(it.price)}</>}
                   {/* the bundle used, as saved when the order was placed (newer orders) */}
                   {it.pack && <div className="text-[11px] text-gray-600" data-line-pack>{it.pack}</div>}
                   {it.priceOverride !== undefined && it.priceOverride !== null && (
@@ -367,6 +417,8 @@ function Drawer({ order, onClose, onChanged }) {
           </div>
           <p className="mt-2 text-xs text-gray-500">Cancelling an order puts its items back in stock. "Failed / returned" asks for the reason and whether to return the units.</p>
         </section>
+
+        <EditLog order={order} />
 
         <PhoneHistory order={order} />
 
@@ -537,16 +589,19 @@ export default function Orders() {
   const openId = params.get('open')
   useEffect(() => {
     if (!openId) return
-    let cancelled = false
+    // only the request that is still current opens the drawer AND removes ?open= (a cancelled one must not remove it,
+    // or the current one is cancelled too before it answers)
+    let live = true
     api(`/orders/${openId}`)
-      .then((o) => { if (!cancelled) setSelected(o) })
+      .then((o) => { if (live) setSelected(o) })
       .catch(() => {})
       .finally(() => {
+        if (!live) return
         const next = new URLSearchParams(params)
         next.delete('open')
         setParams(next, { replace: true })
       })
-    return () => { cancelled = true }
+    return () => { live = false }
   }, [openId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function onChanged(updated) {
@@ -931,6 +986,8 @@ export default function Orders() {
                     <FailureChip failure={o.failure} />
                     <FlagChips flags={o.flags} />
                     <ManualPriceChip order={o} />
+                    <EditedChip order={o} />
+                    <RecoveredChip order={o} />
                     <WhatsAppState order={o} />
                     <LocationState order={o} />
                   </div>
@@ -938,7 +995,13 @@ export default function Orders() {
                 <td className="max-w-[12rem] p-3"><AdCell order={o} /></td>
                 <td className="p-3 text-end font-semibold">{money(o.total)}</td>
                 <td className="p-3"><StatusBadge status={o.status} /></td>
-                <td className="p-3 text-end" onClick={(e) => e.stopPropagation()}>
+                <td className="whitespace-nowrap p-3 text-end" onClick={(e) => e.stopPropagation()}>
+                  {canEdit(o) && (
+                    <Link to={`/admin/orders/${o._id}/edit`} aria-label={`Edit ${o.orderNumber}`} title="Edit order"
+                      className="me-1.5 inline-grid h-9 w-9 place-items-center rounded-full border bg-white text-ink hover:bg-gray-100" data-row-edit>
+                      <Pencil size={15} aria-hidden="true" />
+                    </Link>
+                  )}
                   <a href={waLink(o)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${o.customer.name}`}
                     title="WhatsApp customer"
                     className="inline-grid h-9 w-9 place-items-center rounded-full bg-[#25D366] text-white hover:brightness-110">

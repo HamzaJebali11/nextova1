@@ -13,7 +13,7 @@ const r2 = (n) => Math.round(n * 100) / 100
 // With 2 types every Size x Color pair gets a row (stock, price, on/off, cost). With 1 type: one row per value,
 // like the older variant list. Nothing is saved until "Save product"; removing a value that has stock or
 // open orders always asks first.
-export default function ProductOptions({ f, setF, productId, images, basePrice, baseCost }) {
+export default function ProductOptions({ f, setF, productId, images, basePrice, baseCost, bundleOnly = false }) {
   const types = f.optionTypes
   const [usage, setUsage] = useState({}) // open orders per combination name (read only)
   const [draft, setDraft] = useState({}) // the "add a value" text of each type
@@ -280,7 +280,7 @@ export default function ProductOptions({ f, setF, productId, images, basePrice, 
                         {/* stays in view while the wide table scrolls sideways on phones */}
                         <div className="sticky start-2 max-w-[calc(100vw-4.5rem)] sm:max-w-none">
                         <OptionBundles name={c.name} unit={row.price} cost={row.cost !== '' ? row.cost : baseCost} rows={row.packs || []}
-                          onChange={(packs) => setCombo(c.name, { packs })}
+                          onChange={(packs) => setCombo(c.name, { packs })} bundleOnly={bundleOnly}
                           others={combos.filter((o) => o.name !== c.name).map((o) => ({ name: o.name, rows: rowOf(o.name).packs || [] }))} />
                         </div>
                       </td>

@@ -8,6 +8,8 @@ import Product from '../products/product.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
 import { parseRange, rangeInfo, lastDays } from '../../utils/dateRange.js'
+import { summarizeLive, lookupKeys, LIVE_PAGES } from '../../utils/liveSummary.js'
+import { conversionData } from '../../utils/conversion.js'
 
 const router = Router()
 
@@ -86,7 +88,7 @@ async function visitorsData(from, today) {
     return r?.n || 0
   }
 
-  const [perDay, sources, productHits, orderRows, last7, range, devices, sourceOrders] = await Promise.all([
+  const [perDay, sources, productHits, orderRows, last7, range, devices, sourceOrders, conv] = await Promise.all([
     Visit.aggregate([
       { $match: { day: { $gte: from, $lte: today } } },
       { $group: { _id: '$day', visitors: { $sum: 1 }, pageViews: { $sum: '$pageViews' } } },
@@ -120,6 +122,7 @@ async function visitorsData(from, today) {
     ]),
     Order.find({ source: 'website', createdAt: { $gte: new Date(`${from}T00:00:00+03:00`), $lt: end } })
       .select('utm attribution total status').limit(20000).lean(),
+    conversionData(from, today), // THE conversion rate (utils/conversion.js): every screen shows the same number
   ])
 
   // orders per source, labelled the same way as visits ("facebook / paid", a referrer, or "direct")
@@ -166,8 +169,11 @@ async function visitorsData(from, today) {
       last7,
       range,
       pageViews: series.reduce((s, d) => s + d.pageViews, 0),
-      orders,
-      conversion: range ? Math.round((orders / range) * 1000) / 10 : 0,
+      orders, // website orders placed (every status), as before
+      // the conversion rate, the same as every screen: all orders (not cancelled) ÷ unique visitors; null = no visitors
+      conversion: conv.allRate,
+      websiteConversion: conv.websiteRate,
+      conversionOrders: conv.breakdown,
     },
     sources: [
       ...sources.map((s) => {
@@ -202,8 +208,10 @@ const ensureLive = () => (liveReady ||= LiveVisitor.createIndexes().catch((e) =>
 
 const liveSchema = z.object({
   visitorId: z.string().min(8).max(64).regex(/^[a-zA-Z0-9-]+$/),
-  page: z.enum(['home', 'shop', 'category', 'product', 'cart', 'checkout', 'confirmation', 'other']),
+  page: z.enum(LIVE_PAGES),
   productId: z.string().regex(/^[a-f0-9]{24}$/).optional(),
+  // the slug of the product link (lowercase letters, digits, -), only on a product page
+  slug: z.string().min(1).max(120).regex(/^[a-z0-9][a-z0-9-]*$/).optional(),
   device: z.enum(['phone', 'tablet', 'desktop']),
 }).strict() // any other field (name, phone, ...) is refused
 
@@ -243,35 +251,37 @@ router.post('/live', (req, res, next) => {
   await ensureLive()
   await LiveVisitor.updateOne(
     { _id: d.visitorId },
-    { $set: { page: d.page, device: d.device, lastSeen: new Date(), product: d.page === 'product' && d.productId ? d.productId : null } },
+    {
+      $set: {
+        page: d.page, device: d.device, lastSeen: new Date(),
+        product: d.page === 'product' && d.productId ? d.productId : null,
+        slug: d.page === 'product' && d.slug ? d.slug : null,
+      },
+    },
     { upsert: true },
   )
   res.sendStatus(204)
 }))
 
 // ---- admin: who is on the site right now (cached 5 s for all admin tabs) ----
+// ONE query (the visitors seen in the window) feeds every block: total, by page, by device and "Now viewing"
+// (utils/liveSummary.js), so they always agree. Product names and pictures: one lookup by id or slug.
 let liveCache = { at: 0, value: null }
 router.get('/live', protect, asyncHandler(async (req, res) => {
   const now = Date.now()
   if (!liveCache.value || now - liveCache.at > 5000) {
-    const list = await LiveVisitor.find({ lastSeen: { $gte: new Date(now - liveWindowMs()) } }).select('page device product').lean()
-    const byPage = { home: 0, shop: 0, category: 0, product: 0, cart: 0, checkout: 0, confirmation: 0, other: 0 }
-    const byDevice = { phone: 0, tablet: 0, desktop: 0 }
-    const views = new Map()
-    for (const v of list) {
-      if (v.page in byPage) byPage[v.page]++
-      if (v.device in byDevice) byDevice[v.device]++
-      if (v.page === 'product' && v.product) views.set(String(v.product), (views.get(String(v.product)) || 0) + 1)
-    }
-    const topIds = [...views.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
-    const names = new Map((await Product.find({ _id: { $in: topIds.map(([id]) => id) } }).select('name slug').lean()).map((p) => [String(p._id), p]))
+    const rows = await LiveVisitor.find({ lastSeen: { $gte: new Date(now - liveWindowMs()) } }).select('page device product slug').lean()
+    const { ids, slugs } = lookupKeys(rows)
+    const products = ids.length || slugs.length
+      ? await Product.find({ $or: [{ _id: { $in: ids } }, { slug: { $in: slugs } }] }).select('name slug images isActive').lean()
+      : []
+    const s = summarizeLive(rows, products)
     liveCache = {
       at: now,
       value: {
-        total: list.length,
-        byPage,
-        byDevice,
-        top: topIds.map(([id, count]) => ({ id, name: names.get(id)?.name || { en: '(deleted product)' }, slug: names.get(id)?.slug, count })),
+        ...s,
+        // older admin tabs (before this version) read "top": the first 5 rows, same numbers
+        top: s.viewing.slice(0, 5).map((v) => ({ id: v.id || v.key, name: { en: v.name }, slug: v.slug, count: v.count })),
         windowSeconds: liveWindowMs() / 1000,
       },
     }

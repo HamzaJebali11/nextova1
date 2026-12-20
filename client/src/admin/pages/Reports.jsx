@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Download, Info, Mail } from 'lucide-react'
 import { api } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
+import PiecesByVariant from '../components/PiecesByVariant'
+import ConversionCard from '../components/ConversionCard'
 import { money, reasonLabel } from '../../lib/constants'
 import { Toolbar } from '../components/ListKit'
 import { RangeHeader } from '../components/DateRange'
@@ -224,6 +226,12 @@ function ProfitTab({ r }) {
             </table>
             <p className="p-3 text-[11px] text-gray-500">Product profit = revenue − base cost − ad spend for that product (delivery costs are counted only in the total above). Failed rate = failed / (delivered + failed) orders with this product, by the day they were delivered or failed.</p>
           </section>
+
+          {/* conversion rate of the same dates (by ORDER date; also on the Summary sheet of "Export to Excel") */}
+          <div className="mt-4"><ConversionCard r={r} /></div>
+
+          {/* Part 2: pieces sold by variant, the same dates (also a sheet of "Export to Excel") */}
+          <div className="mt-4"><PiecesByVariant range={r} /></div>
 
           {/* a separate view: the whole batch of each product, all time (not money of this period) */}
           {rep.batch && <div className="mt-8"><BatchSection data={rep.batch} /></div>}

@@ -11,6 +11,9 @@ const liveSchema = new mongoose.Schema({
   _id: { type: String },                                   // anonymous visitor id
   page: { type: String, enum: ['home', 'shop', 'category', 'product', 'cart', 'checkout', 'confirmation', 'other'] },
   product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' }, // only on a product page
+  // only on a product page: the slug of its link (/product/<slug>), sent with EVERY product-page heartbeat, so the page
+  // is known even before the product has loaded or when it never loads (deleted / switched-off product). Not personal.
+  slug: { type: String },
   device: { type: String, enum: ['phone', 'tablet', 'desktop'] },
   lastSeen: { type: Date },
 }, { versionKey: false, autoIndex: false, autoCreate: false, collection: 'livevisitors' })

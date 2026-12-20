@@ -70,7 +70,7 @@ export default function Recommendations({ exclude = [], compact = false, title =
       </div>
       <ul ref={row} className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto overflow-y-hidden pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {list.map((p, idx) => {
-          const needsChoice = p.variants?.length > 0
+          const needsChoice = p.variants?.length > 0 || p.bundleOnly === true // bundle-only: the bundle is chosen on its page
           const done = added === p._id
           return (
             <Reveal as="li" key={p._id} delay={Math.min(idx, 5) * 0.06} className={`${card} glass nx-lift shrink-0 snap-start p-2.5`}>

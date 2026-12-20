@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ShoppingBag, Trash2, X } from 'lucide-react'
@@ -7,14 +7,15 @@ import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useStore } from '../storeContext'
 import { useCart } from '../../cart/cartContext'
 import AddonLines from './AddonLines'
-import QtyStepper from './QtyStepper'
+import CartQty, { CartLimitNote } from './CartQty'
 import Recommendations from './Recommendations'
 import { liveCart } from '../../lib/live'
-import { cartMax } from '../../lib/pricing'
+import { bundleLineText } from '../../lib/bundles'
 
 export default function CartDrawer() {
   const { t, lang, pick, money, settings } = useStore()
-  const { items, open, setOpen, setQty, remove, removeAddon, subtotal } = useCart()
+  const { items, open, setOpen, remove, removeAddon, subtotal } = useCart()
+  const [limitAt, setLimitAt] = useState(null) // the line whose + was stopped by the quantity rule
   const navigate = useNavigate()
   const panel = useRef(null)
   useDialogFocus(panel, open)
@@ -80,12 +81,14 @@ export default function CartDrawer() {
                       <div className="min-w-0 flex-1">
                         <div className="line-clamp-2 text-sm font-medium">{pick(i.name)}</div>
                         {i.variantName && <div className="text-sm font-semibold text-emerald-700">{pick(i.variantLabel) || i.variantName}</div>}
+                        {i.bundle && <div className="text-sm text-gray-700" data-bundle-line>{bundleLineText(i, pick, t)}</div>}
                         <div className="mt-1 text-sm font-semibold">{money(i.price * i.qty)}</div>
                         <div className="mt-2 flex items-center justify-between">
-                          <QtyStepper value={i.qty} onChange={(q) => setQty(i.key, q)} max={cartMax(settings)} />
+                          <CartQty item={i} onLimit={setLimitAt} />
                           <button onClick={() => remove(i.key)} aria-label={t('remove')}
                             className="tap-44 rounded-full p-2 text-red-500 hover:bg-red-50"><Trash2 size={18} /></button>
                         </div>
+                        <CartLimitNote limitAt={limitAt} item={i} className="mt-1" />
                         <AddonLines line={i} onRemove={(id) => removeAddon(i.key, id)} className="mt-1" />
                         {i.giftQty > 0 && (
                           <div className="mt-2 flex items-center gap-2 rounded-xl bg-emerald-50 p-2 text-xs text-emerald-800">

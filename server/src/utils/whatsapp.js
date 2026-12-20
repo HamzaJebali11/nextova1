@@ -24,6 +24,7 @@ export async function sendOrderWhatsApp(order) {
     clean(order.items.filter((i) => i.price > 0).map((i) => {
       // the add-on choice next to the product: "Vacuum bags (with Electric pump)" / "(without Electric pump)"
       const c = [...(i.addons || []).map((a) => `with ${a.name}`), ...(i.declined || []).map((d) => `without ${d.name}`)]
+      if (i.bundle) c.unshift(`${String(i.bundle.desc?.en || i.bundle.label?.en || `${i.bundle.qty}-bundle`).slice(0, 40)} × ${i.bundle.count}`)
       return c.length ? `${i.name} (${c.join(', ')})` : i.name
     }).slice(0, 3).join(', '), 80) || 'your order'
 

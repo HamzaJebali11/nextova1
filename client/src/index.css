@@ -424,6 +424,9 @@ body:has(.nx-overlay:not([inert])) .nx-toast { visibility: hidden; }
 .nx-admin tr.nx-a-flash > td::after { content: ''; position: absolute; inset: 0; background: rgba(37, 99, 235, 0.14); pointer-events: none; animation: nx-a-fade 1.6s var(--a-ease) forwards; }
 /* the live visitors number: a gentle pulse when it changes */
 .nx-a-pulse { display: inline-block; animation: nx-a-pulse 450ms var(--a-ease); }
+/* the bell on a new order: a short, small swing (Part 5) */
+@keyframes nx-a-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 40% { transform: rotate(-11deg); } 60% { transform: rotate(7deg); } 80% { transform: rotate(-4deg); } }
+.nx-a-ring { display: inline-flex; transform-origin: 50% 10%; animation: nx-a-ring 700ms var(--a-ease); }
 /* a short check mark after a status change */
 .nx-a-check { display: inline-grid; animation: nx-a-check 1.4s var(--a-ease) forwards; }
 /* skeletons: a soft shimmer, same size as the content */
@@ -435,6 +438,7 @@ body:has(.nx-overlay:not([inert])) .nx-toast { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .nx-a-stagger > *, .nx-admin tbody.nx-a-rows > tr { animation-name: nx-a-in-fade; }
   .nx-a-pulse { animation: none; }
+  .nx-a-ring { animation: none; }
   .nx-admin button:active:not(:disabled) { transform: none; }
   .nx-admin .nx-a-skel::after { animation: none; }
 }

@@ -67,6 +67,8 @@ export default function BestSellerCard({ range = null }) {
                 <div><div className="text-xs text-gray-500">Revenue (delivered)</div><b><CountUp value={top.revenue} format={money} /></b></div>
                 <div><div className="text-xs text-gray-500">Profit on units sold</div><b><Signed value={top.profit} /></b></div>
               </div>
+              {/* Part 2: the pieces split by the option saved on the orders ("Red 12, Blue 8") */}
+              {top.variants?.length > 1 && <div className="mt-1 text-xs text-gray-600 [overflow-wrap:anywhere]" data-best-variants>{top.variants.map((v) => `${v.name} ${v.units}`).join(', ')}</div>}
               {top.addonRevenue > 0 && <div className="mt-1 text-xs text-gray-500">+ {money(top.addonRevenue)} add-ons (not counted as pieces)</div>}
               <div className="mt-2">
                 <div className="flex justify-between text-xs text-gray-500"><span>Share of the delivered revenue of {data.range.label}</span><b className="text-ink">{top.share}%</b></div>

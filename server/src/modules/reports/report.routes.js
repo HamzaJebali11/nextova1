@@ -11,11 +11,23 @@ import { reportEmailHtml } from '../../utils/reportEmail.js'
 import { batchReport } from '../../utils/batch.js'
 import { sendEmail } from '../../utils/email.js'
 import { parseRange, rangeInfo } from '../../utils/dateRange.js'
+import { piecesByVariant, addPiecesSheet } from '../insights/variants.js'
+import { conversionData, conversionSheetRows } from '../../utils/conversion.js'
 
 const router = Router()
 router.use(protect)
 
 const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))
+
+// the conversion rate of the same dates (utils/conversion.js, the ONE definition): current and previous period
+async function withConversion(r) {
+  const prevPeriod = r.range ? r.range.prev : r.previous?.period
+  const [current, previous] = await Promise.all([
+    conversionData(r.period.from, r.period.to),
+    prevPeriod ? conversionData(prevPeriod.from, prevPeriod.to) : null,
+  ])
+  return { ...r, conversion: { current, previous, label: current.label } }
+}
 
 async function profitWithCompare(kind, day, range = null) {
   // Part 1: a date range (from / to / compare). Without compare there is no previous period (null).
@@ -40,7 +52,7 @@ async function profitWithCompare(kind, day, range = null) {
   const batch = await batchReport()
   return { ...cur, previous: { period: prev.period, totals: prev.totals }, change: compare(cur.totals, prev.totals), batch }
 }
-const profitFor = (q) => profitWithCompare(q.period, q.date, parseRange(q))
+const profitFor = async (q) => withConversion(await profitWithCompare(q.period, q.date, parseRange(q)))
 
 // ---- weekly / monthly profit (cash view), or any range (Part 1) ----
 router.get('/profit', asyncHandler(async (req, res) => {
@@ -63,6 +75,10 @@ router.get('/profit.xlsx', asyncHandler(async (req, res) => {
   for (const [name, key] of lines) sum.addRow({ k: name, a: T[key], b: r.previous ? P[key] : '', c: r.previous ? (r.change[key] ?? 'n/a') : '' })
   sum.addRow({})
   sum.addRow({ k: 'Net profit = revenue - base cost of delivered units - delivery costs - ad spend' })
+  // conversion rate: orders by ORDER date (not delivery date), the same number as every screen
+  sum.addRow({})
+  sum.addRow({ k: r.conversion.label })
+  for (const [k, a, b] of conversionSheetRows(r.conversion.current, r.conversion.previous)) sum.addRow({ k, a, b })
   sum.getRow(1).font = { bold: true }
   const pr = wb.addWorksheet('Products')
   pr.columns = [
@@ -99,6 +115,9 @@ router.get('/profit.xlsx', asyncHandler(async (req, res) => {
     ws.getRow(2).font = { bold: true }
   }
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  // Part 2: "Pieces by variant" for the same dates (its own label row is written by addPiecesSheet)
+  const pv = await piecesByVariant({ from: r.period.from, to: r.period.to, prev: r.range ? r.range.prev : r.previous?.period ? { from: r.previous.period.from, to: r.previous.period.to } : null })
+  addPiecesSheet(wb, pv, `${label} | pieces: delivered by delivery date, pending by order date, returned by failure date`)
   res.setHeader('Content-Disposition', `attachment; filename="${profitFileName(r)}"`)
   await wb.xlsx.write(res)
   res.end()
@@ -109,7 +128,7 @@ router.post('/profit/send', asyncHandler(async (req, res) => {
   const s = await Settings.findOne({ key: 'main' }).lean()
   const to = s?.reportEmail?.to
   if (!to) throw httpError(400, 'Enter the report e-mail address in Settings first')
-  const r = await profitWithCompare(req.body?.period, req.body?.date, parseRange(req.body || {}))
+  const r = await withConversion(await profitWithCompare(req.body?.period, req.body?.date, parseRange(req.body || {})))
   const result = await sendEmail({ to, subject: `${s.storeName || 'Nextova'} ${r.period.kind === 'month' ? 'monthly' : r.period.kind === 'week' ? 'weekly' : 'profit'} report ${r.period.from} to ${r.period.to}`, html: reportEmailHtml(r, s) })
   res.json(result)
 }))

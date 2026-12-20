@@ -29,6 +29,20 @@ const itemSchema = new mongoose.Schema({
   autoPrice: Number,
   pack: String, // the bundle(s) used for this line, as priced when the order was placed, e.g. "3-pack + 1 piece" (newer orders)
   priceOverride: Number,
+  // a line of a BUNDLE-ONLY product (newer orders only): the bundle as it was when the order was placed (never
+  // recalculated). qty above = pieces × count (what left the stock), price = the price per piece.
+  bundle: {
+    type: new mongoose.Schema({
+      qty: Number, // the pack size the customer saw (e.g. 3)
+      pieces: Number, // pieces included in ONE bundle (e.g. 4 for "3 + 1")
+      count: Number, // number of bundles bought
+      price: Number, // price of ONE bundle
+      label: { en: String, ar: String },
+      desc: { en: String, ar: String }, // e.g. "3 locks + 1 lock"
+    }, { _id: false }),
+    default: undefined,
+  },
+  gift: Boolean, // a free gift line added automatically (newer orders; older gift lines only have " (free gift)" in the name)
   image: String,
   // paid add-ons chosen with this line (see utils/addons.js). Older orders and lines without add-ons have none.
   addons: {
@@ -159,6 +173,25 @@ const orderSchema = new mongoose.Schema({
   },
   adminNotes: String,
   ip: String,
+
+  // EDIT ORDER (no default: orders never edited have neither field and show nothing extra)
+  // editVersion: +1 on every edit; an edit (or a status change) based on an older version is refused ("reload")
+  editVersion: Number,
+  editLog: {
+    type: [{
+      at: Date,
+      by: String,      // admin name or e-mail
+      reason: String,  // optional reason typed with the edit
+      changes: [{ field: String, before: String, after: String, _id: false }],
+      _id: false,
+    }],
+    default: undefined,
+  },
+  // CONVERTED FROM AN UNFINISHED CHECKOUT ("Convert to order" on Unfinished orders). source = 'recovered'.
+  recovered: {
+    type: new mongoose.Schema({ lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead' }, at: Date, by: String, checkoutTotal: Number }, { _id: false }),
+    default: undefined,
+  },
 }, { timestamps: true })
 
 orderSchema.index({ createdAt: -1 })
@@ -166,7 +199,9 @@ orderSchema.index({ source: 1, createdAt: -1 })
 orderSchema.index({ 'items.product': 1, createdAt: -1 }) // Orders page: filter by product
 orderSchema.index({ status: 1, deliveredAt: -1 }) // reports: delivered in a period
 orderSchema.index({ status: 1, 'failure.at': -1 })  // reports: failed in a period
+orderSchema.index({ status: 1, createdAt: -1 }) // pieces by variant: open orders placed in a period
 orderSchema.index({ 'failure.reason': 1, createdAt: -1 }, { partialFilterExpression: { 'failure.reason': { $exists: true } } }) // filter by failed reason
+orderSchema.index({ 'recovered.at': -1 }, { partialFilterExpression: { 'recovered.at': { $exists: true } } }) // Insights: recovered orders
 
 orderSchema.pre('save', async function () {
   this.$locals.wasNew = this.isNew
@@ -183,7 +218,8 @@ orderSchema.pre('save', async function () {
 orderSchema.post('save', async function (doc) {
   if (!doc.$locals?.wasNew) return
   try {
-    await mongoose.model('Lead').updateMany({ phone: doc.customer.phone }, { status: 'ordered' })
+    // a lead converted by hand keeps "Converted" (it links to its order)
+    await mongoose.model('Lead').updateMany({ phone: doc.customer.phone, status: { $ne: 'converted' } }, { status: 'ordered' })
   } catch {
     // leads are optional: never block an order because of them
   }

@@ -7,22 +7,28 @@ export const SEP = ' / '
 
 const num = (v) => (v === '' || v === null || v === undefined ? '' : v)
 
-// OPTION BUNDLES in the form: [{ k, qty, price, en, ar, allowHigher }] (text while typing; k = a stable row key)
+// OPTION BUNDLES in the form: [{ k, qty, price, en, ar, allowHigher, descEn, descAr, pieces }] (text while typing; k = a
+// stable row key). descEn / descAr / pieces are only used by bundle-only products (sold in bundles only).
 let seq = 0
+const str = (v) => (v === undefined || v === null ? '' : String(v))
 export const packRow = (p = {}) => ({
-  k: `b${++seq}`, qty: p.qty === undefined || p.qty === null ? '' : String(p.qty), price: p.price === undefined || p.price === null ? '' : String(p.price),
+  k: `b${++seq}`, qty: str(p.qty), price: str(p.price),
   en: p.badge?.en || p.en || '', ar: p.badge?.ar || p.ar || '', allowHigher: p.allowHigher === true,
+  descEn: p.desc?.en || p.descEn || '', descAr: p.desc?.ar || p.descAr || '', pieces: str(p.pieces),
 })
 export const packsToForm = (packs) => (Array.isArray(packs) ? packs : []).map(packRow)
 // what is sent: rows with something typed, as numbers ('' and text become invalid numbers the check refuses); none = undefined
-export function packsPayload(rows) {
+// bundleOnly: also the description (en / ar) and "pieces included" (empty = the pack size)
+export function packsPayload(rows, { bundleOnly = false } = {}) {
   const list = (rows || []).filter((r) => String(r.qty).trim() !== '' || String(r.price).trim() !== '')
   if (!list.length) return undefined
   const n = (v) => (String(v).trim() === '' ? NaN : Number(v))
   return list.map((r) => ({
     qty: n(r.qty), price: n(r.price),
     ...(r.en.trim() || r.ar.trim() ? { badge: { en: r.en.trim() || undefined, ar: r.ar.trim() || undefined } } : {}),
-    ...(r.allowHigher ? { allowHigher: true } : {}),
+    ...(r.allowHigher && !bundleOnly ? { allowHigher: true } : {}),
+    ...(bundleOnly && ((r.descEn || '').trim() || (r.descAr || '').trim()) ? { desc: { en: (r.descEn || '').trim() || undefined, ar: (r.descAr || '').trim() || undefined } } : {}),
+    ...(bundleOnly && String(r.pieces ?? '').trim() !== '' ? { pieces: n(r.pieces) } : {}),
   }))
 }
 
@@ -85,7 +91,7 @@ export function optionsPayload(f) {
       enabled: c.enabled === false ? false : undefined, // empty = on
       sku: c.sku || undefined,
       image: imageOf(types, values),
-      packs: packsPayload(c.packs), // this combination's own bundles (none = not sent)
+      packs: packsPayload(c.packs, { bundleOnly: f.bundleOnly === true }), // this combination's own bundles (none = not sent)
     }
   })
   return { optionTypes: types, variants }

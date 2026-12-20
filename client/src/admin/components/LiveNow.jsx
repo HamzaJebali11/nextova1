@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useLive } from '../useLive'
+import { optimizeImg } from '../../lib/image'
 
 // Live visitors (Step 42): the sidebar dot + number, the dashboard chip and the Visitors page card.
 // "Live" = anonymous visitors whose heartbeat arrived in the last 5 minutes. No personal data.
@@ -56,9 +57,13 @@ function Bars({ rows, total }) {
 export function LiveNowCard() {
   const live = useLive()
   const total = live?.total || 0
+  // "Now viewing" comes from the same answer as "By page" (one query on the server): its counts add up to
+  // "On product pages". Older server answers only had "top".
+  const viewing = live?.viewing || (live?.top || []).map((t) => ({ ...t, key: t.id, name: t.name?.en }))
+  const onProducts = live?.byPage?.product || 0
   return (
     <section className="rounded-2xl border bg-white p-5 shadow-sm" aria-label="Live now">
-      <div className="grid gap-6 md:grid-cols-[12rem_1fr_1fr_1.2fr]">
+      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-[12rem_1fr_1fr_1.4fr]">
         <div>
           <div className="flex items-center gap-2 text-sm font-semibold text-gray-600"><LiveDot /> Live now</div>
           <div className="mt-2 text-5xl font-extrabold tabular-nums">{live ? total : '–'}</div>
@@ -72,14 +77,25 @@ export function LiveNowCard() {
           <h3 className="mb-2 text-sm font-semibold">By device</h3>
           <Bars total={total} rows={[['Phone', live?.byDevice.phone || 0], ['Tablet', live?.byDevice.tablet || 0], ['Desktop', live?.byDevice.desktop || 0]]} />
         </div>
-        <div>
-          <h3 className="mb-2 text-sm font-semibold">Now viewing</h3>
-          {live?.top?.length ? (
-            <ol className="space-y-1.5 text-sm">
-              {live.top.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3">
-                  <span className="truncate">{p.slug ? <a href={`/product/${p.slug}`} target="_blank" rel="noreferrer" className="hover:underline">{p.name?.en}</a> : p.name?.en}</span>
-                  <span className="shrink-0 rounded-full px-2 py-0.5 text-xs font-bold text-white tabular-nums" style={{ background: BLUE }}>{p.count}</span>
+        <div className="min-w-0">
+          <h3 className="mb-2 flex items-center justify-between text-sm font-semibold">
+            Now viewing <span className="text-xs font-normal text-gray-500">{live ? `${onProducts} on product pages` : ''}</span>
+          </h3>
+          {viewing.length ? (
+            <ol className="max-h-72 space-y-1.5 overflow-y-auto pe-1 text-sm" data-now-viewing>
+              {viewing.map((p) => (
+                <li key={p.key || p.id} className="flex items-center gap-2.5">
+                  {p.image
+                    ? <img src={optimizeImg(p.image, 80)} alt="" width="32" height="32" loading="lazy" className="h-8 w-8 shrink-0 rounded-md bg-gray-100 object-cover" />
+                    : <span className="h-8 w-8 shrink-0 rounded-md bg-gray-100" aria-hidden="true" />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">
+                      {p.slug ? <a href={`/product/${encodeURIComponent(p.slug)}`} target="_blank" rel="noreferrer" className="hover:underline">{p.name}</a> : p.name}
+                    </span>
+                    {p.unknown && <span className="block truncate font-mono text-[11px] text-gray-500" dir="ltr">{p.path}</span>}
+                    {p.active === false && <span className="text-[11px] font-semibold text-amber-700">switched off</span>}
+                  </span>
+                  <span className="shrink-0 rounded-full px-2 py-0.5 text-xs font-bold text-white tabular-nums" style={{ background: BLUE }} aria-label={`${p.count} viewing`}>{p.count}</span>
                 </li>
               ))}
             </ol>

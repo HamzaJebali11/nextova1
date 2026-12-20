@@ -24,18 +24,19 @@ export const lineAddonsCost = (it) => (it?.addons || []).reduce((s, a) => s + (N
 export const addonsCostOf = (items) => (items || []).reduce((s, it) => s + lineAddonsCost(it), 0)
 
 // take stock of a LIMITED add-on, atomically (two buyers can never take the last one twice)
-export async function reserveAddon(productId, addonId, qty) {
+// session (optional): inside a MongoDB transaction (order edit)
+export async function reserveAddon(productId, addonId, qty, session) {
   const res = await Product.updateOne(
     { _id: productId, addons: { $elemMatch: { _id: addonId, stock: { $gte: qty } } } },
-    { $inc: { 'addons.$.stock': -qty } })
+    { $inc: { 'addons.$.stock': -qty } }, session ? { session } : undefined)
   return res.modifiedCount === 1
 }
 
 // give it back (only while the add-on is still limited: an add-on made "not limited" is never turned into a number)
-export async function releaseAddon(productId, addonId, qty) {
+export async function releaseAddon(productId, addonId, qty, session) {
   await Product.updateOne(
     { _id: productId, addons: { $elemMatch: { _id: addonId, stock: { $type: 'number' } } } },
-    { $inc: { 'addons.$.stock': qty } })
+    { $inc: { 'addons.$.stock': qty } }, session ? { session } : undefined)
 }
 
 // re-opening an order: take the add-on again. 'taken' | 'skip' (no longer limited or removed) | false (not enough)
@@ -73,9 +74,19 @@ export function missingChoice(rows) {
   return null
 }
 
-// the chosen state of one order line, as text lines (e-mail, Excel, receipts, notifications)
+// a line of a bundle-only product (newer orders): '3 locks + 1 lock × 2 = 8 pieces' (the bundle saved with the order)
+export function bundleText(it) {
+  const b = it?.bundle
+  if (!b) return ''
+  const name = String(b.desc?.en || b.label?.en || b.desc?.ar || `${b.qty}-bundle`).slice(0, 120)
+  const n = Number(it.qty) || 0
+  return `${name} × ${b.count} = ${n} piece${n === 1 ? '' : 's'}`
+}
+
+// the chosen state of one order line, as text lines (e-mail, Excel, receipts, notifications); the bundle first
 export function choiceTexts(it, { money = (n) => `QAR ${r2(n)}` } = {}) {
   return [
+    ...(it?.bundle ? [`Bundle: ${bundleText(it)}`] : []),
     ...(it?.addons || []).map((a) => `With ${a.qty > 1 ? `${a.qty} × ` : ''}${a.name} + ${money(a.price * a.qty)}`),
     ...(it?.declined || []).map((d) => `Without ${d.name}`),
   ]

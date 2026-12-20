@@ -3,10 +3,10 @@
 // Database aggregations only (no loop over every order in JS), Qatar time, cached 45 seconds.
 import Order from '../orders/order.model.js'
 import Product from '../products/product.model.js'
-import Visit from '../stats/stats.model.js'
 import { batchReport } from '../../utils/batch.js'
 import { profitReport } from '../../utils/reportData.js'
 import { rangeInfo, rangeText } from '../../utils/dateRange.js'
+import { conversionData } from '../../utils/conversion.js'
 
 const TZ = 'Asia/Qatar'
 const DAY = 86400000
@@ -92,6 +92,15 @@ async function bestCore(p, R) {
       ids.length ? batchReport(ids) : { rows: [] },
     ])
     const prevOf = new Map(before.map((x) => [String(x._id), x]))
+    // Part 2: the delivered pieces of the top products split by the option SAVED on the order ("Red 12, Blue 8")
+    const split = ids.length ? await Order.aggregate([
+      { $match: deliveredIn(startOf(R.from), startOf(R.to)) },
+      { $unwind: '$items' },
+      { $match: { 'items.price': { $gt: 0 }, 'items.product': { $in: ids } } },
+      { $group: { _id: { p: '$items.product', v: { $ifNull: ['$items.variantName', ''] } }, units: { $sum: '$items.qty' } } },
+    ]) : []
+    const variantsOf = (id) => split.filter((x) => String(x._id.p) === id && x.units > 0)
+      .map((x) => ({ name: x._id.v || 'No option', units: x.units })).sort((a, b) => b.units - a.units)
     const rows = top.map((x, i) => {
       const id = String(x._id)
       const prod = products.find((q) => String(q._id) === id)
@@ -99,7 +108,7 @@ async function bestCore(p, R) {
       const prev = prevOf.get(id)
       return {
         rank: i + 1, id, name: prod?.name || { en: 'Deleted product' }, image: prod?.images?.[0]?.url || '', slug: prod?.slug,
-        units: x.units, revenue: r2(x.revenue), addonRevenue: r2(x.addonRevenue), unitCost,
+        units: x.units, revenue: r2(x.revenue), addonRevenue: r2(x.addonRevenue), unitCost, variants: variantsOf(id),
         // profit on the units sold in the period = their revenue - unit cost x those units
         profit: r2(x.revenue - unitCost * x.units),
         share: totalRevenue ? Math.round((x.revenue / totalRevenue) * 1000) / 10 : 0,
@@ -128,7 +137,7 @@ export async function chartData(fromKey, toKey) {
   return cached(`charts:${from}:${to}`, async () => {
     const start = startOf(from), end = startOf(addDays(to, 1))
     const placedIn = { createdAt: { $gte: start, $lt: end } }
-    const [cash, byStatus, funnel, heat, zones, perDay, visitors, angles, campaigns] = await Promise.all([
+    const [cash, byStatus, funnel, heat, zones, conv, angles, campaigns] = await Promise.all([
       profitReport({ from, to }),
       Order.aggregate([{ $match: placedIn }, { $group: { _id: '$status', count: { $sum: 1 }, value: { $sum: '$total' } } }]),
       Order.aggregate([
@@ -155,11 +164,8 @@ export async function chartData(fromKey, toKey) {
         { $group: { _id: { $ifNull: ['$customer.zone', '?'] }, orders: { $sum: 1 }, delivered: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } }, failed: { $sum: { $cond: [{ $eq: ['$status', 'returned'] }, 1, 0] } } } },
         { $sort: { orders: -1 } }, { $limit: 15 },
       ]),
-      Order.aggregate([
-        { $match: { ...placedIn, source: 'website' } },
-        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: TZ } }, orders: { $sum: 1 } } },
-      ]),
-      Visit.aggregate([{ $match: { day: { $gte: from, $lte: to } } }, { $group: { _id: '$day', visitors: { $sum: 1 } } }]),
+      // orders and visitors per day: THE conversion definition (utils/conversion.js), every source
+      conversionData(from, to),
       Order.aggregate([
         { $match: { ...placedIn, source: 'website' } },
         { $group: { _id: { $ifNull: ['$angle.slug', '(no angle)'] }, orders: { $sum: 1 }, revenue: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, '$total', 0] } } } },
@@ -171,13 +177,8 @@ export async function chartData(fromKey, toKey) {
         { $sort: { revenue: -1 } }, { $limit: 10 },
       ]),
     ])
-    const days = []
-    const ordersOf = new Map(perDay.map((x) => [x._id, x.orders]))
-    const visOf = new Map(visitors.map((x) => [x._id, x.visitors]))
-    for (let k = from; k <= to; k = addDays(k, 1)) {
-      const o = ordersOf.get(k) || 0, v = visOf.get(k) || 0
-      days.push({ day: k, orders: o, visitors: v, conversion: v ? Math.round((o / v) * 1000) / 10 : null })
-    }
+    // per day: orders = every source (not cancelled), websiteOrders = website only, visitors = unique that day
+    const days = conv.days.map((d) => ({ day: d.day, orders: d.all, websiteOrders: d.website, visitors: d.visitors, conversion: d.rate, websiteConversion: d.websiteRate }))
     const cashDays = new Map(cash.days.map((d) => [d.day, d]))
     const f = funnel[0] || { placed: 0, confirmed: 0, shipped: 0, delivered: 0, failed: 0, cancelled: 0 }
     const drop = (a, b) => (a ? Math.round((1 - b / a) * 1000) / 10 : null)
@@ -204,6 +205,8 @@ export async function chartData(fromKey, toKey) {
       angles: angles.map((a) => ({ name: a._id, orders: a.orders, revenue: r2(a.revenue) })),
       campaigns: campaigns.map((c) => ({ name: c._id, orders: c.orders, revenue: r2(c.revenue) })),
       roasProducts,
+      // the whole range (unique visitors over the range, not added up per day): the same number as every screen
+      conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, breakdown: conv.breakdown, label: conv.label },
     }
   })
 }

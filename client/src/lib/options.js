@@ -36,8 +36,10 @@ export function priceRange(p) {
   return { min: Math.min(...prices), max: Math.max(...prices) }
 }
 
-// "From QAR 50" when the combinations have different prices, else the normal price
+// "From QAR 50" when the combinations have different prices, else the normal price.
+// Bundle-only products: "Bundles from QAR 80" (their price is the cheapest bundle, set by the server; never QAR 0)
 export function priceText(p, money, t) {
+  if (p?.bundleOnly === true) return Number(p.price) > 0 ? t('bundlesFrom').replace('{amt}', money(p.price)) : ''
   const { min, max } = priceRange(p)
   return min !== max ? t('fromPrice').replace('{amt}', money(min)) : money(min)
 }

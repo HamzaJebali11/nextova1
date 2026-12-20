@@ -239,8 +239,8 @@ export default function Planner() {
                   {/* waits until this product's saved plan is loaded (else the loaded plan would replace your choice) */}
                   <select className={`${inputCls} min-h-11 bg-white`} value={f.priceOption || ''} disabled={loadedPid !== pid}
                     onChange={(e) => { const name = e.target.value; setF((s) => ({ ...s, priceOption: name, packRows: packRowsFor(product, name) })) }}>
-                    <option value="">The product price and the product packs</option>
-                    {pricedOptions(product).map((v) => <option key={v.name} value={v.name}>{v.name} · {money(Number(v.price))}{v.packs?.length ? ` · ${v.packs.length} bundle${v.packs.length > 1 ? 's' : ''}` : ' · no bundles'}</option>)}
+                    <option value="">{product.bundleOnly ? 'The product bundles' : 'The product price and the product packs'}</option>
+                    {pricedOptions(product).map((v) => <option key={v.name} value={v.name}>{v.name}{Number(v.price) > 0 ? ` · ${money(Number(v.price))}` : ''}{v.packs?.length ? ` · ${v.packs.length} bundle${v.packs.length > 1 ? 's' : ''}` : ' · no bundles'}</option>)}
                   </select>
                 </label>
               )}
@@ -259,7 +259,9 @@ export default function Planner() {
                     {rows.map((row, idx) => (
                       <tr key={`${row.size}-${idx}`} data-pack-row={row.size}>
                         <td className="py-1.5 pe-3 font-medium">
-                          {packName(row.size)}
+                          {/* bundle-only: your description, and the pieces it holds */}
+                          {row.desc ? <span className="[overflow-wrap:anywhere]">{row.desc}</span> : packName(row.size)}
+                          {row.desc && <span className="block text-[11px] font-normal text-gray-500">{row.size} piece{row.size > 1 ? 's' : ''}</span>}
                           {row.label && <span className="block text-[11px] font-normal text-gray-500">{row.label}</span>}
                         </td>
                         <td className="pe-3"><RowNum label={`Selling price of ${packName(row.size)}`} value={row.price} onChange={(v) => setRow(idx, 'price', v)} suffix="QAR" /></td>
@@ -386,7 +388,7 @@ export default function Planner() {
                 <tbody className="divide-y">
                   {r.perUnit.map((u, idx) => (
                     <tr key={`${u.pack}-${idx}`} data-unit-row={u.pack}>
-                      <td className="py-1.5">{packName(u.pack)}</td>
+                      <td className="py-1.5">{rows[idx]?.desc ? <span className="[overflow-wrap:anywhere]">{rows[idx].desc} <span className="text-gray-500">({u.pack} pieces)</span></span> : packName(u.pack)}</td>
                       <td className="text-end">{money(u.unitPrice)}</td>
                       <td className={`text-end font-semibold ${u.maxAdPerUnit <= 0 ? 'text-red-700' : ''}`}>{money(u.maxAdPerUnit)}</td>
                     </tr>

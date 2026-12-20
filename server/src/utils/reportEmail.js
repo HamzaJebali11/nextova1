@@ -3,6 +3,21 @@ import { esc } from './email.js'
 const money = (n, cur = 'QAR') => `${cur} ${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`
 const pct = (v) => (v === null || v === undefined ? '–' : `${v > 0 ? '+' : ''}${v}%`)
 
+// conversion rate block (utils/conversion.js): all orders ÷ unique visitors by order date, and the website-only rate
+const rateText = (x) => (x === null || x === undefined ? 'n/a' : x > 100 ? '100%+' : `${x}%`)
+function convHtml(c) {
+  if (!c?.current) return ''
+  const k = c.current, p = c.previous
+  const b = k.breakdown
+  return `<h3 style="margin:18px 0 6px">Conversion rate</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">
+      <tr><td style="padding:6px 8px;border-bottom:1px solid #eee">Conversion rate (all orders)</td><td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right"><b>${rateText(k.allRate)}</b></td><td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;color:#666">${p ? rateText(p.allRate) : '–'}</td></tr>
+      <tr><td style="padding:6px 8px;border-bottom:1px solid #eee">Website-only conversion</td><td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right">${rateText(k.websiteRate)}</td><td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right;color:#666">${p ? rateText(p.websiteRate) : '–'}</td></tr>
+      <tr><td style="padding:6px 8px">Unique visitors · orders</td><td style="padding:6px 8px;text-align:right">${Number(k.visitors)} · ${Number(k.all)}</td><td></td></tr>
+    </table>
+    <p style="font-size:12px;color:#777">Orders: website ${Number(b.website)}, WhatsApp / manual ${Number(b.manual)}, recovered ${Number(b.recovered)}. ${esc(k.label)}</p>`
+}
+
 // the weekly / monthly profit report as an e-mail (numbers only, never customer details)
 export function reportEmailHtml(r, settings = {}) {
   const cur = settings.currency || 'QAR'
@@ -31,6 +46,7 @@ export function reportEmailHtml(r, settings = {}) {
       ${line('Ad spend', 'adSpend')}${line('Net profit', 'net')}
     </table>
     <p style="font-size:12px;color:#777">Net profit = revenue of delivered orders - base cost of the delivered units - delivery costs - ad spend of the period.</p>
+    ${convHtml(r.conversion)}
     ${products ? `<h3 style="margin:18px 0 6px">Products</h3><table style="width:100%;border-collapse:collapse;font-size:13px">
       <tr style="color:#777;text-align:left"><th style="padding:4px 8px">Product</th><th style="padding:4px 8px;text-align:right">Units</th><th style="padding:4px 8px;text-align:right">Profit</th><th style="padding:4px 8px;text-align:right">Failed</th></tr>${products}</table>` : ''}
     ${site ? `<p style="margin-top:18px"><a href="${esc(site)}/admin/reports" style="display:inline-block;background:#111;color:#fff;padding:10px 18px;border-radius:999px;text-decoration:none">Open Reports</a></p>` : ''}

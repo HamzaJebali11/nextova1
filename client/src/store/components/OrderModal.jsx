@@ -5,6 +5,7 @@ import { optimizeImg } from '../../lib/image'
 import { useStore } from '../storeContext'
 import OrderForm from './OrderForm'
 import AddonLines from './AddonLines'
+import { bundleLineText } from '../../lib/bundles'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -126,7 +127,7 @@ export default function OrderModal({ open, onClose, lines }) {
             <div className="mb-2 text-xs font-semibold text-gray-600">{t('yourOrder')}</div>
             <ul className="space-y-2.5">
               {lines.map((l) => (
-                <li key={`${l.productId}|${l.variantName || ''}`} className="flex items-center gap-3 text-sm">
+                <li key={l.key || `${l.productId}|${l.variantName || ''}${l.bundle ? `|b${l.bundle.qty}` : ''}`} className="flex items-center gap-3 text-sm">
                   {l.image && (
                     <img src={optimizeImg(l.image, 120) || undefined} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg object-cover" />
                   )}
@@ -134,7 +135,7 @@ export default function OrderModal({ open, onClose, lines }) {
                     <div className="truncate font-semibold">{pick(l.name)}</div>
                     <div className="text-xs text-gray-600">
                       {l.variantName ? `${pick(l.variantLabel) || l.variantName} · ` : ''}
-                      {l.qty} × {money(l.price)}
+                      {l.bundle ? bundleLineText(l, pick, t) : `${l.qty} × ${money(l.price)}`}
                     </div>
                     {l.giftQty > 0 && (
                       <div className="text-xs font-semibold text-ink">🎁 {t('freeGift')} × {l.giftQty}</div>

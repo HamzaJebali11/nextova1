@@ -43,6 +43,8 @@ function clean(body = {}) {
         price: numOrEmpty(r.price, `price of row ${i + 1}`),
         share: numOrEmpty(r.share, `share of row ${i + 1}`, 100),
         label: String(r.label || '').slice(0, 60),
+        // bundle-only products: the bundle's description (text only, shown as the row name)
+        ...(typeof r.desc === 'string' && r.desc.trim() ? { desc: r.desc.trim().slice(0, 120) } : {}),
       }
     })
   }

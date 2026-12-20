@@ -26,6 +26,29 @@ export function ManualPriceChip({ order }) {
   )
 }
 
+// the order was changed after it was placed (Edit order); the detail shows the edit log
+export function EditedChip({ order }) {
+  if (!(order?.editVersion > 0)) return null
+  const n = order.editLog?.length || order.editVersion
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-900 ring-1 ring-inset ring-sky-300" data-edited
+      title={`Edited ${n} time${n === 1 ? '' : 's'} after it was placed`}>
+      <Pencil size={11} aria-hidden="true" /> Edited
+    </span>
+  )
+}
+
+// converted by hand from an unfinished checkout (Unfinished orders › Convert to order)
+export function RecoveredChip({ order }) {
+  if (!order?.recovered?.at) return null
+  return (
+    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-900 ring-1 ring-inset ring-emerald-300" data-recovered
+      title="Recovered from an unfinished checkout">
+      Recovered
+    </span>
+  )
+}
+
 // the failed-delivery reason
 export function FailureChip({ failure }) {
   if (!failure?.reason) return null

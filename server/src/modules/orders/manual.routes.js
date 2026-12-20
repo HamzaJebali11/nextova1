@@ -1,36 +1,37 @@
+import crypto from 'node:crypto'
 import { Router } from 'express'
+import mongoose from 'mongoose'
 import { z } from 'zod'
+import rateLimit from 'express-rate-limit'
 import Order, { ORDER_STATUSES } from './order.model.js'
 import Product from '../products/product.model.js'
+import Lead from '../leads/lead.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { httpError } from '../../utils/httpError.js'
 import { protect } from '../../middleware/auth.js'
 import { reserveStock, releaseStock } from '../../utils/stock.js'
-import { comboDetails, ownCost } from '../../utils/options.js'
 import { liveEvent } from '../events/event.routes.js'
 import { normalizeQatarPhone, PHONE_MESSAGE } from '../../utils/phone.js'
 import { orderFlags, isFlagged } from '../../utils/orderFlags.js'
 import Settings from '../settings/settings.model.js'
-import { isLimited, reserveAddon, releaseAddon, missingChoice, MAX_ADDONS, MAX_ADDON_QTY } from '../../utils/addons.js'
-import { isPooled, priceOrderRows, giftQuantities, deliveryFeeFor } from '../../utils/orderPricing.js'
+import { reserveAddon, releaseAddon, MAX_ADDONS, MAX_ADDON_QTY } from '../../utils/addons.js'
+import { withRealCost } from '../../utils/realCost.js'
+import { ADMIN_MAX_QTY } from '../../utils/pricing.js'
+import { notifyNewOrder } from '../push/push.service.js'
+import {
+  CLOSED, EDITABLE, LOCKED, MAX_LOG, money2, code, strictLine, strictCustomer, locationUrl,
+  planLines, giftLine, totalsOf, finalLine, diffOrder, costsOf, isGiftLine,
+} from './orderBuilder.js'
 
 const router = Router()
 router.use(protect)
 
-const r2 = (n) => Math.round(n * 100) / 100
-const CLOSED = ['cancelled', 'returned']
-const code = z.string().trim().max(10).regex(/^[0-9A-Za-z/-]*$/, 'Use letters, numbers, / or -').optional()
-
-// Part 3: a price typed by hand (a whole line, or the whole order): a number, 0 or more, at most 2 decimals, at most
-// QAR 100,000. Anything else is refused (never applied silently).
-const MAX_OVERRIDE = 100000
-const money2 = z.number().finite().min(0, 'A price cannot be negative').max(MAX_OVERRIDE, `At most QAR ${MAX_OVERRIDE}`)
-  .refine((v) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6, 'Use at most 2 decimals')
-
 const itemSchema = z.object({
   productId: z.string().length(24),
   variantName: z.string().max(100).optional(),
-  qty: z.number().int().min(1).max(1000),
+  // Register / Edit an order (trusted admin): NOT limited by the anti-spam limit, only a sane technical ceiling
+  qty: z.number().int().min(1).max(ADMIN_MAX_QTY), // bundle-only products: the number of bundles
+  bundle: z.number().int().min(1).max(100).optional(), // bundle-only products: the bundle size chosen
   // the price is ALWAYS calculated here (the storefront rules); a "price" sent by the page is ignored
   price: z.unknown().optional(),
   priceOverride: money2.optional(), // the line total you charged instead (needs a reason)
@@ -70,126 +71,67 @@ const schema = z.object({
   phoneOverride: z.boolean().default(false), // keep a number that does not pass the Qatar check
 })
 
-// register an order you took on WhatsApp / Messenger / phone, or a past sale
-router.post('/', asyncHandler(async (req, res) => {
-  const data = schema.parse(req.body)
-  const past = !!data.date
-  // phone: normalised to +974XXXXXXXX; anything else only when you tick "use this number anyway"
-  const typed = data.customer.phone
-  if (!typed) data.customer.phone = 'N/A'
-  else {
-    const n = normalizeQatarPhone(typed)
-    if (n) data.customer.phone = n
-    else if (data.phoneOverride) data.customer.phone = typed.replace(/[^\d+]/g, '').slice(0, 20) || 'N/A'
-    else throw httpError(400, `${PHONE_MESSAGE} (or tick "Use this number anyway")`)
-  }
-  if (!past && data.customer.phone === 'N/A') throw httpError(400, 'Enter the customer mobile number')
+const whoOf = (req) => req.admin?.name || req.admin?.email || 'admin'
+const isId = (v) => typeof v === 'string' && mongoose.isValidObjectId(v) && /^[a-f0-9]{24}$/i.test(v)
 
-  const overridden = data.totalOverride !== undefined || data.items.some((i) => i.priceOverride !== undefined)
+// phone: normalised to +974XXXXXXXX; anything else only when you tick "use this number anyway"
+function checkPhone(typed, phoneOverride) {
+  if (!typed) return 'N/A'
+  const n = normalizeQatarPhone(typed)
+  if (n) return n
+  if (phoneOverride) return typed.replace(/[^\d+]/g, '').slice(0, 20) || 'N/A'
+  throw httpError(400, `${PHONE_MESSAGE} (or tick "Use this number anyway")`)
+}
+
+const overriddenOf = (data) => data.totalOverride !== undefined || data.items.some((i) => i.priceOverride !== undefined)
+function checkOverrideReason(data) {
+  const overridden = overriddenOf(data)
   if (overridden && (data.overrideReason || '').length < 3) throw httpError(400, 'Give a short reason for the price you changed by hand')
+  return overridden
+}
 
+// creates one order from the admin (Register an order, Convert to order). Stock: all or nothing (given back if
+// anything fails). extra: { source, recovered, status } for a converted unfinished checkout.
+async function createManualOrder(data, extra = {}) {
+  const past = !!data.date
+  const overridden = checkOverrideReason(data)
   const closed = CLOSED.includes(data.status)
   const takeStock = data.takeStock && !closed
   const reserved = []
 
   try {
     const settings = (await Settings.findOne({ key: 'main' }).select('holdFlagged deliveryFee freeDeliveryThreshold').lean()) || {}
-    const notes = []
-    const ids = [...new Set(data.items.map((i) => i.productId))]
-    const products = await Product.find({ _id: { $in: ids } }).select('+costPrice +variants.cost +addons.cost')
-    const byId = new Map(products.map((p) => [String(p._id), p]))
+    const plan = await planLines(data.items)
+    const notes = [...plan.notes]
 
-    // 1) the lines as on the storefront: option, pooled pack price, add-ons, "customer must choose"
-    const rows = data.items.map((it) => {
-      const p = byId.get(it.productId)
-      if (!p) throw httpError(400, 'A product was not found')
-      let variant = null
-      if (p.variants.length) {
-        variant = p.variants.find((v) => v.name === it.variantName)
-        if (!variant) throw httpError(400, `Choose an option for ${p.name.en}`)
-      }
-      const extras = (it.addons || []).map((w) => {
-        const a = (p.addons || []).find((x) => String(x._id) === w.id.toLowerCase())
-        if (!a) throw httpError(400, `An add-on of ${p.name.en} was not found`)
-        return { a }
-      })
-      const declined = (it.declined || []).map((id) => (p.addons || []).find((x) => String(x._id) === id.toLowerCase())).filter(Boolean)
-      return { it, product: p, variant, qty: it.qty, pooled: isPooled(variant), extras, declined }
-    })
-    const missing = missingChoice(rows)
-    if (missing) throw httpError(400, missing.en)
-    const priced = priceOrderRows(rows) // the storefront's prices: product packs, or the option's own bundles (utils/orderPricing.js)
-
+    // stock, line by line (the product, then its limited add-ons), then the free gifts
     const lines = []
-    for (const [k, row] of rows.entries()) {
-      const { it, variant } = row
-      const p = row.product
-
+    for (const [k, l] of plan.lines.entries()) {
+      const row = plan.rows[k]
       if (takeStock) {
-        if (!(await reserveStock(p._id, variant?.name, it.qty))) {
-          throw httpError(409, `Not enough stock: ${p.name.en}${variant ? ` (${variant.name})` : ''}`)
+        if (!(await reserveStock(l.product, l.variantName, l.qty))) {
+          throw httpError(409, `Not enough stock: ${row.product.name.en}${row.variant ? ` (${row.variant.name})` : ''}`)
         }
-        reserved.push({ id: p._id, variantName: variant?.name, qty: it.qty })
-      }
-
-      const addons = []
-      for (const want of it.addons || []) {
-        const a = (p.addons || []).find((x) => String(x._id) === want.id.toLowerCase())
-        if (!a) throw httpError(400, `An add-on of ${p.name.en} was not found`)
-        const tracked = takeStock && isLimited(a)
-        if (tracked) {
-          if (!(await reserveAddon(p._id, a._id, want.qty))) throw httpError(409, `Not enough stock: ${a.name.en} (add-on of ${p.name.en})`)
-          reserved.push({ id: p._id, addonId: a._id, qty: want.qty })
+        reserved.push({ id: l.product, variantName: l.variantName, qty: l.qty })
+        for (const a of l.addons || []) {
+          if (!a._limited) continue
+          if (!(await reserveAddon(l.product, a.addon, a.qty))) throw httpError(409, `Not enough stock: ${a.name} (add-on of ${row.product.name.en})`)
+          reserved.push({ id: l.product, addonId: a.addon, qty: a.qty })
         }
-        addons.push({
-          addon: a._id, name: a.name.en, nameAr: a.name.ar || undefined, price: a.price,
-          cost: a.cost || 0, qty: want.qty, tracked: tracked || undefined,
-        })
       }
-
-      const { unit, auto: autoPrice, pack } = priced[k]
-      const over = it.priceOverride
-      lines.push({
-        ...(addons.length ? { addons } : {}),
-        ...(row.declined.length ? { declined: row.declined.map((a) => ({ addon: a._id, name: a.name.en, nameAr: a.name.ar || undefined })) } : {}),
-        product: p._id,
-        name: p.name.en,
-        variantName: variant?.name,
-        ...comboDetails(p, variant),
-        price: over !== undefined ? over / it.qty : unit,
-        autoPrice,
-        ...(pack ? { pack } : {}), // the bundle used (snapshot)
-        ...(over !== undefined ? { priceOverride: over } : {}),
-        cost: it.cost ?? ownCost(variant) ?? p.costPrice ?? 0,
-        qty: it.qty,
-        image: variant?.image || p.images?.[0]?.url,
-      })
+      lines.push(finalLine(l, takeStock))
     }
-
-    // 2) free gifts for buying a product (the storefront rule); taken from stock only when you take stock
-    const allQty = {}
-    for (const row of rows) allQty[String(row.product._id)] = (allQty[String(row.product._id)] || 0) + row.it.qty
-    for (const [giftId, qty] of giftQuantities(allQty, byId)) {
-      const gift = await Product.findOne({ _id: giftId, isActive: true }).select('+costPrice')
-      if (!gift || gift.variants.length || (takeStock && !(await reserveStock(gift._id, undefined, qty)))) {
-        notes.push(`Free gift not included (unavailable): ${gift?.name?.en || giftId} x${qty}`)
+    for (const { gift, qty } of plan.gifts) {
+      if (takeStock && !(await reserveStock(gift._id, undefined, qty))) {
+        notes.push(`Free gift not included (unavailable): ${gift.name?.en} x${qty}`)
         continue
       }
       if (takeStock) reserved.push({ id: gift._id, variantName: undefined, qty })
-      lines.push({ product: gift._id, name: `${gift.name.en} (free gift)`, price: 0, autoPrice: 0, cost: gift.costPrice || 0, qty, image: gift.images?.[0]?.url })
+      lines.push(giftLine(gift, qty))
     }
 
-    // 3) totals: the storefront rules (paid add-ons never discounted; delivery free from the threshold)
-    const addonsTotal = r2(lines.reduce((s, l) => s + (l.addons || []).reduce((t, a) => t + a.price * a.qty, 0), 0))
-    // exact unit × pieces, rounded once (three lines of a shared 3-pack: 80, never 3 × 26.67 = 80.01)
-    const autoSubtotal = r2(priced.reduce((s, x, k) => s + x.unit * rows[k].qty, 0))
-    const subtotal = r2(lines.reduce((s, l) => s + l.price * l.qty, 0))
-    const discount = Math.min(data.discount, subtotal)
-    const deliveryFee = deliveryFeeFor(settings, r2(subtotal - discount), addonsTotal)
-    const autoDiscount = Math.min(data.discount, autoSubtotal)
-    const autoTotal = r2(autoSubtotal - autoDiscount + addonsTotal + deliveryFeeFor(settings, r2(autoSubtotal - autoDiscount), addonsTotal))
-    const total = data.totalOverride !== undefined ? data.totalOverride : r2(subtotal - discount + addonsTotal + deliveryFee)
-    if (overridden) notes.push(`Manual price: ${data.overrideReason} (automatic total QAR ${autoTotal}, charged QAR ${total})`)
+    const t = totalsOf({ lines, priced: plan.priced, rows: plan.rows, discount: data.discount, totalOverride: data.totalOverride, settings })
+    if (overridden) notes.push(`Manual price: ${data.overrideReason} (automatic total QAR ${t.autoTotal}, charged QAR ${t.total})`)
     const when = past ? new Date(`${data.date}T12:00:00+03:00`) : null
 
     // orders taken now (not past sales) are labelled with the live sales event, if any (display only)
@@ -202,15 +144,16 @@ router.post('/', asyncHandler(async (req, res) => {
       event: live ? { id: live._id, name: live.name?.en } : undefined,
       customer: data.customer,
       items: lines,
-      subtotal,
-      ...(lines.some((l) => l.addons) ? { addonsTotal } : {}),
-      discount,
-      deliveryFee,
-      total,
-      ...(overridden ? { manualPrice: { on: true, reason: data.overrideReason, autoTotal, ...(data.totalOverride !== undefined ? { totalOverride: data.totalOverride } : {}) } } : {}),
+      subtotal: t.subtotal,
+      ...(lines.some((l) => l.addons) ? { addonsTotal: t.addonsTotal } : {}),
+      discount: t.discount,
+      deliveryFee: t.deliveryFee,
+      total: t.total,
+      ...(overridden ? { manualPrice: { on: true, reason: data.overrideReason, autoTotal: t.autoTotal, ...(data.totalOverride !== undefined ? { totalOverride: data.totalOverride } : {}) } } : {}),
       shippingCost: data.shippingCost,
       status: hold ? 'on_hold' : data.status,
-      source: data.source,
+      source: extra.source || data.source,
+      ...(extra.recovered ? { recovered: extra.recovered } : {}),
       adminNotes: [data.adminNotes, ...notes].filter(Boolean).join('\n') || undefined,
       stockTaken: takeStock,
     })
@@ -225,8 +168,7 @@ router.post('/', asyncHandler(async (req, res) => {
     if (!takeStock && !closed) {
       for (const l of lines) await Product.updateOne({ _id: l.product }, { $inc: { soldCount: l.qty } })
     }
-
-    res.status(201).json({ id: order._id, orderNumber: order.orderNumber, total: order.total, autoTotal, manualPrice: !!overridden, flags: order.flags, status: order.status })
+    return { order, autoTotal: t.autoTotal, overridden }
   } catch (err) {
     for (const r of reserved) {
       if (r.addonId) await releaseAddon(r.id, r.addonId, r.qty)
@@ -234,6 +176,223 @@ router.post('/', asyncHandler(async (req, res) => {
     }
     throw err
   }
+}
+
+// register an order you took on WhatsApp / Messenger / phone, or a past sale
+router.post('/', asyncHandler(async (req, res) => {
+  const data = schema.parse(req.body)
+  data.customer.phone = checkPhone(data.customer.phone, data.phoneOverride)
+  if (!data.date && data.customer.phone === 'N/A') throw httpError(400, 'Enter the customer mobile number')
+  const { order, autoTotal, overridden } = await createManualOrder(data)
+  res.status(201).json({ id: order._id, orderNumber: order.orderNumber, total: order.total, autoTotal, manualPrice: !!overridden, flags: order.flags, status: order.status })
 }))
 
+// ======================= EDIT ORDER =======================
+// Every status before "Delivered" can be edited. Prices are recalculated here (the storefront rules); a price typed
+// by hand needs a reason. Stock: the old lines are given back and the new lines taken in ONE transaction (all or
+// nothing), only when the order took stock. version = the order's editVersion when the page was opened: a stale edit
+// is refused ("this order changed, reload").
+const editSchema = z.object({
+  version: z.number().int().min(0),
+  customer: strictCustomer,
+  phoneOverride: z.boolean().default(false),
+  location: z.object({ url: locationUrl }).strict().optional(),
+  items: z.array(strictLine).min(1).max(50),
+  discount: z.number().finite().min(0).max(1000000).default(0),
+  totalOverride: money2.optional(),
+  overrideReason: z.string().trim().max(200).optional(),
+  editReason: z.string().trim().max(300).optional(),
+  confirmOut: z.boolean().default(false), // "it is already out for delivery: save anyway"
+}).strict()
+
+const editLimiter = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { message: 'Too many edits, wait a minute' } })
+const conflict = () => httpError(409, 'This order changed since you opened it. Reload it and make your change again.')
+const versionMatch = (v) => (v > 0 ? v : { $in: [null, 0] })
+const releasedNow = (o) => o.stockReleased ?? (CLOSED.includes(o.status) && o.stockTaken !== false)
+
+router.put('/:id', editLimiter, asyncHandler(async (req, res) => {
+  if (!isId(req.params.id)) throw httpError(404, 'Order not found')
+  const data = editSchema.parse(req.body)
+  const order = await Order.findById(req.params.id).lean()
+  if (!order) throw httpError(404, 'Order not found')
+  if (LOCKED.includes(order.status)) {
+    throw httpError(409, `${order.orderNumber} is ${order.status === 'returned' ? 'failed / returned' : order.status}: it can no longer be edited. Use "Duplicate as new order" instead.`)
+  }
+  if ((order.editVersion || 0) !== data.version) throw conflict()
+  if (order.status === 'out_for_delivery' && !data.confirmOut) {
+    throw httpError(409, 'This order is already out for delivery. Confirm that you want to change it.')
+  }
+  data.customer.phone = checkPhone(data.customer.phone, data.phoneOverride)
+  if (data.customer.phone === 'N/A') throw httpError(400, 'Enter the customer mobile number')
+  const overridden = checkOverrideReason(data)
+
+  const settings = (await Settings.findOne({ key: 'main' }).select('deliveryFee freeDeliveryThreshold').lean()) || {}
+  const plan = await planLines(data.items, { keepCosts: costsOf(order.items) })
+  const takesStock = order.stockTaken !== false && !releasedNow(order)
+  const by = whoOf(req)
+  let result
+
+  const session = await mongoose.startSession()
+  try {
+    await session.withTransaction(async () => {
+      // the order as it is NOW, inside the transaction (a status change or another edit in between = refused)
+      const fresh = await Order.findOne({ _id: order._id, status: { $in: EDITABLE }, editVersion: versionMatch(data.version) }).session(session).lean()
+      if (!fresh) throw conflict()
+      const notes = [...plan.notes]
+      const lines = []
+      if (takesStock) {
+        // 1) give back the old lines (products, their limited add-ons, free gifts)
+        for (const it of fresh.items) {
+          if (!it.product) continue
+          await releaseStock(it.product, it.variantName, it.qty, session)
+          for (const a of it.addons || []) if (a.tracked) await releaseAddon(it.product, a.addon, a.qty, session)
+        }
+      } else if (fresh.stockTaken === false) {
+        // not taken from stock: "sold" still follows the lines (as when it was registered)
+        for (const it of fresh.items) if (it.product) await Product.updateOne({ _id: it.product }, { $inc: { soldCount: -it.qty } }, { session })
+      }
+      // 2) take the new lines (refused, and everything undone, when a quantity is not available)
+      for (const [k, l] of plan.lines.entries()) {
+        const row = plan.rows[k]
+        if (takesStock) {
+          if (!(await reserveStock(l.product, l.variantName, l.qty, session))) {
+            const left = row.variant ? row.variant.stock : row.product.stock
+            throw httpError(409, `Not enough stock: ${row.product.name.en}${row.variant ? ` (${row.variant.name})` : ''}. Available with this order's own units given back: ${Math.max(0, await availableWithOwn(fresh, row, session, left))}.`)
+          }
+          for (const a of l.addons || []) {
+            if (a._limited && !(await reserveAddon(l.product, a.addon, a.qty, session))) {
+              throw httpError(409, `Not enough stock: ${a.name} (add-on of ${row.product.name.en})`)
+            }
+          }
+        } else if (fresh.stockTaken === false) {
+          await Product.updateOne({ _id: l.product }, { $inc: { soldCount: l.qty } }, { session })
+        }
+        lines.push(finalLine(l, takesStock))
+      }
+      for (const { gift, qty } of plan.gifts) {
+        if (takesStock && !(await reserveStock(gift._id, undefined, qty, session))) {
+          notes.push(`Free gift not included (unavailable): ${gift.name?.en} x${qty}`)
+          continue
+        }
+        if (!takesStock && fresh.stockTaken === false) await Product.updateOne({ _id: gift._id }, { $inc: { soldCount: qty } }, { session })
+        lines.push(giftLine(gift, qty))
+      }
+
+      const t = totalsOf({ lines, priced: plan.priced, rows: plan.rows, discount: data.discount, totalOverride: data.totalOverride, settings })
+      const manualPrice = overridden ? { on: true, reason: data.overrideReason, autoTotal: t.autoTotal, ...(data.totalOverride !== undefined ? { totalOverride: data.totalOverride } : {}) } : undefined
+      const hasAddons = lines.some((l) => l.addons)
+      const customer = { ...data.customer }
+      for (const k of Object.keys(customer)) if (customer[k] === '') delete customer[k]
+      const urlNow = fresh.location?.url || ''
+      const urlNext = data.location ? data.location.url : urlNow
+      const after = {
+        customer, items: lines, location: { url: urlNext },
+        subtotal: t.subtotal, addonsTotal: hasAddons ? t.addonsTotal : undefined, discount: t.discount, deliveryFee: t.deliveryFee, total: t.total, manualPrice,
+      }
+      const changes = diffOrder(fresh, after)
+      if (!changes.length && !data.editReason) throw httpError(400, 'Nothing changed.')
+
+      const $set = { customer, items: lines, subtotal: t.subtotal, discount: t.discount, deliveryFee: t.deliveryFee, total: t.total }
+      const $unset = {}
+      if (hasAddons) $set.addonsTotal = t.addonsTotal
+      else if (fresh.addonsTotal !== undefined) $unset.addonsTotal = 1
+      if (manualPrice) $set.manualPrice = manualPrice
+      else if (fresh.manualPrice) $unset.manualPrice = 1
+      if (urlNext !== urlNow) {
+        // a new link replaces the place received by WhatsApp (its old link stays in the edit log)
+        if (urlNext) $set.location = { url: urlNext, receivedAt: new Date() }
+        else $unset.location = 1
+      }
+      if (notes.length) $set.adminNotes = [fresh.adminNotes, ...notes].filter(Boolean).join('\n').slice(0, 2000)
+      const entry = { at: new Date(), by, ...(data.editReason ? { reason: data.editReason } : {}), changes }
+
+      const upd = await Order.updateOne(
+        { _id: fresh._id, status: { $in: EDITABLE }, editVersion: versionMatch(data.version) },
+        { $set, ...(Object.keys($unset).length ? { $unset } : {}), $inc: { editVersion: 1 }, $push: { editLog: { $each: [entry], $slice: -MAX_LOG } } },
+        { session },
+      )
+      if (upd.matchedCount !== 1) throw conflict()
+      result = { before: { total: fresh.total }, after: t, changes: changes.length }
+    })
+  } finally {
+    await session.endSession()
+  }
+
+  const saved = await Order.findById(order._id).populate('items.product', 'slug').lean()
+  res.json({ order: await withRealCost(saved), oldTotal: result.before.total, newTotal: saved.total, difference: Math.round((saved.total - (result.before.total || 0)) * 100) / 100 })
+}))
+
+// what this line could have at most: the stock now (inside the transaction, after the order's own units went back)
+async function availableWithOwn(fresh, row, session, fallback) {
+  try {
+    const p = await Product.findById(row.product._id).select('stock variants.name variants.stock').session(session).lean()
+    if (!p) return fallback
+    return row.variant ? (p.variants || []).find((v) => v.name === row.variant.name)?.stock ?? 0 : p.stock
+  } catch {
+    return fallback
+  }
+}
+
+// ======================= CONVERT AN UNFINISHED CHECKOUT TO AN ORDER =======================
+// The same checks and prices as "Register an order" (status New, stock taken, source "recovered"). The lead is claimed
+// first (one atomic update): a second click or a second admin gets "already converted" with the order number.
+const convertSchema = z.object({
+  customer: strictCustomer,
+  phoneOverride: z.boolean().default(false),
+  items: z.array(strictLine).min(1).max(50),
+  discount: z.number().finite().min(0).max(1000000).default(0),
+  totalOverride: money2.optional(),
+  overrideReason: z.string().trim().max(200).optional(),
+  shippingCost: z.number().finite().min(0).max(100000).default(0),
+  adminNotes: z.string().trim().max(500).optional(),
+}).strict()
+
+const CLAIM_MS = 2 * 60 * 1000 // a claim left by a crashed request is taken over after 2 minutes
+const convertLimiter = rateLimit({ windowMs: 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { message: 'Too many requests, wait a minute' } })
+
+router.post('/from-lead/:leadId', convertLimiter, asyncHandler(async (req, res) => {
+  if (!isId(req.params.leadId)) throw httpError(404, 'Unfinished order not found')
+  const data = convertSchema.parse(req.body)
+  data.customer.phone = checkPhone(data.customer.phone, data.phoneOverride)
+  if (data.customer.phone === 'N/A') throw httpError(400, 'Enter the customer mobile number')
+  checkOverrideReason(data)
+
+  const token = crypto.randomUUID()
+  const now = new Date()
+  const lead = await Lead.findOneAndUpdate(
+    { _id: req.params.leadId, status: { $ne: 'converted' }, $or: [{ converting: { $exists: false } }, { converting: null }, { 'converting.at': { $lt: new Date(now - CLAIM_MS) } }] },
+    { $set: { converting: { token, at: now } } },
+    // the claim is a lock, not a change of the record: "updated" (and the 30-day expiry) stay as they were
+    { returnDocument: 'after', timestamps: false },
+  ).lean()
+  if (!lead) {
+    const existing = await Lead.findById(req.params.leadId).select('status converted converting').lean()
+    if (!existing) throw httpError(404, 'Unfinished order not found')
+    if (existing.status === 'converted' && existing.converted?.order) {
+      throw Object.assign(httpError(409, `Already converted to order ${existing.converted.orderNumber}.`), { payload: { order: { id: String(existing.converted.order), orderNumber: existing.converted.orderNumber } } })
+    }
+    throw httpError(409, 'Another admin is converting this unfinished order right now. Reload in a moment.')
+  }
+
+  let order
+  try {
+    const by = whoOf(req)
+    ;({ order } = await createManualOrder(
+      { ...data, status: 'new', takeStock: true, source: 'recovered' },
+      { source: 'recovered', recovered: { lead: lead._id, at: now, by, ...(typeof lead.total === 'number' ? { checkoutTotal: lead.total } : {}) } },
+    ))
+    await Lead.updateOne(
+      { _id: lead._id, 'converting.token': token },
+      { $set: { status: 'converted', converted: { order: order._id, orderNumber: order.orderNumber, at: new Date(), by } }, $unset: { converting: 1 } },
+    )
+  } catch (err) {
+    // nothing was created: the lead is free again, exactly as it was
+    await Lead.updateOne({ _id: lead._id, 'converting.token': token }, { $unset: { converting: 1 } }, { timestamps: false }).catch(() => {})
+    throw err
+  }
+  notifyNewOrder(order, 'recovered') // web push (fire and forget, never delays or breaks the answer)
+  res.status(201).json({ id: order._id, orderNumber: order.orderNumber, total: order.total, status: order.status })
+}))
+
+export { isGiftLine }
 export default router

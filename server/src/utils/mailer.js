@@ -1,3 +1,5 @@
+import { bundleText } from './addons.js'
+
 const API_URL = 'https://api.resend.com/emails'
 
 const esc = (v = '') =>
@@ -26,7 +28,7 @@ export async function sendOrderEmail(order, settings = {}) {
 
   const rows = order.items.map((i) => `
     <tr>
-      <td style="padding:8px;border-bottom:1px solid #eee">${esc(i.name)}${i.variantName ? ` <b>(${esc(i.variantName)})</b>` : ''}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee">${esc(i.name)}${i.variantName ? ` <b>(${esc(i.variantName)})</b>` : ''}${i.bundle ? `<br><span style="color:#555">Bundle: ${esc(bundleText(i))}</span>` : ''}</td>
       <td style="padding:8px;border-bottom:1px solid #eee;text-align:center">${i.qty}</td>
       <td style="padding:8px;border-bottom:1px solid #eee;text-align:right">${i.price === 0 ? 'FREE' : `${cur} ${r2(i.price * i.qty)}`}</td>
     </tr>${(i.addons || []).map((a) => `

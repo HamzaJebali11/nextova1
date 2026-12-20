@@ -11,7 +11,13 @@ import { DUR, EASE } from '../motion'
 export default function AlertsBell({ className = '' }) {
   const [d, setD] = useState({ unseen: 0, items: [] })
   const [open, setOpen] = useState(false)
+  const [ring, setRing] = useState(0) // a short ring on a new order (reduced motion: none)
   const wrap = useRef(null)
+  useEffect(() => {
+    const on = () => setRing((r) => r + 1)
+    window.addEventListener('nx:new-order', on)
+    return () => window.removeEventListener('nx:new-order', on)
+  }, [])
   useEffect(() => {
     let off = false
     const load = () => api('/insights/alerts').then((x) => { if (!off) setD(x) }).catch(() => {})
@@ -38,7 +44,7 @@ export default function AlertsBell({ className = '' }) {
     <div ref={wrap} className={`relative ${className}`}>
       <button type="button" onClick={toggle} aria-expanded={open} aria-label={`Alerts${d.unseen ? `: ${d.unseen} new` : ''}`} data-alerts-bell
         className="relative grid h-10 w-10 place-items-center rounded-lg text-gray-600 hover:bg-gray-100">
-        <Bell size={18} />
+        <span key={ring} className={ring ? 'nx-a-ring' : 'inline-flex'} aria-hidden="true"><Bell size={18} /></span>
         {d.unseen > 0 && <span key={d.unseen} className="nx-a-pulse absolute end-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{d.unseen}</span>}
       </button>
       <AnimatePresence>

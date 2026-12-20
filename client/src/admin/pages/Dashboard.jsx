@@ -14,6 +14,7 @@ import { C, axisProps, activeDot, compact } from '../chartStyle'
 import { ChartCard, ChartTip, Kpi } from '../components/ChartKit'
 import BestSellerCard from '../components/BestSellerCard'
 import ChartsPanel from '../components/ChartsPanel'
+import ConversionCard from '../components/ConversionCard'
 import TodayPanel from '../components/TodayPanel'
 import { useFirstDraw } from '../motion'
 import { RangeHeader } from '../components/DateRange'
@@ -126,6 +127,9 @@ export default function Dashboard() {
 
       {/* best seller of the range (Task 5c, Part 1) */}
       <BestSellerCard range={r} />
+
+      {/* conversion rate: all orders (WhatsApp / manual included, switchable) ÷ unique visitors, by order date */}
+      <ConversionCard r={r} />
 
       {!ready && !error && <Skeleton />}
 

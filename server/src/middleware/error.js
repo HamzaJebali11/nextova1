@@ -36,5 +36,7 @@ export function errorHandler(err, req, res, next) {
     // internal error details stay in the server log (shown to the client only in development)
     message: status >= 500 && process.env.NODE_ENV !== 'development' ? 'Server error' : err.message,
     ...(status < 500 && err.messageAr ? { messageAr: err.messageAr } : {}),
+    // a small, safe detail chosen by the route (for example the order an unfinished checkout was already converted to)
+    ...(status < 500 && err.payload ? { data: err.payload } : {}),
   })
 }

@@ -1,5 +1,5 @@
 // PLANNER calculations (admin "Planner" page). Pure functions: nothing here touches real data.
-import { priceSource } from './pricing.js'
+import { bundlesFor, isBundleOnly, priceSource } from './pricing.js'
 // Rounding keeps you on the safe side: costs, orders and budgets round UP; profits and CPAs round DOWN.
 
 export const DEFAULTS = {
@@ -27,8 +27,17 @@ export function defaultShares(n) {
 // The rows of the "Pack prices and sales mix" box for a product: 1 piece + every pack, sorted by size, prices prefilled
 // (planner only, never saved to the product). With `optionName` = an option with its own price: that option's price and
 // ITS OWN bundles (lib/pricing.js priceSource, the rule the shop charges); otherwise the product price and packs.
+// BUNDLE-ONLY products: the rows are the bundles (no single-piece row); a row's size = its PIECES INCLUDED (what the
+// cost and the units per order use), with your description as its name.
 export function packRowsFor(product, optionName = '') {
   const variant = optionName ? (product?.variants || []).find((v) => v.name === optionName) : null
+  if (isBundleOnly(product)) {
+    const rows = bundlesFor(product, variant || null).map((b) => ({
+      size: b.pieces, price: b.price, label: b.badge?.en || '', desc: (b.desc?.en || '').trim() || `${b.qty}-bundle`,
+    }))
+    const shares = defaultShares(rows.length)
+    return rows.map((r, i) => ({ ...r, share: shares[i] }))
+  }
   const src = priceSource(product || {}, variant)
   const price = src.base
   const list = src.pooled ? (product?.packs || []) : (variant.packs || [])
@@ -58,9 +67,11 @@ export function variantCostOptions(product) {
 }
 
 // does the product have option prices (price per size)? Then the Planner lets you choose whose packs to plan with.
-export const hasOptionPrices = (product) => (product?.variants || []).some((v) => Number(v.price) > 0)
+// (bundle-only: options with bundles of their own)
+const ownBundles = (v) => Array.isArray(v?.packs) && v.packs.length > 0
+export const hasOptionPrices = (product) => (product?.variants || []).some((v) => (isBundleOnly(product) ? ownBundles(v) : Number(v.price) > 0))
 // the switched-on options with their own price (for the "Prices of" choice)
-export const pricedOptions = (product) => (product?.variants || []).filter((v) => v?.name && v.enabled !== false && Number(v.price) > 0)
+export const pricedOptions = (product) => (product?.variants || []).filter((v) => v?.name && v.enabled !== false && (isBundleOnly(product) ? ownBundles(v) : Number(v.price) > 0))
 
 // pack prices prefilled from the product's own packs (planner only, never saved to the product)
 export function defaultsFor(product) {

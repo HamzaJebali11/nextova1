@@ -5,7 +5,7 @@ import { money } from '../../lib/constants'
 
 const inputCls = 'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
-export default function ProductOffers({ f, set, selfId }) {
+export default function ProductOffers({ f, set, selfId, bundleOnly = false }) {
   const [products, setProducts] = useState([])
 
   useEffect(() => {
@@ -23,7 +23,8 @@ export default function ProductOffers({ f, set, selfId }) {
 
   return (
     <>
-      <section>
+      {/* bundle-only products edit their bundles under "Sold in bundles only" (no pack offers on a single-piece price) */}
+      {!bundleOnly && <section>
         <div className="mb-1 flex items-center justify-between">
           <h3 className="font-semibold">Pack offers <span className="text-xs font-normal text-gray-500">(optional)</span></h3>
           <button type="button"
@@ -80,7 +81,22 @@ export default function ProductOffers({ f, set, selfId }) {
             </p>
           </div>
         )}
-      </section>
+      </section>}
+
+      {/* anti-spam: your packs / bundles are allowed above "Maximum pieces per order", at most this many of each */}
+      {(bundleOnly || f.packs.length > 0) && (
+        <section className="rounded-2xl border p-4" data-max-bundles>
+          <label className="block max-w-sm">
+            <span className="mb-1 block text-sm font-semibold">Maximum bundles of the same pack per order</span>
+            <input type="number" min="1" max="20" step="1" inputMode="numeric" className={inputCls} placeholder="Store setting (default 3)"
+              value={f.maxBundles ?? ''} onChange={(e) => set('maxBundles', e.target.value)} />
+          </label>
+          <p className="mt-1 text-xs text-gray-500">
+            Empty = the store setting (Settings › Maximum bundles of the same pack per order). Your packs are always allowed, even above
+            the pieces limit; this stops a customer from taking more than this many of one pack. Whole number 1 to 20.
+          </p>
+        </section>
+      )}
 
       <section className="rounded-2xl bg-gray-50 p-4">
         <label className="flex items-center gap-2 font-semibold">

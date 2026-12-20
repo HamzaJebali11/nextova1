@@ -1,3 +1,4 @@
+import { bundleText } from './addonChoice'
 const r2 = (n) => Math.round(n * 100) / 100
 
 const T = {
@@ -30,7 +31,7 @@ export function buildReceipt(order, { lang = 'en', storeName = 'Nextova', siteUr
 
   const lines = order.items.flatMap(
     (i) => [
-      `• ${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''} — ${
+      `• ${i.bundle ? `${i.name}${i.variantName ? ` (${i.variantName})` : ''}: ${bundleText(i, lang)}` : `${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}`} — ${
         i.price === 0 ? t.freeLabel : t.money(i.price * i.qty)
       }`,
       // paid add-ons under their product

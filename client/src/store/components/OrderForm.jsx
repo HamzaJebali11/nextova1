@@ -12,6 +12,7 @@ import { useStore } from '../storeContext'
 import { friendlyError } from '../friendlyError'
 import { isValidQatarPhone, toLocalDigits } from '../../lib/phone'
 import { addonsTotalOf } from '../../lib/addons'
+import { bundleLineText } from '../../lib/bundles'
 
 const EMPTY = { name: '', phone: '', area: '', zone: '', street: '', building: '', address: '', notes: '', website: '' }
 const DRAFT = 'nx_order_draft' // what the customer typed, kept for this tab until the order is placed
@@ -78,7 +79,7 @@ export default function OrderForm({ lines, onPlaced }) {
   const extraLines = lines.flatMap((l) => l.addons || [])
   const delivery = deliveryFor(Math.round((subtotal - discount + extras) * 100) / 100, settings)
   const total = subtotal - discount + extras + delivery
-  const linesKey = lines.map((l) => `${l.productId}|${l.variantName || ''}|${l.qty}`).join(',')
+  const linesKey = lines.map((l) => `${l.productId}|${l.variantName || ''}|${l.bundle ? `b${l.bundle.qty}|` : ''}${l.qty}`).join(',')
 
   // remember an unfinished order once a valid phone number has been typed
   useEffect(() => {
@@ -91,7 +92,7 @@ export default function OrderForm({ lines, onPlaced }) {
         phone: f.phone,
         name: f.name.trim() || undefined,
         area: AREAS.find((a) => a.id === f.area)?.en,
-        items: current.map((l) => ({ productId: l.productId, variantName: l.variantName || undefined, qty: l.qty })),
+        items: current.map((l) => ({ productId: l.productId, variantName: l.variantName || undefined, qty: l.qty, ...(l.bundle ? { bundle: l.bundle.qty } : {}) })),
         total: Math.round((current.reduce((s, l) => s + l.price * l.qty, 0) + addonsTotalOf(current)) * 100) / 100,
         utm: getUtm(),
         angle: getAngle(),
@@ -141,6 +142,8 @@ export default function OrderForm({ lines, onPlaced }) {
           },
           items: lines.map((l) => ({
             productId: l.productId, variantName: l.variantName || undefined, qty: l.qty,
+            // bundle-only products: the bundle size chosen (qty = the number of bundles); the server prices it
+            ...(l.bundle ? { bundle: l.bundle.qty } : {}),
             // add-ons: only the id and quantity (the server takes the price and name from the database)
             ...(l.addons?.length ? { addons: l.addons.map((a) => ({ id: a.id, qty: a.qty })) } : {}),
             ...(l.declined?.length ? { declined: l.declined.map((d) => d.id) } : {}),
@@ -156,7 +159,7 @@ export default function OrderForm({ lines, onPlaced }) {
       track('Purchase', {
         value: res.total, currency: 'QAR', content_type: 'product',
         content_ids: lines.map((l) => l.productId),
-        num_items: lines.reduce((n, l) => n + l.qty, 0),
+        num_items: lines.reduce((n, l) => n + l.qty * (l.bundle ? (Number(l.bundle.pieces) || 1) : 1), 0),
       })
       if (percent > 0) clearOffer()
       try { sessionStorage.removeItem(DRAFT) } catch { /* optional */ }
@@ -165,6 +168,8 @@ export default function OrderForm({ lines, onPlaced }) {
         sessionStorage.setItem('nx_last_order', JSON.stringify({
           n: res.orderNumber, ids: lines.map((l) => l.productId),
           // the add-on choices, shown on the confirmation page ("With …" / "Without …")
+          // bundle-only products: "3 locks + 1 lock × 2 · 8 pieces" (in the language the order was placed in)
+          bundles: lines.filter((l) => l.bundle).map((l) => ({ name: pick(l.name), text: bundleLineText(l, pick, t) })),
           choices: lines.flatMap((l) => [
             ...(l.addons || []).map((a) => ({ name: a.name, qty: a.qty, amount: Math.round(a.price * a.qty * 100) / 100 })),
             ...(l.declined || []).map((d) => ({ name: d.name, no: true })),

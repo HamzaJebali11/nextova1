@@ -4,6 +4,7 @@ import Order from '../modules/orders/order.model.js'
 import { JobRun } from '../modules/system/system.models.js'
 import { periodOf, previousPeriod, profitReport, compare, qToday, addDays } from '../utils/reportData.js'
 import { reportEmailHtml } from '../utils/reportEmail.js'
+import { conversionData } from '../utils/conversion.js'
 import { sendEmail, esc } from '../utils/email.js'
 import { checkAlerts, dailySummary } from '../modules/insights/alerts.js'
 import { alertOnce, recordError } from '../utils/errorLog.js'
@@ -25,8 +26,9 @@ export async function sendReport(kind, settings) {
   const period = previousPeriod(periodOf(kind, today))
   const key = `report:${kind}:${period.from}`
   if (!(await claim(key))) return
-  const [cur, prev] = await Promise.all([profitReport(period), profitReport(previousPeriod(period))])
-  const r = { ...cur, previous: { period: prev.period, totals: prev.totals }, change: compare(cur.totals, prev.totals) }
+  const pp = previousPeriod(period)
+  const [cur, prev, conv, prevConv] = await Promise.all([profitReport(period), profitReport(pp), conversionData(period.from, period.to), conversionData(pp.from, pp.to)])
+  const r = { ...cur, previous: { period: prev.period, totals: prev.totals }, change: compare(cur.totals, prev.totals), conversion: { current: conv, previous: prevConv, label: conv.label } }
   const result = await sendEmail({
     to: settings.reportEmail.to,
     subject: `${settings.storeName || 'Nextova'} ${kind === 'month' ? 'monthly' : 'weekly'} report ${period.from} to ${period.to}`,

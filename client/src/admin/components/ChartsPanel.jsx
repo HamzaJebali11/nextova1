@@ -8,6 +8,7 @@ import { C, STATUS_COLORS, axisProps, activeDot, compact } from '../chartStyle'
 import { bucketize, STEP_LABEL } from '../dateRange'
 import { ChartCard, ChartSkeleton, ChartTip, Sparkline } from './ChartKit'
 import { useFirstDraw } from '../motion'
+import { useConvSources, rateLabel } from '../conversion'
 
 // More charts for a date range (Task 5d). Same data and definitions as the tables and exports (server/src/modules/
 // analytics/charts.js: delivered-only revenue, cash-view profit as in Reports), Qatar days.
@@ -31,7 +32,7 @@ export default function ChartsPanel({ range: r }) {
   const stale = ready && data._ask !== ask // the last charts stay, dimmed, until the new range arrives
   const draw = useFirstDraw(!!ready)
   const cmp = ready && !!data.previous
-  const series = useMemo(() => (ready ? bucketize(data.daily, data.range.from, data.range.to, ['revenue', 'profit', 'orders', 'visitors'], { prevRows: data.previous?.daily, prevFrom: data.previous?.range.from }) : []), [ready, data])
+  const series = useMemo(() => (ready ? bucketize(data.daily, data.range.from, data.range.to, ['revenue', 'profit', 'orders', 'websiteOrders', 'visitors'], { prevRows: data.previous?.daily, prevFrom: data.previous?.range.from }) : []), [ready, data])
 
   const statusRows = ready ? data.byStatus.filter((s) => s.count > 0).map((s) => ({ ...s, name: STATUS_LABEL[s.status] || s.status })) : []
   const totalOrders = statusRows.reduce((s, x) => s + x.count, 0)
@@ -45,8 +46,12 @@ export default function ChartsPanel({ range: r }) {
   ].map((x) => ({ ...x, base: Math.max(0, x.base) })) : []
   const heat = ready ? WEEK.map((w) => ({ w, hours: Array.from({ length: 24 }, (_, h) => data.heatmap.find((x) => x.weekday === MONGO_DAY[w] && x.hour === h)?.n || 0) })) : []
   const heatMax = Math.max(1, ...heat.flatMap((x) => x.hours))
-  const visitorsSum = ready ? data.daily.reduce((s2, d) => s2 + d.visitors, 0) : 0
-  const conv = visitorsSum ? Math.round((data.daily.reduce((s2, d) => s2 + d.orders, 0) / visitorsSum) * 1000) / 10 : null
+  // the "Include manual (WhatsApp) orders" switch (remembered, the same as the conversion card); the range rate comes
+  // from the server's ONE definition (unique visitors over the range)
+  const convSrc = useConvSources()
+  const oKey = convSrc.manual ? 'orders' : 'websiteOrders'
+  const conv = ready && data.conversion ? (convSrc.manual ? data.conversion.rate : data.conversion.websiteRate) : null
+  const convRows = series.map((d) => ({ ...d, shownOrders: d[oKey] || 0, conversion: d.visitors ? Math.round(((d[oKey] || 0) / d.visitors) * 1000) / 10 : null }))
 
   return (
     <section className="space-y-4" data-charts-panel>
@@ -215,26 +220,26 @@ export default function ChartsPanel({ range: r }) {
             )}
           </ChartCard>
 
-          <ChartCard title="Visitors vs orders" hint={`Unique visitors (per day, added up) and website orders placed. Conversion (orders ÷ visitors) over the range: ${conv === null ? '–' : `${conv}%`}.`}
-            legend={[['visitors', 'Visitors', C.visitors], ['orders', 'Orders', C.revenue]]}
-            columns={[['full', 'Date'], ['visitors', 'Visitors'], ['orders', 'Orders'], ['conversion', 'Conversion %', (v) => (v === null ? '–' : `${v}%`)]]}
-            rows={series.map((d) => ({ ...d, conversion: d.visitors ? Math.round((d.orders / d.visitors) * 1000) / 10 : null }))}>
+          <ChartCard title="Visitors vs orders" hint={`Unique visitors per day and orders placed (not cancelled; ${convSrc.manual ? 'website + WhatsApp / manual + recovered' : 'website only'}, by order date). Conversion over the range (unique visitors over the range): ${rateLabel(conv)}.`}
+            legend={[['visitors', 'Visitors', C.visitors], ['shownOrders', convSrc.manual ? 'Orders (all)' : 'Website orders', C.revenue]]}
+            columns={[['full', 'Date'], ['visitors', 'Visitors'], ['shownOrders', 'Orders'], ['conversion', 'Conversion %', (v) => (v === null ? '–' : `${v}%`)]]}
+            rows={convRows}>
             {(hidden) => (
               <div className="flex h-full flex-col">
                 <div className="min-h-0 flex-1">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <BarChart data={convRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                       <CartesianGrid stroke={C.grid} vertical={false} />
                       <XAxis dataKey="name" {...axisProps} interval="preserveStartEnd" minTickGap={28} />
                       <YAxis {...axisProps} axisLine={false} allowDecimals={false} width={36} tickCount={5} />
                       <Tooltip content={<ChartTip format={(v) => v} />} cursor={{ fill: 'rgba(37,99,235,0.06)' }} />
                       <Bar dataKey="visitors" name="Visitors" hide={hidden.has('visitors')} fill={C.visitors} maxBarSize={14} {...draw} />
-                      <Bar dataKey="orders" name="Orders" hide={hidden.has('orders')} fill={C.revenue} maxBarSize={14} {...draw} />
+                      <Bar dataKey="shownOrders" name="Orders" hide={hidden.has('shownOrders')} fill={C.revenue} maxBarSize={14} {...draw} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
                 {/* conversion % on its own small line (one axis per chart) */}
-                <div className="flex items-center gap-2 text-xs text-gray-600"><span className="shrink-0">Conversion %</span><Sparkline values={series.map((d) => (d.visitors ? (d.orders / d.visitors) * 100 : 0))} color={C.profit} label="Conversion % per step" /></div>
+                <div className="flex items-center gap-2 text-xs text-gray-600"><span className="shrink-0">Conversion %</span><Sparkline values={convRows.map((d) => d.conversion || 0)} color={C.profit} label="Conversion % per step" /></div>
               </div>
             )}
           </ChartCard>

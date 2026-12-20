@@ -22,10 +22,13 @@ const variantSchema = new mongoose.Schema({
   // products are never rewritten. Checked by optionPacksProblem (utils/pricing.js) before saving.
   packs: {
     type: [new mongoose.Schema({
-      qty: { type: Number, required: true, min: 2, max: 100 },
+      // 2-100; a bundle-only product (bundleOnly) may also sell a bundle of 1 (checked by the routes)
+      qty: { type: Number, required: true, min: 1, max: 100 },
       price: { type: Number, required: true, min: 0, max: 100000 },
       badge: { en: String, ar: String },
       allowHigher: Boolean, // you ticked "allow a higher price" (dearer than the pieces one by one)
+      desc: { en: String, ar: String }, // bundle-only: your description, e.g. "3 locks + 1 lock" (max 120)
+      pieces: Number, // bundle-only: pieces that leave the stock (empty = qty), e.g. 4 for "3 + 1"
     }, { _id: false })],
     default: undefined,
   },
@@ -121,10 +124,18 @@ const productSchema = new mongoose.Schema({
 
   // pack offers: price is the TOTAL for that many units (qty 1 is the normal price)
   packs: [{
-    qty: { type: Number, required: true, min: 2 },
+    qty: { type: Number, required: true, min: 1 }, // 2 or more (routes); 1 only on a bundle-only product
     price: { type: Number, required: true, min: 0 },
     badge: { en: String, ar: String },
+    desc: { en: String, ar: String }, // bundle-only: your description, e.g. "3 locks + 1 lock" (max 120)
+    pieces: Number, // bundle-only: pieces that leave the stock (empty = qty), e.g. 4 for "3 + 1"
   }],
+  // SOLD IN BUNDLES ONLY (no single-piece price): the customer picks a bundle and a number of bundles (utils/pricing.js).
+  // `price` is then set by the server to the cheapest bundle (cards, sorting, "From QAR X"). No default: older
+  // products have no field and work exactly as before.
+  bundleOnly: Boolean,
+  // "Maximum bundles of the same pack per order" for THIS product (1-20). No default: empty = the store's number.
+  maxBundles: { type: Number, min: 1, max: 20, validate: { validator: (v) => v === null || v === undefined || Number.isInteger(v), message: 'Maximum bundles of the same pack: a whole number from 1 to 20' } },
 
   // "buy this, get another product free"
   freeGift: {

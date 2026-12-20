@@ -18,9 +18,13 @@ export default function OrderSuccess() {
   // products of the order just placed (saved by the order form for this tab), left out of the row below
   let orderedIds = []
   let choices = []
+  let bundles = []
   try {
     const last = JSON.parse(sessionStorage.getItem('nx_last_order'))
-    if (last?.n === number) { orderedIds = last.ids || []; choices = last.choices || [] }
+    if (last?.n === number) {
+      orderedIds = last.ids || []; choices = last.choices || []
+      bundles = (Array.isArray(last.bundles) ? last.bundles : []).filter((b) => typeof b?.text === 'string').slice(0, 30)
+    }
   } catch { /* none */ }
 
   const wa = settings.whatsappNumber
@@ -44,6 +48,12 @@ export default function OrderSuccess() {
             <div className="mt-2 text-sm text-gray-600">
               {t('totalToPay')}: <b>{money(total)}</b>
             </div>
+          )}
+          {/* bundle-only products: the bundle bought ("3 locks + 1 lock × 2 · 8 pieces"), plain text only */}
+          {bundles.length > 0 && (
+            <ul className="mt-2 space-y-0.5 text-sm text-gray-700" data-success-bundles>
+              {bundles.map((b, i) => <li key={i}><b>{String(b.name || '')}</b>: {b.text}</li>)}
+            </ul>
           )}
           {/* the add-on choices of this order (orders without add-ons show nothing extra) */}
           {choices.length > 0 && (

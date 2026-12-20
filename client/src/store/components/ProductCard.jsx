@@ -10,19 +10,23 @@ import BestSellerChip from './BestSellerChip'
 
 export default function ProductCard({ p, index = 0 }) {
   const { t, pick, money } = useStore()
-  const { add } = useCart()
+  const { add, problemWith, setOpen } = useCart()
   const [added, setAdded] = useState(false)
 
   const out = p.stock <= 0
   const hasVariants = p.variants?.length > 0
   const hasPacks = p.packs?.length > 0
   const hasGift = !!p.freeGift?.enabled
-  const needsPage = hasVariants || hasPacks || hasGift
-  const ranged = priceRange(p).min !== priceRange(p).max // option types with different prices: "From"
+  const needsPage = hasVariants || hasPacks || hasGift || p.bundleOnly === true
+  // option types with different prices: "From"; bundle-only: "Bundles from" (the saving shows per bundle on the page)
+  const ranged = p.bundleOnly === true || priceRange(p).min !== priceRange(p).max
   const off = !ranged && p.compareAtPrice > p.price ? Math.round((1 - p.price / p.compareAtPrice) * 100) : 0
 
   function quickAdd() {
-    add({ productId: p._id, slug: p.slug, name: p.name, image: p.images?.[0]?.url, price: p.price })
+    const item = { productId: p._id, slug: p.slug, name: p.name, image: p.images?.[0]?.url, price: p.price }
+    // already at "Maximum pieces per order" in the cart: open the cart (its + shows the polite note) instead of a fake "Added"
+    if (problemWith([{ ...item, qty: 1 }])) { setOpen(true); return }
+    add(item)
     setAdded(true)
     setTimeout(() => setAdded(false), 1200)
   }

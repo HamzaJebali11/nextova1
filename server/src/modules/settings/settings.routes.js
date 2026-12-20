@@ -33,6 +33,7 @@ router.get('/', asyncHandler(async (req, res) => {
     deliveryCutoff: s.deliveryCutoff || '17:00',
     stockBarMax: s.stockBarMax || 15,
     maxPerOrder: s.maxPerOrder ?? 10,
+    maxBundlesPerPack: s.maxBundlesPerPack ?? 3,
     deliveryInfo: s.deliveryInfo,
     returnsInfo: s.returnsInfo,
     social: s.social,

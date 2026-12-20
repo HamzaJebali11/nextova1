@@ -92,7 +92,24 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <link rel="shortcut icon" href="/favicon.ico" />
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-<link rel="manifest" href="/site.webmanifest" />  
+<script>
+  /* Web app manifest: the shop keeps site.webmanifest; the admin (/admin...) gets its own ("Nextova Admin", start
+     /admin, scope /admin) so "Add to Home Screen" on an iPhone installs the admin as a real web app (needed for
+     notifications and the red number on the icon). */
+  (function () {
+    var admin = location.pathname === '/admin' || location.pathname.indexOf('/admin/') === 0
+    var head = document.head
+    var add = function (tag, attrs) { var el = document.createElement(tag); for (var k in attrs) el.setAttribute(k, attrs[k]); head.appendChild(el) }
+    add('link', { rel: 'manifest', href: admin ? '/admin.webmanifest' : '/site.webmanifest' })
+    if (admin) {
+      add('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' })
+      add('meta', { name: 'mobile-web-app-capable', content: 'yes' })
+      add('meta', { name: 'apple-mobile-web-app-title', content: 'Nextova Admin' })
+      add('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'default' })
+    }
+  })()
+</script>
+<noscript><link rel="manifest" href="/site.webmanifest" /></noscript>
 </head>
   <body>
     <div id="root"></div>

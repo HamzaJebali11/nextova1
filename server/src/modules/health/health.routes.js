@@ -9,6 +9,7 @@ import { realCostMap, lineCost } from '../../utils/realCost.js'
 import { cached, qToday as qTodayKey } from '../analytics/charts.js'
 import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
 import { parseRange, rangeInfo, lastDays } from '../../utils/dateRange.js'
+import { conversionData } from '../../utils/conversion.js'
 
 const router = Router()
 
@@ -74,13 +75,15 @@ async function healthData(fromKey, toKey) {
     .limit(20000).lean()
   const costs = await realCostMap(orders.flatMap((o) => (o.items || []).map((i) => i.product)).filter(Boolean))
 
-  const [visitors, viewers, unfinished] = await Promise.all([
-    uniqueVisitors({ day: { $gte: fromKey, $lte: toKey } }),
+  const [conv, viewers, unfinished] = await Promise.all([
+    conversionData(fromKey, toKey), // THE conversion rate (utils/conversion.js): unique visitors, orders of every source
     uniqueVisitors({ day: { $gte: fromKey, $lte: toKey }, 'products.0': { $exists: true } }),
     Lead.countDocuments({ status: { $in: ['new', 'contacted'] }, updatedAt: { $gte: from, $lt: end } }),
   ])
 
-  const websiteOrders = orders.filter((o) => o.source === 'website').length
+  const visitors = conv.visitors
+  // website orders placed, not cancelled: the same number as the website part of the conversion rate
+  const websiteOrders = conv.bySource.website
 
   // customers who had ordered before this period
   const phones = [...new Set(orders.map((o) => o.customer?.phone).filter((p) => p && p !== 'N/A'))]
@@ -131,7 +134,8 @@ async function healthData(fromKey, toKey) {
 
   return ({
     days,
-    funnel: { visitors, viewers, websiteOrders, unfinished },
+    funnel: { visitors, viewers, websiteOrders, manualOrders: conv.breakdown.manual, recoveredOrders: conv.breakdown.recovered, unfinished },
+    conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, all: conv.all, breakdown: conv.breakdown, label: conv.label },
     pipeline: summarize(orders, costs),
     aov,
     avgDeliveryHours,

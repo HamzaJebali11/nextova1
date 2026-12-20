@@ -5,6 +5,8 @@ import { money } from '../../lib/constants'
 import { Delta } from '../components/ChartKit'
 import { RangeHeader } from '../components/DateRange'
 import { useDateRange } from '../useDateRange'
+import ConversionCard from '../components/ConversionCard'
+import { rateLabel } from '../conversion'
 
 // Part 1: the shared date range. Everything on this page is by ORDER date (orders placed in the range and what happened
 // to them, a cohort view); visitors by visit day. "Running out soon" is always right now.
@@ -119,6 +121,8 @@ export default function Business() {
       {empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed and no visitors in these dates.</p>}
       {ready && !empty && (
         <>
+          <ConversionCard r={r} />
+
           <section className="rounded-2xl border bg-white p-5 shadow-sm">
             <h2 className="mb-4 font-semibold">From visit to order (website)</h2>
             <div className="space-y-4">
@@ -138,6 +142,12 @@ export default function Business() {
                 </div>
               ))}
             </div>
+            {/* orders that did not use the website checkout (counted in the conversion rate, not in this website funnel) */}
+            {(f.manualOrders > 0 || f.recoveredOrders > 0) && (
+              <p className="mt-3 text-sm" data-business-manual>
+                + {f.manualOrders} WhatsApp / manual orders and {f.recoveredOrders} recovered checkouts ({rateLabel(pctOf(f.manualOrders + f.recoveredOrders))} of visitors).
+              </p>
+            )}
             <p className="mt-3 text-xs text-gray-500">
               {f.unfinished} people left their number without ordering (see Unfinished orders).
               If many visitors look at a product but few order, work on the product page. If few look at a product, work on the ad.

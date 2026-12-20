@@ -13,8 +13,9 @@ import ProductVideoField from './ProductVideo'
 import ProductOptions from './ProductOptions'
 import { optionsPayload, optionsToForm, packsPayload, packsToForm } from './optionsForm'
 import OptionBundles from './OptionBundles'
-import { optionPacksProblem } from '../../lib/pricing'
+import { bundleOnlyProblem, cheapestBundle, optionPacksProblem } from '../../lib/pricing'
 import ProductAddons from './ProductAddons'
+import PiecesByVariant from './PiecesByVariant'
 import { SPRING } from '../motion'
 import { addonsToForm, addonsPayload, addonsError } from './addonsForm'
 
@@ -48,9 +49,21 @@ const blank = {
   faqs: [],
   comparison: [],
   packs: [],
+  // SOLD IN BUNDLES ONLY (no single-piece price): the product bundles are edited as rows (optionsForm.js packRow)
+  bundleOnly: false,
+  bundleRows: [],
+  maxBundles: '', // this product's "Maximum bundles of the same pack per order" ('' = the store setting)
   freeGift: { enabled: false, product: '', minQty: 1, qty: 1 },
   angles: [],
   addons: [],
+}
+
+// the last 30 days, today included (Qatar time, UTC+3): the range of the small "Pieces sold by option" table
+function last30Range() {
+  const key = (ms) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10)
+  const to = key(Date.now())
+  const from = key(Date.now() - 29 * 86400000)
+  return { from, to, prev: null, query: `from=${from}&to=${to}` }
 }
 
 const cleanImages = (list) => (list || []).map(({ url, publicId, title, text }) => ({
@@ -76,6 +89,9 @@ function toForm(p) {
     videoPosition: ['first', 'second', 'last'].includes(p.videoPosition) ? p.videoPosition : 'second',
     category: p.category?._id || p.category || '',
     price: p.price ?? '',
+    bundleOnly: p.bundleOnly === true,
+    bundleRows: p.bundleOnly === true ? packsToForm(p.packs) : [],
+    maxBundles: Number.isInteger(p.maxBundles) ? String(p.maxBundles) : '',
     compareAtPrice: p.compareAtPrice ?? '',
     costPrice: p.costPrice ?? '',
     unitsPurchased: p.unitsPurchasedIsDefault === false ? p.unitsPurchased : '',
@@ -222,10 +238,19 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
         image: v.image || undefined,
         // private cost per unit of this variant (empty = the product cost; then not sent, so nothing changes)
         cost: v.cost === '' || v.cost === undefined || v.cost === null ? undefined : Number(v.cost),
-        packs: packsPayload(v.packs), // this option's own bundles (none = not sent)
+        packs: packsPayload(v.packs, { bundleOnly: f.bundleOnly }), // this option's own bundles (none = not sent)
       }))
-    // option bundles: the same check as the server (lib/pricing.js optionPacksProblem)
-    const badPacks = variants.map((v) => optionPacksProblem(v.name, v.price, v.packs)).find(Boolean)
+    // option bundles: the same check as the server (lib/pricing.js optionPacksProblem; bundle-only: bundleOnlyProblem)
+    const productBundles = f.bundleOnly ? packsPayload(f.bundleRows, { bundleOnly: true }) || [] : null
+    const badPacks = f.bundleOnly
+      ? bundleOnlyProblem({ bundleOnly: true, packs: productBundles, variants })
+      : variants.map((v) => optionPacksProblem(v.name, v.price, v.packs)).find(Boolean)
+    const mb = String(f.maxBundles ?? '').trim()
+    if (mb !== '' && !(/^\d+$/.test(mb) && Number(mb) >= 1 && Number(mb) <= 20)) {
+      setError('Maximum bundles of the same pack: a whole number from 1 to 20, or empty for the store setting.')
+      setSaving(false)
+      return
+    }
     if (badPacks) {
       setError(badPacks)
       setSaving(false)
@@ -242,14 +267,19 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
       video: f.video.url ? f.video : { url: '', publicId: '' },
       videoPosition: f.videoPosition,
       category: f.category || null,
-      price: Number(f.price),
+      // bundle-only: the price is the cheapest bundle (the server sets it again); otherwise the price you typed
+      price: f.bundleOnly ? cheapestBundle({ bundleOnly: true, packs: productBundles, variants }) : Number(f.price),
+      // sent when on, or to switch it off on a product that had it: other products are saved exactly as before
+      ...(f.bundleOnly || product?.bundleOnly ? { bundleOnly: f.bundleOnly } : {}),
+      // sent only when set (or to clear one that was set): other products are saved exactly as before
+      ...(mb !== '' || Number.isInteger(product?.maxBundles) ? { maxBundles: mb === '' ? null : Number(mb) } : {}),
       compareAtPrice: f.compareAtPrice === '' ? null : Number(f.compareAtPrice),
       costPrice: Number(f.costPrice) || 0,
       // empty = not set (stock + sold is used); 0 is not allowed as a divisor
       unitsPurchased: Number(f.unitsPurchased) > 0 ? Math.round(Number(f.unitsPurchased)) : null,
       // sent only when set (or to clear one that was set): products without a date are saved exactly as before
       ...(f.batchPurchasedOn || f.hadBatchDate ? { batchPurchasedOn: f.batchPurchasedOn || '' } : {}),
-            defaultQty: f.packs.some((x) => Number(x.qty) === Number(f.defaultQty)) ? Number(f.defaultQty) : 1,
+            defaultQty: (f.bundleOnly ? f.bundleRows : f.packs).some((x) => Number(x.qty) === Number(f.defaultQty)) ? Number(f.defaultQty) : 1,
       stock: variants.length ? variants.reduce((sum, v) => sum + v.stock, 0) : Number(f.stock) || 0,
       lowStockAlert: Number(f.lowStockAlert) || 0,
       sku: f.sku,
@@ -263,7 +293,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
       bestSeller: f.bestSeller,
       faqs: f.faqs.filter((x) => x.q.en.trim() && x.a.en.trim()),
       comparison: f.comparison.filter((x) => x.feature.en.trim()),
-      packs: f.packs
+      packs: f.bundleOnly ? productBundles : f.packs
         .filter((x) => Number(x.qty) >= 2 && x.price !== '' && Number(x.price) >= 0)
         .map((x) => ({ qty: Number(x.qty), price: Number(x.price), badge: x.badge })),
       angles: anglesToPayload(f.angles),
@@ -347,11 +377,33 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
             </div>
           </details>
 
+          {/* SOLD IN BUNDLES ONLY: no single-piece price; the customer picks a bundle and a number of bundles */}
+          <section className="rounded-xl border p-3" data-bundle-only-section>
+            <label className="flex items-start gap-2 text-sm font-semibold">
+              <input type="checkbox" className="mt-0.5" checked={f.bundleOnly} data-bundle-only-toggle
+                onChange={(e) => setF((s) => ({ ...s, bundleOnly: e.target.checked,
+                  // switching on: start from the pack offers you already had (as bundles)
+                  bundleRows: e.target.checked && !s.bundleRows.length ? packsToForm(s.packs.filter((x) => String(x.qty).trim() !== '').map((x) => ({ qty: x.qty, price: x.price, badge: x.badge }))) : s.bundleRows }))} />
+              <span>Sold in bundles only (no single-piece price)
+                <span className="block text-xs font-normal text-gray-600">The customer chooses a bundle (and an option first if the product has options) and a number of bundles. Price = bundle price × number of bundles. At least one bundle is needed.</span>
+              </span>
+            </label>
+            {f.bundleOnly && (
+              <div className="mt-3">
+                <OptionBundles bundleOnly open title="Product bundles" name="Product bundles" cost={f.costPrice} rows={f.bundleRows}
+                  onChange={(rows) => set('bundleRows', rows)} />
+                <p className="mt-1 text-xs text-gray-500">Options without bundles of their own use these. "Pieces included" is what leaves the stock and what the cost and the sold counters use ("3 + 1" = pack size 3, 4 pieces included).</p>
+              </div>
+            )}
+          </section>
+
           <section className="grid gap-4 sm:grid-cols-3">
+            {!f.bundleOnly && (
             <Field label="Price (QAR) *">
               <input required type="number" min="0" step="0.01" className={inputCls} value={f.price} onChange={(e) => set('price', e.target.value)} />
             </Field>
-            <Field label="Old price" hint="Shows as a discount">
+            )}
+            <Field label={f.bundleOnly ? 'Old price per piece' : 'Old price'} hint={f.bundleOnly ? 'Optional: shows the saving on each bundle' : 'Shows as a discount'}>
               <input type="number" min="0" step="0.01" className={inputCls} value={f.compareAtPrice} onChange={(e) => set('compareAtPrice', e.target.value)} />
             </Field>
             <Field label="SKU">
@@ -441,7 +493,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
             </details>
           </section>
 
-          <ProductOptions f={f} setF={setF} productId={product?._id} images={f.images} basePrice={f.price} baseCost={f.costPrice} />
+          <ProductOptions f={f} setF={setF} productId={product?._id} images={f.images} basePrice={f.price} baseCost={f.costPrice} bundleOnly={f.bundleOnly} />
 
           {!grouped && <section>
             <div className="mb-2 flex items-center justify-between">
@@ -455,8 +507,10 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
                 <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_6rem_6rem_7rem_auto]">
                   <label className="col-span-2 block sm:col-span-1"><span className="mb-0.5 block text-[11px] text-gray-500">Name</span>
                     <input placeholder="Name (e.g. Red)" className={inputCls} value={v.name} onChange={(e) => setVariant(i, 'name', e.target.value)} /></label>
+                  {f.bundleOnly ? <div className="hidden sm:block" /> : (
                   <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Price</span>
                     <input placeholder="Price" type="number" min="0" step="0.01" className={inputCls} value={v.price} onChange={(e) => setVariant(i, 'price', e.target.value)} /></label>
+                  )}
                   <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Stock</span>
                     <input placeholder="Stock" type="number" min="0" className={inputCls} value={v.stock} onChange={(e) => setVariant(i, 'stock', e.target.value)} /></label>
                   <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Cost per unit (QAR)</span>
@@ -468,8 +522,9 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
 
                 <div className="mt-2">
                   <OptionBundles name={v.name || `Variant ${i + 1}`} unit={v.price} cost={v.cost !== '' && v.cost !== undefined ? v.cost : f.costPrice}
-                    rows={v.packs || []} onChange={(packs) => setVariant(i, 'packs', packs)}
-                    others={f.variants.filter((_, j) => j !== i).map((o, j) => ({ name: o.name || `Variant ${j + 1}`, rows: o.packs || [] }))} />
+                    rows={v.packs || []} onChange={(packs) => setVariant(i, 'packs', packs)} bundleOnly={f.bundleOnly}
+                    others={[...(f.bundleOnly && f.bundleRows.length ? [{ name: 'Product bundles', rows: f.bundleRows }] : []),
+                      ...f.variants.filter((_, j) => j !== i).map((o, j) => ({ name: o.name || `Variant ${j + 1}`, rows: o.packs || [] }))]} />
                 </div>
 
                 <div className="mt-2">
@@ -512,13 +567,15 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
             </div>
           </section>
 
-          <ProductOffers f={f} set={set} selfId={product?._id} />
+          <ProductOffers f={f} set={set} selfId={product?._id} bundleOnly={f.bundleOnly} />
           <ProductAddons list={f.addons} onChange={(list) => set('addons', list)} photos={f.images} />
           <ProductAngles angles={f.angles} onChange={(list) => set('angles', list)} productSlug={product?.slug} photos={f.images} />
           <ProductExtras f={f} set={set}
             adSpendTotal={product?.adSpendTotal || 0}
             batch={product?.batch}
             defaultUnits={(hasVariants ? variantStock : Number(f.stock) || 0) + (product?.soldCount || 0)} />
+          {/* Part 2: this product's pieces by option, the last 30 days (Qatar time); read only */}
+          {product?._id && <PiecesByVariant range={last30Range()} product={product._id} compact title="Pieces sold by option (last 30 days)" />}
         </div>
 
         <div className="flex justify-end gap-2 border-t p-4">

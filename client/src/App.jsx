@@ -64,6 +64,9 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="orders" element={<Orders />} />
             <Route path="new-order" element={<NewOrder />} />
+            {/* the same editor: edit an order (before delivery) / convert an unfinished checkout to an order */}
+            <Route path="orders/:orderId/edit" element={<NewOrder />} />
+            <Route path="leads/:leadId/convert" element={<NewOrder />} />
             <Route path="delivery" element={<DeliverySheet />} />
             <Route path="leads" element={<Leads />} />
             <Route path="waitlist" element={<Waitlist />} />

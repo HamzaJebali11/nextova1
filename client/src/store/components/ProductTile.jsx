@@ -10,7 +10,8 @@ import { Stars } from './Stars'
 export default function ProductTile({ p, sizes = '(min-width: 1024px) 16vw, (min-width: 768px) 25vw, 50vw' }) {
   const { t, pick, money } = useStore()
   const out = !(p.stock > 0)
-  const ranged = priceRange(p).min !== priceRange(p).max // option types with different prices: "From"
+  // option types with different prices: "From"; bundle-only: "Bundles from" (the saving shows per bundle on the page)
+  const ranged = p.bundleOnly === true || priceRange(p).min !== priceRange(p).max
   const off = !ranged && p.compareAtPrice > p.price ? Math.round((1 - p.price / p.compareAtPrice) * 100) : 0
   const img = p.images?.[0]?.url
   return (

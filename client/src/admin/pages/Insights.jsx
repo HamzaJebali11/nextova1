@@ -11,6 +11,9 @@ import { useDateRange } from '../useDateRange'
 import CountUp from '../components/CountUp'
 import { DUR, EASE, useFirstDraw } from '../motion'
 import { optimizeImg } from '../../lib/image'
+import PiecesByVariant from '../components/PiecesByVariant'
+import ConversionCard from '../components/ConversionCard'
+import { rateLabel } from '../conversion'
 
 // INSIGHTS (Task 6b): four simple tabs. Delivered-only revenue, Qatar time, the same data as the tables and exports.
 // Part 1: one date range for the four tabs (components/DateRange.jsx), kept in the URL when you switch tabs.
@@ -67,6 +70,7 @@ function Delivery({ range }) {
   const zones = d.zones.map((z) => ({ ...z, prev_failRate: p ? (p.zones.find((x) => x.zone === z.zone)?.failRate ?? null) : undefined }))
   return (
     <div className="space-y-4">
+      <p className="text-sm"><Link to={`?tab=stock&${range.query}#pieces-by-variant`} className="font-semibold text-[#1D4ED8] underline" data-pieces-link>Pieces sold by variant →</Link> <span className="text-xs text-gray-500">(Stock and batches tab, same dates)</span></p>
       <div className="nx-a-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Delivery success rate" cmp={c('successRate', true, (v) => `${v} pts`)} value={pc(d.successRate)} hint={`${d.delivered} delivered / ${d.delivered + d.failed} finished (orders that reached shipping)`} />
         <Stat label="Average delivery time" cmp={c('avgHours', false, (v) => `${Math.round(v * 10) / 10} h`)} value={hours(d.avgHours)} hint={`Confirmed → delivered · median ${hours(d.medianHours)} · ${d.timedOrders} orders with times`} />
@@ -115,10 +119,23 @@ function Funnel({ range }) {
   if (err) return <p className="text-sm text-red-600">{err}</p>
   if (!d) return <Loading />
   const first = d.steps[0].n || 0
-  if (!d.steps.some((x) => x.n)) return <NoData />
+  if (!d.steps.some((x) => x.n) && !d.recovery?.recovered && !d.branch?.some((x) => x.n)) return <NoData />
   const prevOf = (step) => d.previous?.steps.find((x) => x.step === step)?.n
+  const rc = d.recovery, rp = d.previous?.recovery
+  const cv = d.conversion
   return (
     <div className="space-y-4">
+      <ConversionCard r={range} />
+      {rc && (
+        <div className="nx-a-stagger grid grid-cols-1 gap-3 sm:grid-cols-3" data-recovery>
+          <Stat label="Recovered orders" value={rc.recovered} cmp={rp ? [rc.recovered, rp.recovered, true, (v) => v] : null}
+            hint={`Unfinished checkouts you converted to an order (${rc.delivered} delivered)`} />
+          <Stat label="Recovery rate" value={pc(rc.rate)} cmp={rp && rc.rate !== null ? [rc.rate, rp.rate, true, (v) => `${v}%`] : null}
+            hint={`${rc.recovered} converted ÷ ${rc.unfinished} unfinished checkouts`} />
+          <Stat label="Recovered revenue (delivered)" value={money(rc.revenue)} cmp={rp ? [rc.revenue, rp.revenue, true, money] : null}
+            hint="Recovered orders that were delivered" />
+        </div>
+      )}
       <section className="rounded-2xl border bg-white p-4 shadow-sm" data-funnel-steps>
         <h2 className="mb-3 font-semibold">From visit to delivery</h2>
         <ol className="space-y-2">
@@ -130,6 +147,30 @@ function Funnel({ range }) {
             </li>
           ))}
         </ol>
+        {/* orders that did not go through the website checkout: their own branch, so the website funnel stays honest */}
+        {d.branch && (
+          <div className="mt-4 border-t pt-3" data-funnel-branch>
+            <h3 className="mb-2 text-sm font-semibold">Orders outside the website checkout</h3>
+            <ol className="space-y-2">
+              {d.branch.map((s) => (
+                <li key={s.step}>
+                  <div className="flex flex-wrap justify-between gap-x-2 text-sm">
+                    <span className="font-medium">{s.step}</span>
+                    <span><b><CountUp value={s.n} /></b><span className="ms-2 text-xs text-gray-500">{rateLabel(s.pct)} of visitors</span></span>
+                  </div>
+                  {d.previous && <Delta now={s.n} before={d.previous.branch?.find((x) => x.step === s.step)?.n ?? null} format={(v) => v} prevLabel="the compared period" />}
+                  <div className="mt-1 h-3 rounded-full bg-amber-50"><div className="h-3 rounded-full bg-amber-500" style={{ width: `${first ? Math.min(100, Math.max(s.n ? 1 : 0, (s.n / first) * 100)) : 0}%` }} /></div>
+                </li>
+              ))}
+            </ol>
+            {cv && (
+              <p className="mt-2 text-xs text-gray-600" data-funnel-total>
+                All orders: website {cv.breakdown.website} + WhatsApp/manual {cv.breakdown.manual} + recovered {cv.breakdown.recovered} = {cv.all} ·
+                conversion {rateLabel(cv.rate)} (website only {rateLabel(cv.websiteRate)})
+              </p>
+            )}
+          </div>
+        )}
         <ul className="mt-3 list-disc space-y-0.5 ps-5 text-xs text-gray-500">{d.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       </section>
       {[['byDevice', 'By device', 'device'], ['byAngle', 'By ad angle', 'angle']].map(([k, title, key]) => (
@@ -184,6 +225,7 @@ function Stock({ range }) {
   if (err) return <p className="text-sm text-red-600">{err}</p>
   if (!d) return <Loading />
   return (
+    <div className="space-y-4">
     <section className="overflow-x-auto rounded-2xl border bg-white p-4 shadow-sm">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold">Stock and batches</h2>
@@ -214,6 +256,9 @@ function Stock({ range }) {
         </tbody>
       </table>
     </section>
+    {/* Part 2: pieces sold by variant, the same range (and compare) as the tab */}
+    <div id="pieces-by-variant"><PiecesByVariant range={range} /></div>
+    </div>
   )
 }
 

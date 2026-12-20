@@ -45,8 +45,12 @@ const settingsSchema = new mongoose.Schema({
   // product page: "Order within 3h 12m and get it within 2 working days" (Qatar time cut-off, HH:MM)
   deliveryCountdown: { type: Boolean, default: true },
   deliveryCutoff: { type: String, default: '17:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ },
-  // most pieces of ONE product in one order (storefront quantity and server check); 0 = only the stock limits it
+  // most pieces of ONE product a customer adds himself (storefront quantity and server check); 0 = only the stock limits it.
+  // Your packs / bundles are always allowed above it (see maxBundlesPerPack).
   maxPerOrder: { type: Number, default: 10, min: 0, max: 100 },
+  // most bundles of the SAME pack in one order (your packs are allowed above maxPerOrder, at most this many of each).
+  // No default here (older settings stay as they are): missing = 3 (utils/pricing.js bundleLimit). Whole number 1-20.
+  maxBundlesPerPack: { type: Number, min: 1, max: 20, validate: { validator: (v) => v === null || v === undefined || Number.isInteger(v), message: 'Maximum bundles of the same pack: a whole number from 1 to 20' } },
   // product page: "Only N left in stock" bar shows when the real stock is at or below this number
   stockBarMax: { type: Number, default: 15, min: 1, max: 1000 },
   // product page accordions (a product can override them)
@@ -54,6 +58,8 @@ const settingsSchema = new mongoose.Schema({
   returnsInfo: { en: String, ar: String },
   // admin: play a soft sound when a new website order arrives
   orderSound: { type: Boolean, default: false },
+  // web push switched OFF for the whole store (Settings › Notifications). Missing = on (when the server has VAPID keys).
+  pushOff: Boolean,
   // new orders with a flag (failed before, duplicate, blocked phone) get the status "Needs confirmation"
   holdFlagged: { type: Boolean, default: false },
   // Reports (cash view): what one delivery costs you, and what a failed delivery costs you
