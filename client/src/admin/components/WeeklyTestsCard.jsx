@@ -1,75 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Check, Search } from 'lucide-react'
-import { api } from '../../lib/api'
-import { optimizeImg } from '../../lib/image'
+import { Check } from 'lucide-react'
+import { useMedia } from '../../lib/useMedia'
 import { DUR, EASE, useCountUp } from '../motion'
-import { useTestWeek, actions, run } from '../lib/testWeek'
+import { useTestWeek, isEmptySlot, pickerSlot } from '../lib/testWeek'
 import TestRow, { EmptyRow } from './TestRow'
+import CatalogPicker from './CatalogPicker'
 
 // WEEKLY CARD (layout W1): full width under the greeting, above the KPI cards, always open. "Add and test 3 new
 // products this week": 3 slots derived from the products (oldest first), extras under them, the waiting-for-a-result
 // list and the history line. Calm: no pop-ups, no sounds, no red. Counters and the bar animate once.
-
-const VIS = { visible: 'Visible', ads: 'Hidden (ads only)', hidden: 'Hidden', pending: 'Pending deletion', archived: 'Archived' }
-
-function Picker({ onClose }) {
-  const [q, setQ] = useState('')
-  const [list, setList] = useState(null)
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
-  const input = useRef(null)
-  useEffect(() => { input.current?.focus() }, [])
-  useEffect(() => {
-    let cancelled = false
-    const t = setTimeout(() => {
-      api(`/test-products/candidates?q=${encodeURIComponent(q.trim().slice(0, 80))}`)
-        .then((d) => { if (!cancelled) setList(d) })
-        .catch((e) => { if (!cancelled) setError(e.message) })
-    }, 200)
-    return () => { cancelled = true; clearTimeout(t) }
-  }, [q])
-  const pick = async (id) => {
-    if (busy) return
-    setBusy(id)
-    setError('')
-    try { await run(() => actions.attach(id)); onClose() } catch (e) { setError(e.message) } finally { setBusy('') }
-  }
-  return (
-    <div className="rounded-xl border border-[#E7E5E4] bg-white p-3" data-picker onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
-      <div className="flex items-center gap-2">
-        <label className="flex min-h-11 flex-1 items-center gap-2 rounded-lg border border-[#E7E5E4] px-3 focus-within:ring-2 focus-within:ring-[#2563EB]/40">
-          <Search size={16} className="text-[#78716C]" aria-hidden="true" />
-          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your products" aria-label="Search your products"
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none" maxLength={80} />
-        </label>
-        <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-3 text-sm text-[#57534E] hover:bg-[#F5F5F4]">Close</button>
-      </div>
-      <p className="mt-2 text-xs text-[#78716C]">It becomes one of this week's test products. Its visibility does not change.</p>
-      {error && <p className="mt-2 text-xs text-[#57534E]" role="status">{error}</p>}
-      <ul className="mt-2 max-h-72 divide-y divide-[#E7E5E4] overflow-y-auto" aria-busy={list === null}>
-        {list?.length === 0 && <li className="py-3 text-sm text-[#78716C]">No product found (test products, deleted and archived ones are not listed).</li>}
-        {list?.map((p) => (
-          <li key={p.id}>
-            <button type="button" disabled={!!busy} onClick={() => pick(p.id)} data-pick={p.id}
-              className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-1.5 text-start hover:bg-[#F5F5F4] disabled:opacity-60">
-              <span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-[#F5F5F4]">{p.image && <img src={optimizeImg(p.image, 80)} alt="" className="h-full w-full object-cover" loading="lazy" />}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-[#111111]">{p.name}</span>
-                <span className="block text-xs text-[#78716C]">{VIS[p.visibility] || ''}</span>
-              </span>
-              <span className="text-xs font-semibold text-[#2563EB]">{busy === p.id ? 'Adding…' : 'Choose'}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
+// An empty slot: "+ Create new product" (the form, switch ON, Hidden (ads only)) or "Choose from catalog" (a panel
+// under the slot; a bottom sheet on the phone).
 
 export default function WeeklyTestsCard({ onAddNew }) {
   const { data, error } = useTestWeek()
-  const [picking, setPicking] = useState(false)
+  const [picking, setPicking] = useState(-1) // the slot whose catalog panel is open
+  const [notice, setNotice] = useState('') // a refused choice ("already in one of this week's slots")
+  const phone = useMedia('(max-width: 767px)')
   const added = useCountUp(data?.added ?? 0)
   const running = useCountUp(data?.running ?? 0)
 
@@ -79,7 +27,10 @@ export default function WeeklyTestsCard({ onAddNew }) {
       : <section className="h-64 animate-pulse rounded-2xl border border-[#E7E5E4] bg-white" aria-label="Loading the weekly tests" data-weekly-card />
   }
   const pct = Math.round(((data.added + data.running) / 6) * 100)
-  const empty = data.slots.some((s) => !s)
+  const at = pickerSlot(data.slots, picking)
+  if (picking !== -1 && at === -1) setPicking(-1) // every slot is full now: the panel closes (the notice stays)
+  const openPicker = (i) => { setNotice(''); setPicking(picking === i ? -1 : i) }
+  const closePicker = () => { setPicking(-1); setNotice('') }
 
   return (
     <section className="flex flex-col gap-3.5 rounded-2xl border border-[#E7E5E4] bg-white p-4 sm:p-5" data-weekly-card aria-labelledby="nx-weekly-title">
@@ -109,9 +60,16 @@ export default function WeeklyTestsCard({ onAddNew }) {
       )}
 
       <div className="flex flex-col gap-2" data-slots>
-        {data.slots.map((row, i) => (row
+        {data.slots.map((row, i) => (!isEmptySlot(row)
           ? <TestRow key={row.id} row={row} n={i + 1} data={data} />
-          : <EmptyRow key={`empty-${i}`} n={i + 1} onAdd={onAddNew} />))}
+          : (
+            <div key={`empty-${i}`} className="flex flex-col gap-2">
+              <EmptyRow n={i + 1} removed={row?.removed ? row : null} onAdd={() => { closePicker(); onAddNew() }}
+                choosing={at === i} onChoose={() => openPicker(i)} />
+              {at === i && <CatalogPicker sheet={phone} initialError={notice} onNotice={setNotice} onClose={closePicker} />}
+            </div>
+          )))}
+        {at === -1 && notice && <p className="rounded-lg bg-[#F5F5F4] px-3 py-2 text-xs text-[#111111]" role="status" data-catalog-notice>{notice}</p>}
       </div>
 
       {data.extras.length > 0 && (
@@ -121,15 +79,7 @@ export default function WeeklyTestsCard({ onAddNew }) {
         </div>
       )}
 
-      {picking && <Picker onClose={() => setPicking(false)} />}
-
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#78716C]">
-        <span>Missed slots do not carry over. Next week is again 3.</span>
-        {!picking && (
-          <button type="button" onClick={() => setPicking(true)} data-pick-existing aria-expanded={picking}
-            className={`min-h-11 rounded-lg px-1 font-semibold text-[#2563EB] hover:underline sm:min-h-0 ${empty ? '' : 'opacity-90'}`}>Pick an existing product</button>
-        )}
-      </div>
+      <div className="text-xs text-[#78716C]">Missed slots do not carry over. Next week is again 3.</div>
 
       {data.waiting.total > 0 && (
         <div className="flex flex-col gap-2 border-t border-[#E7E5E4] pt-3" data-waiting>

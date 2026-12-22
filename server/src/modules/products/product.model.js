@@ -176,6 +176,7 @@ const productSchema = new mongoose.Schema({
   isTest: { type: Boolean, select: false },
   testWeekStart: { type: Date, select: false },   // the moment (Qatar midnight) the week it was added starts
   testAddedAt: { type: Date, select: false },     // when it took its slot (oldest first)
+  testFrom: { type: String, enum: ['catalog'], select: false }, // chosen from the catalog (not created for the test)
   adsRunning: { type: Boolean, select: false },
   adsRunningAt: { type: Date, select: false },
   testResult: { type: String, enum: ['win', 'lose'], select: false },

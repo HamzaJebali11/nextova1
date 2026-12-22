@@ -85,15 +85,31 @@ export default function Dashboard() {
   const [params, setParams] = useSearchParams()
   const [adding, setAdding] = useState(false)
   const [cats, setCats] = useState(null)
-  const formOpen = adding || params.get('newTest') === '1'
+  // ?edit=<id>&focus=visibility (a draft row's "Set visibility"): the same form, for that product, on the Visibility box
+  const editId = /^[a-f0-9]{24}$/i.test(params.get('edit') || '') ? params.get('edit') : ''
+  const [editing, setEditing] = useState(null) // { id, product } once loaded
+  const [editError, setEditError] = useState(null) // { id, message }
+  const formOpen = adding || params.get('newTest') === '1' || !!editId
   const closeForm = () => {
     setAdding(false)
-    if (params.has('newTest')) {
+    setEditing(null)
+    if (params.has('newTest') || params.has('edit') || params.has('focus')) {
       const next = new URLSearchParams(params)
       next.delete('newTest')
+      next.delete('edit')
+      next.delete('focus')
       setParams(next, { replace: true })
     }
   }
+  useEffect(() => {
+    if (!editId) return undefined
+    let off = false
+    api(`/products/admin/${editId}`)
+      .then((p) => { if (!off) setEditing({ id: editId, product: p }) })
+      .catch((e) => { if (!off) setEditError({ id: editId, message: e.message || 'Could not open the product' }) })
+    return () => { off = true }
+  }, [editId])
+  const editReady = !!editId && editing?.id === editId
   useEffect(() => {
     if (!formOpen || cats) return
     api('/categories/admin/all').then(setCats).catch(() => setCats([]))
@@ -137,10 +153,16 @@ export default function Dashboard() {
       {/* G1: the greeting, then W1: the weekly test card (always open), above everything else */}
       <Greeting />
       <WeeklyTestsCard onAddNew={() => setAdding(true)} />
+      {editId && editError?.id === editId && <p className="rounded-xl border border-[#E7E5E4] bg-white px-4 py-3 text-sm text-[#57534E]" role="status">{editError.message}</p>}
       {/* drawn in document.body: inside this page's space-y list the full-screen backdrop got a 24px bottom margin */}
       {createPortal(<AnimatePresence>
-        {formOpen && cats && (
+        {formOpen && cats && !editId && (
           <ProductForm key="new-test" product={null} categories={cats}
+            onClose={closeForm}
+            onSaved={() => { closeForm(); testsChanged() }} />
+        )}
+        {cats && editReady && (
+          <ProductForm key={`edit-${editId}`} product={editing.product} categories={cats} focus={params.get('focus') === 'visibility' ? 'visibility' : ''}
             onClose={closeForm}
             onSaved={() => { closeForm(); testsChanged() }} />
         )}

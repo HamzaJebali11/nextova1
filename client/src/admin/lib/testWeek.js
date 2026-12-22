@@ -56,7 +56,37 @@ export const actions = {
   undoWin: (id) => post(`/${id}/win/undo`),
   lose: (id) => post(`/${id}/lose`, { confirm: true }),
   restore: (id) => post(`/${id}/restore`),
-  attach: (id) => post('/attach', { id }),
+  // "Choose from catalog": retest true only after the "Test it again?" confirmation of a winner
+  choose: (id, retest = false) => post('/choose', retest ? { id, retest: true } : { id }),
+}
+
+// an empty slot (nothing in it, or its product was removed)
+export const isEmptySlot = (row) => !row || !!row.removed
+// the slot whose catalog panel shows: the one opened, or (if another tab or admin filled it meanwhile) the first
+// empty one; -1 when no slot is empty any more
+export function pickerSlot(slots, picking) {
+  if (picking < 0) return -1
+  return isEmptySlot(slots[picking]) ? picking : slots.findIndex(isEmptySlot)
+}
+
+// the catalog list (20 per page, search by name)
+export function loadCatalog(q, page = 1) {
+  const p = new URLSearchParams()
+  const t = String(q || '').trim().slice(0, 100)
+  if (t) p.set('q', t)
+  if (page > 1) p.set('page', String(page))
+  const qs = p.toString()
+  return api(`/test-products/catalog${qs ? `?${qs}` : ''}`)
+}
+
+// "never tested" / "tested last week · 15 Dec" / "tested 5 weeks ago · 16 Nov" / "winner"
+export function testedText(last) {
+  if (!last) return 'never tested'
+  if (last.winner) return 'winner'
+  const d = new Date(last.weekStart)
+  const day = Number.isNaN(d.getTime()) ? '' : ` · ${new Date(d.getTime() + 3 * 3600 * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`
+  const w = last.weeksAgo
+  return `${w <= 0 ? 'tested this week' : w === 1 ? 'tested last week' : `tested ${w} weeks ago`}${day}`
 }
 export async function run(fn) {
   try { return await fn() } finally { await testsChanged() }

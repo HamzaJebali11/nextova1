@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Check, Plus } from 'lucide-react'
 import { optimizeImg } from '../../lib/image'
 import { actions, run, siteOf, copyText, addedText, daysLeft } from '../lib/testWeek'
@@ -10,16 +11,22 @@ import { actions, run, siteOf, copyText, addedText, daysLeft } from '../lib/test
 const btn = 'inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors duration-150 disabled:opacity-50 sm:min-h-9'
 const linkBtn = `${btn} border border-[#E7E5E4] bg-white text-[#111111] hover:bg-[#F5F5F4]`
 
-export function EmptyRow({ n, onAdd, compact }) {
+// an empty slot (or one whose product was deleted / archived: "Product removed"): two ways to fill it
+export function EmptyRow({ n, onAdd, onChoose, choosing = false, removed = null, compact }) {
   return (
-    <div className={`flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-[#D6D3D1] bg-white px-3 ${compact ? 'py-2' : 'min-h-14 py-2.5'}`} data-test-slot={n} data-empty>
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed border-[#D6D3D1] bg-white px-3 ${compact ? 'py-2' : 'min-h-14 py-2.5'}`}
+      data-test-slot={n} data-empty data-removed={removed ? '1' : undefined}>
       <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-dashed border-[#A8A29E] text-[#A8A29E]" aria-hidden="true"><Plus size={16} /></div>
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-semibold text-[#57534E]">Product {n}</div>
-        <div className="text-xs text-[#78716C]">Not added yet</div>
+      <div className="min-w-0 flex-1 basis-32">
+        <div className="text-sm font-semibold text-[#57534E]">{removed ? 'Product removed' : `Product ${n}`}</div>
+        <div className="truncate text-xs text-[#78716C]">{removed ? `${removed.name ? `“${removed.name}” ` : ''}was deleted or archived` : 'Not added yet'}</div>
       </div>
-      <button type="button" onClick={onAdd} data-add-new
-        className={`${btn} border border-[#2563EB] bg-white text-[#2563EB] hover:bg-[#2563EB]/5`}>Add new product</button>
+      <div className={`grid grid-cols-2 gap-1.5 ${compact ? 'w-full' : 'w-full sm:w-auto'}`}>
+        <button type="button" onClick={onAdd} data-add-new
+          className={`${btn} gap-1 border border-[#2563EB] bg-white text-[#2563EB] hover:bg-[#2563EB]/5`}><Plus size={14} aria-hidden="true" />Create new product</button>
+        <button type="button" onClick={onChoose} data-choose-catalog aria-expanded={choosing}
+          className={`${btn} border border-[#D6D3D1] bg-white text-[#44403C] hover:bg-[#F5F5F4] ${choosing ? 'bg-[#F5F5F4]' : ''}`}>Choose from catalog</button>
+      </div>
     </div>
   )
 }
@@ -33,6 +40,7 @@ function note(row) {
   if (row.result === 'win') return { text: 'Winner, now visible in the shop', blue: true }
   if (row.days !== undefined) return { text: `Ads running for ${row.days} days`, blue: false }
   if (row.adsRunning) return { text: 'Ads running', blue: true }
+  if (row.from === 'catalog') return { text: 'Chosen from the catalog, tick when the ad is live', blue: false }
   return { text: `${addedText(row.addedAt)}, tick when the ad is live`, blue: false }
 }
 
@@ -41,9 +49,12 @@ export default function TestRow({ row, n, data, compact = false, waiting = false
   const [confirm, setConfirm] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
+  const navigate = useNavigate()
   const site = siteOf(data)
   const decided = !!row.result || row.visibility === 'archived'
   const live = row.visibility !== 'pending' && row.visibility !== 'archived'
+  // a draft (hidden) product: its page does not open, so no page link / ad link, but a note and the way to fix it
+  const draft = row.visibility === 'hidden' && !decided
   const nt = note(row)
 
   const act = (key, fn) => async () => {
@@ -89,7 +100,7 @@ export default function TestRow({ row, n, data, compact = false, waiting = false
 
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {/* before the ad runs: check the page, copy the link for Meta */}
-          {!decided && !row.adsRunning && live && (
+          {!decided && !row.adsRunning && live && !draft && (
             <>
               <a href={`${site}${row.pagePath}`} target="_blank" rel="noopener noreferrer" className={linkBtn} data-open-page>Open page</a>
               <button type="button" onClick={copy} className={linkBtn} data-copy-link aria-live="polite">{copied ? 'Copied' : 'Copy ad link'}</button>
@@ -117,6 +128,13 @@ export default function TestRow({ row, n, data, compact = false, waiting = false
           )}
         </div>
       </div>
+
+      {draft && !waiting && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E7E5E4] bg-[#FAFAF9] px-3 py-2" data-draft-note>
+          <span className="min-w-0 flex-1 basis-48 text-xs text-[#44403C]"><span className="font-semibold text-[#111111]">Draft:</span> set it to Visible or Hidden (ads only) before running ads</span>
+          <button type="button" onClick={() => navigate(`/admin?edit=${row.id}&focus=visibility`)} data-set-visibility className={linkBtn}>Set visibility</button>
+        </div>
+      )}
 
       {confirm && !decided && (
         <div className="flex flex-col gap-2.5 rounded-xl border border-[#E7E5E4] bg-white p-3.5 shadow-[0_8px_24px_rgba(17,17,17,0.08)]" role="group" aria-label={`Delete ${row.name}?`} data-confirm-lose>

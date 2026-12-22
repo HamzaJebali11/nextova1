@@ -6,8 +6,9 @@ import { X } from 'lucide-react'
 import { useMedia } from '../../lib/useMedia'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { DUR, EASE, SPRING } from '../motion'
-import { useTestWeek } from '../lib/testWeek'
+import { useTestWeek, isEmptySlot, pickerSlot } from '../lib/testWeek'
 import TestRow, { EmptyRow } from './TestRow'
+import CatalogPicker from './CatalogPicker'
 
 // "TESTS 1/3" PILL (layout B1): in the top bar, left of the bell, on every admin page. Dot + "Tests 1/3" (the products
 // of this week with ads running, out of 3); on the phone the dot and "1/3". The dot is grey, and blue from the
@@ -17,6 +18,8 @@ import TestRow, { EmptyRow } from './TestRow'
 export default function TestsPill({ compact = false, align = 'start' }) {
   const { data } = useTestWeek()
   const [open, setOpen] = useState(false)
+  const [picking, setPicking] = useState(-1)
+  const [notice, setNotice] = useState('')
   const phone = useMedia('(max-width: 767px)')
   const wrap = useRef(null)
   const panel = useRef(null)
@@ -29,6 +32,10 @@ export default function TestsPill({ compact = false, align = 'start' }) {
   // a page change closes it
   const [openFor, setOpenFor] = useState(pathname)
   if (open && openFor !== pathname) { setOpen(false); setOpenFor(pathname) }
+  if (!open && (picking !== -1 || notice)) { setPicking(-1); setNotice('') }
+  const at = data ? pickerSlot(data.slots, picking) : -1
+  if (picking !== -1 && at === -1) setPicking(-1)
+  const closePicker = () => { setPicking(-1); setNotice('') }
 
   useEffect(() => {
     if (!open) return undefined
@@ -74,9 +81,17 @@ export default function TestsPill({ compact = false, align = 'start' }) {
         <div className="text-sm font-semibold text-[#111111]">Add and test 3 new products this week</div>
         <div className="text-xs text-[#78716C]">{data.week.label} · Added {data.added}/3 · Ads running {running}/3</div>
       </div>
-      {data.slots.map((row, i) => (row
+      {data.slots.map((row, i) => (!isEmptySlot(row)
         ? <TestRow key={row.id} row={row} n={i + 1} data={data} compact />
-        : <EmptyRow key={`e${i}`} n={i + 1} onAdd={addNew} compact />))}
+        : (
+          <div key={`e${i}`} className="flex flex-col gap-2">
+            <EmptyRow n={i + 1} removed={row?.removed ? row : null} onAdd={addNew} compact
+              choosing={at === i} onChoose={() => { setNotice(''); setPicking(picking === i ? -1 : i) }} />
+            {/* inside the panel / sheet itself (never a second sheet) */}
+            {at === i && <CatalogPicker initialError={notice} onNotice={setNotice} onClose={closePicker} />}
+          </div>
+        )))}
+      {at === -1 && notice && <p className="rounded-lg bg-[#F5F5F4] px-3 py-2 text-xs text-[#111111]" role="status" data-catalog-notice>{notice}</p>}
       {data.extras.length > 0 && <div className="text-xs text-[#78716C]">+{data.extras.length} extra on the Dashboard</div>}
       <Link to="/admin" onClick={() => setOpen(false)} className="inline-flex min-h-11 items-center text-sm font-semibold text-[#2563EB] hover:underline" data-open-dashboard>
         Open on Dashboard

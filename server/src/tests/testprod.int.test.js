@@ -120,12 +120,12 @@ after(async () => {
 // ============================ access and validation ============================
 test('the test routes need a login; tampered ids and bodies are refused', opts, async () => {
   assert.equal((await http('GET', '/test-products/week', undefined, { auth: false })).status, 401)
-  assert.equal((await http('POST', '/test-products/attach', { id: '0'.repeat(24) }, { auth: false })).status, 401)
+  assert.equal((await http('POST', '/test-products/choose', { id: '0'.repeat(24) }, { auth: false })).status, 401)
   assert.equal(ids.baselineTests, 0, 'the test database has no test products before the test')
   const id = await create('Tamper')
   ids.tamper = id
   for (const b of [{ id: 'abc' }, { id: [id] }, { id: { $ne: null } }, { id, extra: 1 }, {}]) {
-    assert.equal((await http('POST', '/test-products/attach', b)).status, 400, JSON.stringify(b))
+    assert.equal((await http('POST', '/test-products/choose', b)).status, 400, JSON.stringify(b))
   }
   for (const b of [{ on: 'true' }, { on: 1 }, { on: [true] }, {}, { on: true, isTest: true }]) {
     assert.equal((await http('POST', `/test-products/${id}/ads`, b)).status, 400, JSON.stringify(b))
@@ -134,7 +134,7 @@ test('the test routes need a login; tampered ids and bodies are refused', opts, 
   assert.equal((await http('POST', `/test-products/${id}/lose`, { confirm: 'true' })).status, 400)
   assert.equal((await http('POST', `/test-products/${id}/lose`, {})).status, 400) // no confirmation, no delete
   assert.equal((await http('GET', '/test-products/week?x=1')).status, 400)
-  assert.equal((await http('GET', '/test-products/candidates?q[$ne]=1')).status, 400)
+  assert.equal((await http('GET', '/test-products/catalog?q[$ne]=1')).status, 400)
   // a normal product is not a test product: no action, no delete
   assert.equal((await http('POST', `/test-products/${id}/ads`, { on: true })).status, 409)
   assert.equal((await http('POST', `/test-products/${id}/lose`, { confirm: true })).status, 409)
@@ -162,10 +162,10 @@ test('card: 0 to 4 products this week, oldest first, extras, attach an existing 
   assert.match(c.slots[0].adPath, /^\/product\/testr10-lamp\?utm_source=meta&utm_medium=paid&utm_campaign=test-testr10-lamp&utm_content=week-\d{4}-\d{2}$/)
   ids.b = await create('Bag', { testProduct: true, adsOnly: true })
   // an existing product picked from the list: its visibility does not change
-  const cand = (await http('GET', `/test-products/candidates?q=${encodeURIComponent(`${T} Tamper`)}`)).data
-  assert.equal(cand.length, 1)
-  assert.equal((await http('POST', '/test-products/attach', { id: ids.tamper })).status, 200)
-  assert.equal((await http('POST', '/test-products/attach', { id: ids.tamper })).data.changed, false) // idempotent
+  const cand = (await http('GET', `/test-products/catalog?q=${encodeURIComponent(`${T} Tamper`)}`)).data
+  assert.equal(cand.items.length, 1)
+  assert.equal((await http('POST', '/test-products/choose', { id: ids.tamper })).status, 200)
+  assert.equal((await http('POST', '/test-products/choose', { id: ids.tamper })).status, 409) // already in a slot: one slot only
   ids.c = ids.tamper
   ids.d = await create('Extra', { testProduct: true })
   c = (await card()).data
@@ -173,7 +173,7 @@ test('card: 0 to 4 products this week, oldest first, extras, attach an existing 
   assert.deepEqual(c.slots.map((s) => s.id), [ids.a, ids.b, ids.c])
   assert.deepEqual(c.extras.map((s) => s.id), [ids.d])
   assert.equal(c.slots[2].visibility, 'visible') // attached: visibility kept
-  assert.equal((await http('GET', `/test-products/candidates?q=${encodeURIComponent(T)}`)).data.length, 0) // test products are not offered again
+  assert.equal((await http('GET', `/test-products/catalog?q=${encodeURIComponent(T)}`)).data.items.some((x) => [ids.a, ids.b, ids.c, ids.d].includes(x.id)), false) // this week's products are not offered again
 })
 
 test('card: "Ads running" tick and untick, 3 running, nothing accumulates into the next week', opts, async () => {

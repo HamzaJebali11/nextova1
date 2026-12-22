@@ -1,9 +1,10 @@
 import mongoose from 'mongoose'
 
-// AUDIT LOG: who did what to a product that was deleted or archived (weekly test products). Kept 2 years.
-// The week and whether its ads ran are kept, so the Dashboard history still counts a week whose product is gone.
+// AUDIT LOG: who did what to a weekly test product that was deleted, archived or chosen again for a new week (retest).
+// Kept 2 years. The week and whether its ads ran are kept, so the Dashboard history still counts a week whose product
+// is gone or has moved to a later week.
 const auditSchema = new mongoose.Schema({
-  action: { type: String, required: true, enum: ['product.deleted', 'product.archived'] },
+  action: { type: String, required: true, enum: ['product.deleted', 'product.archived', 'product.retested'] },
   by: { type: String, maxlength: 120 },   // the admin who pressed "Not winning" (name or e-mail), or "cleanup"
   confirmedBy: { type: String, maxlength: 120 },
   product: { type: mongoose.Schema.Types.ObjectId, index: true },
@@ -11,6 +12,7 @@ const auditSchema = new mongoose.Schema({
   slug: { type: String, maxlength: 200 },
   testWeekStart: Date,
   adsRunning: Boolean,
+  result: { type: String, enum: ['win', 'lose'] }, // the result it had in that week (a retested winner)
   counts: { type: mongoose.Schema.Types.Mixed },   // what refers to it: orders, leads, reviews, waiting list, ...
   pictures: { removed: Number, kept: Number, failed: Number },
   at: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 730 },

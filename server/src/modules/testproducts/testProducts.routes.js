@@ -5,7 +5,7 @@ import { protect } from '../../middleware/auth.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { httpError } from '../../utils/httpError.js'
 import { recordError } from '../../utils/errorLog.js'
-import { cardData, lazyCleanup, setAds, markWin, undoWin, markLose, restore, attach, candidates } from './testProducts.js'
+import { cardData, lazyCleanup, setAds, markWin, undoWin, markLose, restore, catalog, choose } from './testProducts.js'
 
 // ADMIN ONLY: the weekly test card (Dashboard and the "Tests 1/3" pill read the SAME answer) and its small actions.
 // Every body is checked strictly: unknown fields, strings for booleans, arrays and objects are refused (400).
@@ -34,16 +34,23 @@ router.get('/week', asyncHandler(async (req, res) => {
   res.json(await cardData())
 }))
 
-router.get('/candidates', asyncHandler(async (req, res) => {
-  const keys = Object.keys(req.query)
-  if (keys.some((k) => k !== 'q') || (req.query.q !== undefined && typeof req.query.q !== 'string')) throw httpError(400, 'Invalid request')
+// "Choose from catalog": 20 per page, search by name. Only q (text, at most 100 characters) and page (1 to 1000);
+// anything else (an object like q[$gt]=, an array, a longer text) is refused.
+const catalogQuery = z.object({
+  q: z.string().max(100).optional(),
+  page: z.string().regex(/^[1-9]\d{0,3}$/).refine((v) => Number(v) <= 1000).optional(),
+}).strict()
+router.get('/catalog', asyncHandler(async (req, res) => {
+  const r = catalogQuery.safeParse({ ...req.query })
+  if (!r.success) throw httpError(400, 'Invalid request')
   res.set('Cache-Control', 'no-store')
-  res.json(await candidates(req.query.q || ''))
+  res.json(await catalog({ q: r.data.q || '', page: Number(r.data.page || 1) }))
 }))
 
-router.post('/attach', asyncHandler(async (req, res) => {
-  const { id } = body(z.object({ id: z.string().regex(ID) }).strict(), req)
-  res.json(await attach(id))
+// one catalog product takes an empty slot ({ id }, plus retest: true after the "Test it again?" confirmation of a winner)
+router.post('/choose', asyncHandler(async (req, res) => {
+  const { id, retest } = body(z.object({ id: z.string().regex(ID), retest: z.literal(true).optional() }).strict(), req)
+  res.json(await choose(id, { retest: retest === true }, req.admin))
 }))
 
 router.post('/:id/ads', asyncHandler(async (req, res) => {

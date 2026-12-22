@@ -20,7 +20,7 @@ import { batchReport } from '../../utils/batch.js'
 import { addonsProblem } from '../../utils/addons.js'
 import { optionPacksProblem, bundleOnlyProblem, bundlesProblem, cheapestBundle, MAX_BUNDLE_DESC } from '../../utils/pricing.js'
 import { LISTED, REACHABLE, isListed, isReachable, visibilityChanged } from '../../utils/visibility.js'
-import { attach, detach, TEST_FIELDS } from '../testproducts/testProducts.js'
+import { attach, detach, auditDeleted, TEST_FIELDS } from '../testproducts/testProducts.js'
 
 // the add-ons as they are saved (only the known fields; an existing add-on keeps its id, so carts keep working)
 const optText = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : undefined)
@@ -160,6 +160,15 @@ router.get('/admin/all', protect, asyncHandler(async (req, res) => {
 const proofCache = new Map() // slug -> { at, data }
 const QATAR = 3 * 60 * 60 * 1000
 const dayKey = (ms) => new Date(ms + QATAR).toISOString().slice(0, 10)
+
+// one product with its private fields, for the product form opened from the Dashboard ("Draft: set it to Visible...")
+router.get('/admin/:id', protect, asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id) || !/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(400).json({ message: 'Invalid product' })
+  const p = await Product.findById(req.params.id).select(PRIVATE).lean()
+  if (!p) return res.status(404).json({ message: 'Product not found' })
+  res.set('Cache-Control', 'no-store')
+  res.json(p)
+}))
 
 router.get('/:slug/proof', asyncHandler(async (req, res) => {
   const slug = String(req.params.slug).toLowerCase()
@@ -388,7 +397,7 @@ function maxBundlesProblem(body) {
 // fields the product form never sends: an operator ($set, $inc…), a dotted path or a counter in the body is dropped
 // the weekly test fields are changed only by the /test-products routes (and testProduct below), never by the form body
 const NEVER = new Set(['_id', '__v', 'createdAt', 'updatedAt', 'soldCount', 'ratingAvg', 'ratingCount',
-  'isTest', 'testWeekStart', 'testAddedAt', 'adsRunning', 'adsRunningAt', 'testResult', 'testResultAt', 'testResultBy',
+  'isTest', 'testWeekStart', 'testAddedAt', 'testFrom', 'adsRunning', 'adsRunningAt', 'testResult', 'testResultAt', 'testResultBy',
   'prevVisibility', 'lifecycle', 'deleteAfter', 'deletingAt', 'archivedAt', 'testProduct'])
 
 // visibility from the form: isActive true / false and adsOnly true / false / null ("Hidden (ads only)"); the switch
@@ -466,8 +475,10 @@ router.patch('/:id/stock', protect, asyncHandler(async (req, res) => {
 }))
 
 router.delete('/:id', protect, asyncHandler(async (req, res) => {
-  const doc = await Product.findByIdAndDelete(req.params.id)
+  const doc = await Product.findByIdAndDelete(req.params.id).select(`name slug ${TEST_FIELDS}`)
   if (!doc) return res.status(404).json({ message: 'Product not found' })
+  // a weekly test product: an audit entry (its week keeps its history; its slot says "Product removed")
+  await auditDeleted(doc, req.admin)
   invalidateSearch(); refreshBestSellers(); visibilityChanged()
   res.json({ message: 'Deleted' })
 }))

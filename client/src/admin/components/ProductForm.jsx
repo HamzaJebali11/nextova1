@@ -157,7 +157,7 @@ function Field({ label, hint, children }) {
   )
 }
 
-export default function ProductForm({ product, categories, onClose, onSaved }) {
+export default function ProductForm({ product, categories, onClose, onSaved, focus = '' }) {
   const [f, setF] = useState(() => toForm(product))
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -166,6 +166,18 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
   const [startJson] = useState(() => JSON.stringify(f))
   const dirty = JSON.stringify(f) !== startJson
   const sending = useRef(false) // one save at a time (a double click sends one request)
+  // opened on the Visibility box (a draft test product's "Set visibility"): scrolled to it, its choice focused
+  const visBox = useRef(null)
+  useEffect(() => {
+    if (focus !== 'visibility') return undefined
+    const t = setTimeout(() => {
+      const el = visBox.current
+      if (!el) return
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      ;(el.querySelector('input:checked') || el.querySelector('input'))?.focus({ preventScroll: true })
+    }, 350)
+    return () => clearTimeout(t)
+  }, [focus])
   useEffect(() => {
     if (!dirty) return
     const warn = (e) => { e.preventDefault(); e.returnValue = '' }
@@ -575,7 +587,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
               <input className={inputCls} value={f.tags} onChange={(e) => set('tags', e.target.value)} />
             </Field>
             <div className="flex flex-col justify-end gap-2 text-sm">
-              <fieldset className="rounded-xl border p-3" data-visibility-box>
+              <fieldset ref={visBox} className={`rounded-xl border p-3 ${focus === 'visibility' ? 'border-[#2563EB] ring-2 ring-[#2563EB]/20' : ''}`} data-visibility-box>
                 <legend className="px-1 text-xs font-semibold text-gray-600">Visibility</legend>
                 {lockedNow ? (
                   <p className="text-sm text-gray-600" data-visibility-locked>

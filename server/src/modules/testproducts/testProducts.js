@@ -21,7 +21,7 @@ import {
 // update so two clicks or two tabs cannot clash) and the cleanup of "Not winning" products after the restore window.
 
 const DAY = 24 * 60 * 60 * 1000
-export const TEST_FIELDS = '+isTest +testWeekStart +testAddedAt +adsRunning +adsRunningAt +testResult +testResultAt +testResultBy +prevVisibility'
+export const TEST_FIELDS = '+isTest +testWeekStart +testAddedAt +testFrom +adsRunning +adsRunningAt +testResult +testResultAt +testResultBy +prevVisibility'
 const site = () => (process.env.SITE_URL || (process.env.CLIENT_URL || '').split(',')[0] || '').trim().replace(/\/+$/, '')
 
 const settingsNow = async () => testSettings(await Settings.findOne({ key: 'main' }).select('testWeekStartsOn testBlueDotDay testResultReminderDays testRestoreDays').lean())
@@ -29,7 +29,7 @@ const settingsNow = async () => testSettings(await Settings.findOne({ key: 'main
 // one row of the card (only what the admin needs; never costs)
 const ROW = {
   name: 1, slug: 1, isActive: 1, adsOnly: 1, lifecycle: 1, deleteAfter: 1, archivedAt: 1, createdAt: 1,
-  isTest: 1, testWeekStart: 1, testAddedAt: 1, adsRunning: 1, adsRunningAt: 1, testResult: 1, testResultAt: 1,
+  isTest: 1, testWeekStart: 1, testAddedAt: 1, testFrom: 1, adsRunning: 1, adsRunningAt: 1, testResult: 1, testResultAt: 1,
   image: { $arrayElemAt: ['$images.url', 0] },
 }
 function rowView(p, code) {
@@ -47,6 +47,7 @@ function rowView(p, code) {
     resultAt: p.testResultAt || null,
     deleteAfter: p.deleteAfter || null,
     addedAt: p.testAddedAt || p.createdAt || null,
+    from: p.testFrom === 'catalog' ? 'catalog' : 'new',
     pagePath: `/product/${slug}`,
     adPath: `/product/${slug}?${q}`,
   }
@@ -61,16 +62,25 @@ export async function cardData(now = Date.now()) {
   const histFrom = new Date(week.start.getTime() - 12 * 7 * DAY)
 
   // ONE aggregation: the test products (index isTest + testWeekStart + adsRunning) and the audit entries of test
-  // products deleted for good (so the history still counts their week)
+  // products deleted for good or chosen again in a later week (so the history still counts their week, and a slot whose
+  // product was deleted this week says "Product removed")
   const [r] = await Product.aggregate([
     { $match: { isTest: true } },
     { $project: ROW },
     { $unionWith: { coll: AuditLog.collection.name, pipeline: [
-      { $match: { action: 'product.deleted', testWeekStart: { $gte: histFrom, $lt: week.start } } },
-      { $project: { _id: 0, fromAudit: { $literal: true }, testWeekStart: 1, adsRunning: 1 } },
+      { $match: { action: { $in: ['product.deleted', 'product.retested'] }, testWeekStart: { $gte: histFrom, $lte: week.start } } },
+      { $project: { _id: 0, fromAudit: { $literal: true }, action: 1, name: 1, at: 1, testWeekStart: 1, adsRunning: 1 } },
     ] } },
     { $facet: {
-      week: [{ $match: { fromAudit: { $ne: true }, testWeekStart: week.start } }],
+      // this week's products still in the store (an archived one has left its slot)
+      week: [{ $match: { fromAudit: { $ne: true }, testWeekStart: week.start, lifecycle: { $ne: 'archived' } } }],
+      // this week's products deleted or archived since: their slot says "Product removed" (until it is filled again)
+      removed: [
+        { $match: { testWeekStart: week.start, $or: [{ fromAudit: true, action: 'product.deleted' }, { fromAudit: { $ne: true }, lifecycle: 'archived' }] } },
+        { $sort: { at: 1, archivedAt: 1 } },
+        { $limit: SLOTS },
+        { $project: { name: 1 } },
+      ],
       waiting: [
         { $match: { fromAudit: { $ne: true }, testWeekStart: { $lt: week.start }, adsRunning: true, testResult: { $exists: false }, lifecycle: { $exists: false }, adsRunningAt: { $lte: remindBefore } } },
         { $sort: { adsRunningAt: 1, _id: 1 } },
@@ -90,6 +100,10 @@ export async function cardData(now = Date.now()) {
   const { slots, extras } = slotsOf(r.week)
   const view = (p) => rowView(p, code)
   const filled = slots.filter(Boolean)
+  // the empty slots (always after the filled ones) show "Product removed" for this week's removed products
+  const gone = r.removed.map((x) => String((typeof x.name === 'string' ? x.name : x.name?.en || x.name?.ar) || '').slice(0, 300))
+  const slotViews = slots.map((p) => (p ? view(p) : null))
+  for (let i = 0, k = 0; i < slotViews.length && k < gone.length; i++) if (!slotViews[i]) slotViews[i] = { removed: true, name: gone[k++] }
   const running = filled.filter((p) => p.adsRunning === true).length
   const weeks = new Map(r.history.map((h) => [new Date(h._id).getTime(), h.n]))
   return {
@@ -103,7 +117,7 @@ export async function cardData(now = Date.now()) {
     added: filled.length,
     running,
     allRunning: running >= SLOTS,
-    slots: slots.map((p) => (p ? view(p) : null)),
+    slots: slotViews,
     extras: extras.map(view),
     waiting: {
       total: r.waitingTotal[0]?.n || 0,
@@ -213,8 +227,8 @@ export async function restore(rawId, now = Date.now()) {
   ))
 }
 
-// "Pick an existing product" (and the product form's "New test product" switch): one of this week's test products.
-// Its visibility does not change.
+// the product form's "New test product" switch: one of this week's test products. Its visibility does not change.
+// (The card's "Choose from catalog" uses choose() below, which also allows a retest.)
 export async function attach(rawId, now = Date.now()) {
   const _id = oid(rawId)
   const p = await load(_id)
@@ -227,7 +241,7 @@ export async function attach(rawId, now = Date.now()) {
   }
   return done(await guarded(
     { _id, isTest: { $ne: true }, lifecycle: { $exists: false } },
-    { $set: { isTest: true, testWeekStart: ws, testAddedAt: new Date(now) }, $unset: { adsRunning: 1, adsRunningAt: 1, testResult: 1, testResultAt: 1, testResultBy: 1, prevVisibility: 1 } },
+    { $set: { isTest: true, testWeekStart: ws, testAddedAt: new Date(now) }, $unset: { testFrom: 1, adsRunning: 1, adsRunningAt: 1, testResult: 1, testResultAt: 1, testResultBy: 1, prevVisibility: 1 } },
   ))
 }
 
@@ -239,20 +253,91 @@ export async function detach(rawId) {
   if (p.testResult || p.lifecycle) throw httpError(409, 'This test product has a result: it stays a test product')
   return done(await guarded(
     { _id, isTest: true, testResult: { $exists: false }, lifecycle: { $exists: false } },
-    { $unset: { isTest: 1, testWeekStart: 1, testAddedAt: 1, adsRunning: 1, adsRunningAt: 1, prevVisibility: 1 } },
+    { $unset: { isTest: 1, testWeekStart: 1, testAddedAt: 1, testFrom: 1, adsRunning: 1, adsRunningAt: 1, prevVisibility: 1 } },
   ))
 }
 
-// products the picker can offer: not a test product yet, not deleted or archived
-export async function candidates(q) {
-  const text = typeof q === 'string' ? q.trim().slice(0, 80) : ''
-  const filter = { isTest: { $ne: true }, lifecycle: { $exists: false } }
+// "Choose from catalog": the products that can take an empty slot this week. NOT listed: products already in this
+// week's slots, archived products, products pending deletion and products whose last test was "Not winning".
+// Winners and products tested in an earlier week ARE listed (a retest), with their last test.
+export const CATALOG_PAGE = 20
+const VIS_CATALOG = (p) => (p.isActive === false ? 'draft' : p.adsOnly === true ? 'ads' : 'visible')
+const escapeRx = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+function catalogFilter(ws, text) {
+  const filter = { lifecycle: { $exists: false }, testResult: { $ne: 'lose' }, $nor: [{ isTest: true, testWeekStart: ws }] }
   if (text) {
-    const rx = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-    filter.$or = [{ 'name.en': rx }, { 'name.ar': rx }, { sku: rx }]
+    const rx = new RegExp(escapeRx(text), 'i') // a literal, case-insensitive search: no regex or operator from the admin
+    filter.$or = [{ 'name.en': rx }, { 'name.ar': rx }]
   }
-  const list = await Product.find(filter).select('+isTest name slug images isActive adsOnly lifecycle').sort({ createdAt: -1 }).limit(20).lean()
-  return list.map((p) => ({ id: String(p._id), name: p.name?.en || p.name?.ar || '(no name)', image: p.images?.[0]?.url || '', visibility: visibilityOf(p) }))
+  return filter
+}
+export async function catalog({ q = '', page = 1 } = {}, now = Date.now()) {
+  const { weekStartsOn } = await settingsNow()
+  const ws = weekOf(now, weekStartsOn).start
+  const text = String(q).trim().slice(0, 100)
+  const filter = catalogFilter(ws, text)
+  const [list, total] = await Promise.all([
+    Product.find(filter).select('+isTest +testWeekStart +testResult name images isActive adsOnly')
+      .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * CATALOG_PAGE).limit(CATALOG_PAGE).lean(),
+    Product.countDocuments(filter),
+  ])
+  const items = list.map((p) => {
+    const tested = p.isTest === true && p.testWeekStart
+    return {
+      id: String(p._id),
+      name: p.name?.en || p.name?.ar || '(no name)',
+      image: p.images?.[0]?.url || '',
+      visibility: VIS_CATALOG(p),
+      lastTest: tested
+        ? { weekStart: p.testWeekStart, weeksAgo: Math.max(0, Math.round((ws - new Date(p.testWeekStart).getTime()) / (7 * DAY))), winner: p.testResult === 'win' }
+        : null,
+    }
+  })
+  return { items, page, pageSize: CATALOG_PAGE, total, pages: Math.max(1, Math.ceil(total / CATALOG_PAGE)), hasMore: page * CATALOG_PAGE < total }
+}
+
+export const ALREADY = 'This product is already in one of this week\'s slots.'
+// one product from the catalog takes an empty slot. ONE conditional database update: two clicks, two tabs or two
+// admins choosing the same product at once give ONE slot; the second gets 409 with a clear message. Its visibility
+// does not change. A winner needs the confirmation (retest: true) and only then loses its old result.
+export async function choose(rawId, { retest = false } = {}, admin, now = Date.now()) {
+  const _id = oid(rawId)
+  const p = await load(_id)
+  const { weekStartsOn } = await settingsNow()
+  const ws = weekOf(now, weekStartsOn).start
+  const inWeek = (x) => x.isTest === true && x.testWeekStart && new Date(x.testWeekStart).getTime() === ws.getTime()
+  if (inWeek(p)) throw httpError(409, ALREADY)
+  if (p.lifecycle) throw httpError(409, 'This product is archived or waiting for deletion: it cannot be tested.')
+  if (p.testResult === 'lose') throw httpError(409, 'This product did not win its last test: it cannot be chosen.')
+  if (p.testResult === 'win' && retest !== true) throw httpError(409, 'This product already won a test. Confirm to test it again.')
+  const changed = await guarded(
+    { _id, lifecycle: { $exists: false }, testResult: retest === true ? { $ne: 'lose' } : { $exists: false }, $nor: [{ isTest: true, testWeekStart: ws }] },
+    { $set: { isTest: true, testWeekStart: ws, testAddedAt: new Date(now), testFrom: 'catalog' },
+      $unset: { adsRunning: 1, adsRunningAt: 1, testResult: 1, testResultAt: 1, testResultBy: 1, prevVisibility: 1 } },
+  )
+  if (!changed) {
+    const again = await load(_id)
+    if (inWeek(again)) throw httpError(409, ALREADY)
+    throw httpError(409, 'This product changed in the meantime. The list is refreshed: try again.')
+  }
+  // a retest: the earlier week keeps its count in the history (the product now belongs to this week)
+  if (p.isTest === true && p.testWeekStart) {
+    await AuditLog.create({
+      action: 'product.retested', by: who(admin), product: _id, name: p.name?.en || p.name?.ar || '', slug: p.slug,
+      testWeekStart: p.testWeekStart, adsRunning: p.adsRunning === true, ...(p.testResult ? { result: p.testResult } : {}),
+    })
+  }
+  return done(true)
+}
+
+// a test product deleted from the Products page (the bin): an audit entry, so its week keeps its count in the history
+// and its slot says "Product removed". Not a test product = nothing written.
+export async function auditDeleted(doc, admin) {
+  if (!doc || doc.isTest !== true) return
+  await AuditLog.create({
+    action: 'product.deleted', by: who(admin), confirmedBy: who(admin), product: doc._id, name: doc.name?.en || doc.name?.ar || '', slug: doc.slug,
+    testWeekStart: doc.testWeekStart, adsRunning: doc.adsRunning === true, ...(doc.testResult ? { result: doc.testResult } : {}),
+  })
 }
 
 // ---------------------------------------------------------------- cleanup after the restore window
