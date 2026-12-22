@@ -20,6 +20,7 @@ import Order from '../modules/orders/order.model.js'
 import Product from '../modules/products/product.model.js'
 import { adTotalsByProduct, effectiveUnits, r2 } from './realCost.js'
 import { ownCost } from './options.js'
+import { archivedLabels } from './visibility.js'
 
 const OPEN = ['new', 'on_hold', 'confirmed', 'processing', 'out_for_delivery']
 const addonSum = (field) => ({
@@ -72,7 +73,7 @@ export async function batchReport(ids) {
   const valid = ids ? [...new Set(ids.map(String))].filter((id) => mongoose.isValidObjectId(id)).map((id) => new mongoose.Types.ObjectId(id)) : null
   const match = valid ? { 'items.product': { $in: valid } } : {}
   const [products, ads, sales, variantRows, orderLevel, pending] = await Promise.all([
-    Product.find(valid ? { _id: { $in: valid } } : {}).select('+costPrice +unitsPurchased +variants.cost name price stock soldCount images isActive variants.name variants.stock').lean(),
+    Product.find(valid ? { _id: { $in: valid } } : {}).select('+costPrice +unitsPurchased +variants.cost name lifecycle price stock soldCount images isActive variants.name variants.stock').lean().then(archivedLabels),
     adTotalsByProduct(),
     Order.aggregate([
       { $match: { status: 'delivered', ...match } },

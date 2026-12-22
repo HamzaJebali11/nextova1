@@ -31,14 +31,20 @@ function QuickNumber({ value, onSave, disabled, label }) {
 }
 
 // on / off switch for "visible in the store"
-function ActiveSwitch({ on, onChange, name }) {
+// a product marked "Not winning" (pending deletion / archived) cannot be switched on here (Restore is on the Dashboard)
+function ActiveSwitch({ on, onChange, name, product }) {
+  if (product?.lifecycle) {
+    return <span className="text-xs font-medium text-gray-500" data-lifecycle={product.lifecycle}>{product.lifecycle === 'archived' ? 'Archived' : 'Pending deletion'}</span>
+  }
+  const label = on ? (product?.adsOnly ? 'Ads only' : 'Active') : 'Hidden'
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={`${name}: visible in the store`} onClick={onChange}
+      title={product?.adsOnly && on ? 'Hidden (ads only): opens from its link, not listed in the shop' : undefined}
       className="flex items-center gap-2 text-xs font-medium">
       <span className={`relative h-6 w-11 rounded-full transition ${on ? 'bg-ink' : 'bg-gray-300'}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? 'start-[1.375rem]' : 'start-0.5'}`} />
       </span>
-      <span className={on ? 'text-ink' : 'text-gray-500'}>{on ? 'Active' : 'Hidden'}</span>
+      <span className={on ? 'text-ink' : 'text-gray-500'}>{label}</span>
     </button>
   )
 }
@@ -172,6 +178,7 @@ export default function Products() {
                           {p.category?.name?.en || 'No category'}
                           {hasVariants && ` · ${p.variants.length} variants`}
                           {p.isFeatured && ' · Featured'}
+                          {p.isTest && <span className="ms-1 rounded-full border border-[#2563EB] px-1.5 py-px text-[10px] font-semibold text-[#2563EB]" data-test-chip>Test{p.testResult === 'win' ? ': winner' : ''}</span>}
                         </div>
                       </div>
                     </div>
@@ -212,7 +219,7 @@ export default function Products() {
                   </td>
                   <td className="p-3 text-end">{p.soldCount || 0}</td>
                   <td className="p-3">
-                    <ActiveSwitch on={p.isActive} name={p.name.en} onChange={() => patch(p, { isActive: !p.isActive })} />
+                    <ActiveSwitch on={p.isActive} name={p.name.en} product={p} onChange={() => patch(p, { isActive: !p.isActive })} />
                   </td>
                   <td className="p-3">
                     <div className="flex justify-end gap-1">

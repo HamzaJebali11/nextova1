@@ -23,6 +23,8 @@ import { OVERDUE_MS } from '../../utils/deliveryRoute.js'
 import { isActive, isLimited, reserveAddon, releaseAddon, retakeAddon, missingChoice, MAX_ADDON_QTY, MAX_ADDONS } from '../../utils/addons.js'
 import { parseRange, rangeInfo } from '../../utils/dateRange.js'
 import { notifyNewOrder } from '../push/push.service.js'
+import { REACHABLE, isListed } from '../../utils/visibility.js'
+import { archivedLabels } from '../../utils/visibility.js'
 
 const router = Router()
 
@@ -115,13 +117,13 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
 
   try {
     const ids = [...new Set(data.items.map((i) => i.productId))]
-    const products = await Product.find({ _id: { $in: ids }, isActive: true }).select('+costPrice +variants.cost +addons.cost')
+    const products = await Product.find({ _id: { $in: ids }, ...REACHABLE }).select('+costPrice +variants.cost +addons.cost')
     const byId = new Map(products.map((p) => [String(p._id), p]))
 
     // 1) check every line
     const rows = data.items.map((it) => {
       const product = byId.get(it.productId)
-      if (!product) throw httpError(400, 'A product in your cart is no longer available', 'أحد المنتجات في سلتك لم يعد متوفراً')
+      if (!product) throw httpError(400, 'A product in your cart is no longer available. Please remove it from your cart and try again.', 'أحد المنتجات في سلتك لم يعد متوفراً. يرجى حذفه من السلة والمحاولة مرة أخرى.')
       let variant = null
       if (product.variants.length) {
         variant = product.variants.find((v) => v.name === it.variantName)
@@ -252,7 +254,7 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
     // 4) free gifts for buying a product
     const gifts = giftQuantities(allQty, byId) // gift product id -> total quantity (utils/orderPricing.js)
     for (const [giftId, qty] of gifts) {
-      const gift = await Product.findOne({ _id: giftId, isActive: true }).select('+costPrice')
+      const gift = await Product.findOne({ _id: giftId, ...REACHABLE }).select('+costPrice')
       if (!gift || gift.variants.length || !(await reserveStock(gift._id, undefined, qty))) {
         notes.push(`Free gift not included (unavailable): ${gift?.name?.en || giftId} x${qty}`)
         continue
@@ -337,18 +339,20 @@ router.get('/recent', asyncHandler(async (req, res) => {
     .sort({ createdAt: -1 })
     .limit(15)
     .select('customer.name customer.area items createdAt')
-    .populate('items.product', 'name slug')
+    .populate('items.product', 'name slug isActive adsOnly lifecycle')
     .lean()
 
   const list = orders.map((o) => {
     const it = o.items?.[0]
+    // only products that are in the shop: never a hidden (ads only), pending deletion, archived or deleted one
+    if (!isListed(it?.product)) return null
     const firstName = (o.customer?.name || '').trim().split(/\s+/)[0]
     if (!it || !firstName) return null
     return {
       firstName,
       area: o.customer?.area,
       createdAt: o.createdAt,
-      product: { name: it.product?.name || { en: it.name }, slug: it.product?.slug, image: it.image },
+      product: { name: it.product.name || { en: it.name }, slug: it.product.slug, image: it.image },
     }
   }).filter(Boolean)
 
@@ -453,7 +457,7 @@ router.get('/', protect, asyncHandler(async (req, res) => {
   const p = Math.max(1, Number(page) || 1)
   const l = Math.min(100, Math.max(1, Number(limit) || 20))
   const [items, total] = await Promise.all([
-    Order.find(filter).sort({ createdAt: -1 }).skip((p - 1) * l).limit(l).populate('items.product', 'slug').lean(),
+    Order.find(filter).sort({ createdAt: -1 }).skip((p - 1) * l).limit(l).populate('items.product', 'slug isActive lifecycle').lean(),
     Order.countDocuments(filter),
   ])
   res.json({ items: await withRealCost(items), total, page: p, pages: Math.ceil(total / l) })
@@ -528,7 +532,7 @@ router.get('/by-angle', protect, asyncHandler(async (req, res) => {
     },
     { $sort: { revenue: -1 } },
   ])
-  const names = await Product.find({ _id: { $in: rows.map((r) => r._id.product).filter(Boolean) } }).select('name').lean()
+  const names = await Product.find({ _id: { $in: rows.map((r) => r._id.product).filter(Boolean) } }).select('name lifecycle').lean().then(archivedLabels)
   const nameOf = Object.fromEntries(names.map((p) => [String(p._id), p.name?.en]))
   res.json({
     days, ...(r ? { range: rangeInfo(r, "by order date (website orders placed in the range; revenue = the delivered ones)") } : {}),
@@ -547,7 +551,7 @@ router.get('/by-ids', protect, asyncHandler(async (req, res) => {
 }))
 
 router.get('/:id', protect, asyncHandler(async (req, res) => {
-  const order = await Order.findById(req.params.id).populate('items.product', 'slug').lean()
+  const order = await Order.findById(req.params.id).populate('items.product', 'slug isActive lifecycle').lean()
   if (!order) return res.status(404).json({ message: 'Order not found' })
   res.json(await withRealCost(order))
 }))
@@ -681,7 +685,7 @@ router.patch('/:id/status', protect, asyncHandler(async (req, res) => {
   if (!order) return res.status(404).json({ message: 'Order not found' })
 
   await applyStatus(order, body.status, body.note, { ...body, by: whoOf(req) })
-  await order.populate('items.product', 'slug')
+  await order.populate('items.product', 'slug isActive lifecycle')
   res.json(await withRealCost(order.toObject()))
 }))
 
@@ -689,7 +693,7 @@ router.patch('/:id/notes', protect, asyncHandler(async (req, res) => {
   const order = await Order.findByIdAndUpdate(
     req.params.id, { adminNotes: String(req.body.adminNotes || '') }, { returnDocument: 'after' })
   if (!order) return res.status(404).json({ message: 'Order not found' })
-  await order.populate('items.product', 'slug')
+  await order.populate('items.product', 'slug isActive lifecycle')
   res.json(await withRealCost(order.toObject()))
 }))
 
@@ -699,7 +703,7 @@ router.patch('/:id/costs', protect, asyncHandler(async (req, res) => {
   if (!Number.isFinite(shippingCost) || shippingCost < 0) throw httpError(400, 'Invalid shipping cost')
   const order = await Order.findByIdAndUpdate(req.params.id, { shippingCost }, { returnDocument: 'after' })
   if (!order) return res.status(404).json({ message: 'Order not found' })
-  await order.populate('items.product', 'slug')
+  await order.populate('items.product', 'slug isActive lifecycle')
   res.json(await withRealCost(order.toObject()))
 }))
 

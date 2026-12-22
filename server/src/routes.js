@@ -27,6 +27,7 @@ import insightsRoutes from './modules/insights/insights.routes.js'
 import { clearChartsCache } from './modules/analytics/charts.js'
 import systemRoutes from './modules/system/system.routes.js'
 import pushRoutes from './modules/push/push.routes.js'
+import testProductRoutes from './modules/testproducts/testProducts.routes.js'
 const router = Router()
 
 // numbers cache (Dashboard, charts, Insights, Business health: 45 s) is emptied after every successful change to what
@@ -66,6 +67,7 @@ router.use('/reports', reportRoutes)     // admin: delivery performance and prof
 router.use('/insights', insightsRoutes) // admin: Today panel, Insights tabs, alerts
 router.use('/quick-search', quickSearchRoutes) // admin: Ctrl+K search (POST, login, rate limited)
 router.use('/system', systemRoutes)       // errors (client reports are public, rate limited) and admin System status
+router.use('/test-products', testProductRoutes) // admin: weekly test products card, "Tests 1/3" pill and their actions
 router.use('/push', pushRoutes)           // admin: web push on the admin's phone (subscribe, test, store switch)
 
 export default router

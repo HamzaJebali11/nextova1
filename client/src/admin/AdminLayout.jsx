@@ -10,6 +10,7 @@ import AdminNav from './components/AdminNav'
 import QuickSearch from './components/QuickSearch'
 import { pageIn, SPRING, DUR, EASE } from './motion'
 import AlertsBell from './components/AlertsBell'
+import TestsPill from './components/TestsPill'
 import { usePageMeta } from '../lib/seo'
 import SoundBanner from './components/SoundBanner'
 import { refreshPush, setIconBadge } from './lib/push'
@@ -103,7 +104,11 @@ export default function AdminLayout() {
         <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-white p-3 md:flex print:hidden">
           <div className="mb-4 flex items-center justify-between gap-2 ps-3 pt-1">
             <span className="text-xl font-bold tracking-tight">Nextova <span className="text-xs font-normal text-gray-400">admin</span></span>
-            <AlertsBell />
+            {/* B1: the weekly tests pill, left of the bell */}
+            <span className="ms-auto flex items-center gap-1">
+              <TestsPill />
+              <AlertsBell />
+            </span>
           </div>
           <div className="nx-noscrollbar flex-1 overflow-y-auto pe-1">
             <AdminNav counts={counts} />
@@ -127,7 +132,9 @@ export default function AdminLayout() {
               {total > 0 && <span className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-hidden="true" />}
             </button>
             <span className="flex items-center gap-2 font-bold">Nextova <LiveDot /></span>
-            <AlertsBell className="ms-auto" />
+            {/* B1: the weekly tests pill ("1/3" on the phone), left of the bell and logout */}
+            <span className="ms-auto"><TestsPill compact align="end" /></span>
+            <AlertsBell />
             <button onClick={logout} aria-label="Log out" className="grid h-11 w-11 place-items-center rounded-lg text-gray-600 hover:bg-gray-100">
               <LogOut size={18} />
             </button>

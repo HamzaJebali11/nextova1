@@ -15,6 +15,7 @@ import Order from '../orders/order.model.js'
 import Product from '../products/product.model.js'
 import { cached } from '../analytics/charts.js'
 import { addDays, daysIn, startOf } from '../../utils/dateRange.js'
+import { archivedLabels } from '../../utils/visibility.js'
 
 export const OPEN_STATUSES = ['new', 'on_hold', 'confirmed', 'processing', 'out_for_delivery']
 export const NO_OPTION = 'No option'
@@ -93,7 +94,7 @@ async function compute(r, product) {
   const inCur = (d) => d >= r.from && d <= r.to
   const inPrev = (d) => !!r.prev && d >= r.prev.from && d <= r.prev.to
   const ids = [...new Set([...out.lines, ...out.addons].map((x) => String(x._id.p)).filter((x) => x && x !== 'null'))]
-  const prods = await Product.find({ _id: { $in: ids } }).select('+costPrice name stock variants.name variants.stock variants.enabled').lean()
+  const prods = await Product.find({ _id: { $in: ids } }).select('+costPrice name lifecycle stock variants.name variants.stock variants.enabled').lean().then(archivedLabels)
   const P = new Map(prods.map((p) => [String(p._id), p]))
 
   const rows = new Map() // product -> variant -> numbers

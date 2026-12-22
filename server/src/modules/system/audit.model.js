@@ -1,0 +1,20 @@
+import mongoose from 'mongoose'
+
+// AUDIT LOG: who did what to a product that was deleted or archived (weekly test products). Kept 2 years.
+// The week and whether its ads ran are kept, so the Dashboard history still counts a week whose product is gone.
+const auditSchema = new mongoose.Schema({
+  action: { type: String, required: true, enum: ['product.deleted', 'product.archived'] },
+  by: { type: String, maxlength: 120 },   // the admin who pressed "Not winning" (name or e-mail), or "cleanup"
+  confirmedBy: { type: String, maxlength: 120 },
+  product: { type: mongoose.Schema.Types.ObjectId, index: true },
+  name: { type: String, maxlength: 300 },
+  slug: { type: String, maxlength: 200 },
+  testWeekStart: Date,
+  adsRunning: Boolean,
+  counts: { type: mongoose.Schema.Types.Mixed },   // what refers to it: orders, leads, reviews, waiting list, ...
+  pictures: { removed: Number, kept: Number, failed: Number },
+  at: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 730 },
+})
+auditSchema.index({ action: 1, testWeekStart: 1 })
+
+export default mongoose.model('AuditLog', auditSchema)

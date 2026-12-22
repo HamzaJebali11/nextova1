@@ -1,5 +1,6 @@
 import Product from '../modules/products/product.model.js'
 import Category from '../modules/categories/category.model.js'
+import { LISTED, onVisibilityChange } from './visibility.js'
 
 // Storefront search: English + Arabic names, categories, tags and SKU.
 //  - Arabic: diacritics and tatweel removed; alef / hamza forms, ta marbuta and alef maqsura made equal
@@ -46,11 +47,12 @@ const TTL = 5 * 60 * 1000
 const cache = new Map()
 
 export function invalidateSearch() { index = null; cache.clear() }
+onVisibilityChange(invalidateSearch) // a product hidden / shown: the search list is rebuilt at once
 
 async function getIndex() {
   if (index && Date.now() - builtAt < TTL) return index
   const [products, cats] = await Promise.all([
-    Product.find({ isActive: true }).select('name slug sku tags category price bundleOnly compareAtPrice stock images soldCount bestSeller packs ratingAvg ratingCount optionTypes variants.price variants.enabled').lean(),
+    Product.find({ ...LISTED }).select('name slug sku tags category price bundleOnly compareAtPrice stock images soldCount bestSeller packs ratingAvg ratingCount optionTypes variants.price variants.enabled').lean(),
     Category.find().select('name parent').lean(),
   ])
   const catName = new Map(cats.map((c) => [String(c._id), normalize(`${c.name?.en || ''} ${c.name?.ar || ''}`)]))

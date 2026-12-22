@@ -9,6 +9,7 @@ import { comboDetails, ownCost } from '../../utils/options.js'
 import { isLimited, missingChoice, MAX_ADDONS, MAX_ADDON_QTY } from '../../utils/addons.js'
 import { isPooled, priceOrderRows, giftQuantities, deliveryFeeFor, isBundleOnly, bundleSnapshot } from '../../utils/orderPricing.js'
 import { bundleFor, ADMIN_MAX_QTY } from '../../utils/pricing.js'
+import { REACHABLE } from '../../utils/visibility.js'
 
 export const r2 = (n) => Math.round(n * 100) / 100
 export const CLOSED = ['cancelled', 'returned']
@@ -127,7 +128,7 @@ export async function planLines(items, { keepCosts = null } = {}) {
   for (const [k, row] of rows.entries()) allQty[String(row.product._id)] = (allQty[String(row.product._id)] || 0) + (priced[k].bundle ? priced[k].pieces : row.it.qty)
   const gifts = []
   for (const [giftId, qty] of giftQuantities(allQty, byId)) {
-    const gift = await Product.findOne({ _id: giftId, isActive: true }).select('+costPrice')
+    const gift = await Product.findOne({ _id: giftId, ...REACHABLE }).select('+costPrice')
     if (!gift || gift.variants.length) {
       notes.push(`Free gift not included (unavailable): ${gift?.name?.en || giftId} x${qty}`)
       continue

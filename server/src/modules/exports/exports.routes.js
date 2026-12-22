@@ -9,6 +9,8 @@ import { routeSort } from '../../utils/deliveryRoute.js'
 import { FAIL_REASONS } from '../orders/order.model.js'
 import { choiceTexts } from '../../utils/addons.js'
 import { FLAGGED } from '../../utils/orderFlags.js'
+import Product from '../products/product.model.js'
+import { ARCHIVED_EN } from '../../utils/visibility.js'
 
 const router = Router()
 router.use(protect)
@@ -97,9 +99,11 @@ router.get('/orders.xlsx', asyncHandler(async (req, res) => {
     { header: 'Done ✓', key: 'done', width: 9 },
   ]
 
+  // products archived after a "Not winning" test: the saved name with "(archived)" (the order itself is unchanged)
+  const archived = new Set((await Product.find({ _id: { $in: [...new Set(orders.flatMap((o) => (o.items || []).map((i) => i.product)).filter(Boolean).map(String))] }, lifecycle: 'archived' }).distinct('_id')).map(String))
   for (const o of orders) {
     const items = o.items
-      .map((i) => [`${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}${i.price === 0 ? ' (free gift)' : ''}`,
+      .map((i) => [`${i.qty} × ${i.name}${archived.has(String(i.product)) ? ARCHIVED_EN : ''}${i.variantName ? ` (${i.variantName})` : ''}${i.price === 0 ? ' (free gift)' : ''}`,
         // the add-on choice on its own line under the product ("With ... + QAR 30" / "Without ...")
         ...choiceTexts(i).map((t) => `   ${t}`)].join('\n'))
       .join('\n')

@@ -7,6 +7,7 @@ import { batchReport } from '../../utils/batch.js'
 import { profitReport } from '../../utils/reportData.js'
 import { rangeInfo, rangeText } from '../../utils/dateRange.js'
 import { conversionData } from '../../utils/conversion.js'
+import { archivedLabels } from '../../utils/visibility.js'
 
 const TZ = 'Asia/Qatar'
 const DAY = 86400000
@@ -88,7 +89,7 @@ async function bestCore(p, R) {
     const top = now.sort((a, b) => b.units - a.units || b.revenue - a.revenue).slice(0, 3)
     const ids = top.map((x) => x._id)
     const [products, batch] = await Promise.all([
-      Product.find({ _id: { $in: ids } }).select('name images slug').lean(),
+      Product.find({ _id: { $in: ids } }).select('name images slug lifecycle').lean().then(archivedLabels),
       ids.length ? batchReport(ids) : { rows: [] },
     ])
     const prevOf = new Map(before.map((x) => [String(x._id), x]))

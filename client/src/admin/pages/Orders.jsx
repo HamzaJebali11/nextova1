@@ -5,7 +5,7 @@ import { Ban, Copy, Download, MapPin, Pencil, Phone, Printer, Search, SlidersHor
 import { api } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { addressParts } from '../../lib/address'
-import { STATUSES, FAIL_REASONS, money, fmtDate, fmtDay, reasonLabel, statusInfo } from '../../lib/constants'
+import { STATUSES, FAIL_REASONS, money, fmtDate, fmtDay, reasonLabel, statusInfo, lineName } from '../../lib/constants'
 import StatusBadge from '../components/StatusBadge'
 import ReceiptPanel from '../components/ReceiptPanel'
 import CostsPanel from '../components/CostsPanel'
@@ -55,7 +55,7 @@ function EditLog({ order }) {
 const itemsSummary = (o) =>
   o.items
     .filter((i) => i.price > 0)
-    .flatMap((i) => [`${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}`, ...choiceLines(i)])
+    .flatMap((i) => [`${i.qty} × ${lineName(i)}${i.variantName ? ` (${i.variantName})` : ''}`, ...choiceLines(i)])
     .join('  ·  ')
 
 // WhatsApp link with the message template of Settings (admin/whatsapp.js); the settings are loaded once
@@ -353,7 +353,7 @@ function Drawer({ order, onClose, onChanged }) {
               <li key={i} className="flex flex-wrap items-center gap-3 py-2">
                 {it.image && <img src={it.image} alt="" className="h-14 w-14 rounded-lg object-cover" />}
                 <div className="flex-1">
-                  <div className="font-medium">{it.name}</div>
+                  <div className="font-medium">{lineName(it)}</div>
                   {it.variantName && (
                     <div className="mt-0.5 inline-block rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-bold text-ink">
                       {it.variantName}

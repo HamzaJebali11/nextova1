@@ -318,7 +318,7 @@ router.put('/:id', editLimiter, asyncHandler(async (req, res) => {
     await session.endSession()
   }
 
-  const saved = await Order.findById(order._id).populate('items.product', 'slug').lean()
+  const saved = await Order.findById(order._id).populate('items.product', 'slug isActive lifecycle').lean()
   res.json({ order: await withRealCost(saved), oldTotal: result.before.total, newTotal: saved.total, difference: Math.round((saved.total - (result.before.total || 0)) * 100) / 100 })
 }))
 

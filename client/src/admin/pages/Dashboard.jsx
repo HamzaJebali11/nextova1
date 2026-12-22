@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { createPortal } from 'react-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle } from 'lucide-react'
 import {
   Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -20,6 +21,10 @@ import { useFirstDraw } from '../motion'
 import { RangeHeader } from '../components/DateRange'
 import { useDateRange } from '../useDateRange'
 import { bucketize, rangeText } from '../dateRange'
+import Greeting from '../components/Greeting'
+import WeeklyTestsCard from '../components/WeeklyTestsCard'
+import ProductForm from '../components/ProductForm'
+import { testsChanged } from '../lib/testWeek'
 
 // one chart style for the admin: chartStyle.js + components/ChartKit.jsx
 // Part 1: ONE date range for the whole page (components/DateRange.jsx): KPI cards, charts, best seller and More charts.
@@ -75,6 +80,24 @@ export default function Dashboard() {
   const [low, setLow] = useState([])
   const [recent, setRecent] = useState([])
   const [error, setError] = useState('')
+  // "Add new product" (weekly card, or ?newTest=1 from the "Tests" pill): the product form opens here with
+  // "New test product" ON and "Hidden (ads only)"; after saving you are back on the Dashboard with the slot filled
+  const [params, setParams] = useSearchParams()
+  const [adding, setAdding] = useState(false)
+  const [cats, setCats] = useState(null)
+  const formOpen = adding || params.get('newTest') === '1'
+  const closeForm = () => {
+    setAdding(false)
+    if (params.has('newTest')) {
+      const next = new URLSearchParams(params)
+      next.delete('newTest')
+      setParams(next, { replace: true })
+    }
+  }
+  useEffect(() => {
+    if (!formOpen || cats) return
+    api('/categories/admin/all').then(setCats).catch(() => setCats([]))
+  }, [formOpen, cats])
 
   useEffect(() => {
     let cancelled = false
@@ -110,6 +133,18 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       <RangeHeader title={<>Dashboard <LiveChip /></>} subtitle="Revenue, profit and orders." r={r} basis={BASIS} note={NOTE} />
+
+      {/* G1: the greeting, then W1: the weekly test card (always open), above everything else */}
+      <Greeting />
+      <WeeklyTestsCard onAddNew={() => setAdding(true)} />
+      {/* drawn in document.body: inside this page's space-y list the full-screen backdrop got a 24px bottom margin */}
+      {createPortal(<AnimatePresence>
+        {formOpen && cats && (
+          <ProductForm key="new-test" product={null} categories={cats}
+            onClose={closeForm}
+            onSaved={() => { closeForm(); testsChanged() }} />
+        )}
+      </AnimatePresence>, document.body)}
 
       {data?.missingCost > 0 && (
         <div className="flex items-start gap-3 rounded-2xl border border-gray-300 bg-white p-4 text-sm text-ink">

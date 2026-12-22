@@ -48,6 +48,14 @@ const settingsSchema = new mongoose.Schema({
   // most pieces of ONE product a customer adds himself (storefront quantity and server check); 0 = only the stock limits it.
   // Your packs / bundles are always allowed above it (see maxBundlesPerPack).
   maxPerOrder: { type: Number, default: 10, min: 0, max: 100 },
+  // Dashboard greeting: the name used when the logged-in admin has no name (empty = "Good morning" alone)
+  greetingName: { type: String, trim: true, maxlength: 40 },
+  // WEEKLY TEST PRODUCTS (utils/testWeek.js). No defaults: missing = Sunday, Thursday, 5 days, 7 days.
+  testWeekStartsOn: { type: Number, min: 0, max: 6, validate: { validator: (v) => v == null || Number.isInteger(v), message: 'Week starts on: a day of the week' } },
+  testBlueDotDay: { type: Number, min: 0, max: 6, validate: { validator: (v) => v == null || Number.isInteger(v), message: 'Blue dot starts on: a day of the week' } },
+  testResultReminderDays: { type: Number, min: 1, max: 60, validate: { validator: (v) => v == null || Number.isInteger(v), message: 'Result reminder after: a whole number of days from 1 to 60' } },
+  testRestoreDays: { type: Number, min: 1, max: 30, validate: { validator: (v) => v == null || Number.isInteger(v), message: 'Restore window: a whole number of days from 1 to 30' } },
+
   // most bundles of the SAME pack in one order (your packs are allowed above maxPerOrder, at most this many of each).
   // No default here (older settings stay as they are): missing = 3 (utils/pricing.js bundleLimit). Whole number 1-20.
   maxBundlesPerPack: { type: Number, min: 1, max: 20, validate: { validator: (v) => v === null || v === undefined || Number.isInteger(v), message: 'Maximum bundles of the same pack: a whole number from 1 to 20' } },

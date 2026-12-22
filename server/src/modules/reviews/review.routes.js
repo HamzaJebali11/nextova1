@@ -8,6 +8,7 @@ import Order from '../orders/order.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { httpError } from '../../utils/httpError.js'
 import { protect } from '../../middleware/auth.js'
+import { isListed, REACHABLE } from '../../utils/visibility.js'
 
 const router = Router()
 
@@ -64,8 +65,9 @@ function publicReview(r) {
 // ---- public ----
 router.get('/latest', asyncHandler(async (req, res) => {
   const items = await Review.find({ status: 'approved' })
-    .sort({ createdAt: -1 }).limit(8).select('-ip').populate('product', 'name slug').lean()
-  res.json(items.map(publicReview))
+    .sort({ createdAt: -1 }).limit(24).select('-ip').populate('product', 'name slug isActive adsOnly lifecycle').lean()
+  // only reviews of products in the shop (a hidden / ads only / archived product is never linked from a list)
+  res.json(items.filter((r) => isListed(r.product)).slice(0, 8).map((r) => publicReview({ ...r, product: { _id: r.product._id, name: r.product.name, slug: r.product.slug } })))
 }))
 
 router.get('/product/:productId', asyncHandler(async (req, res) => {
@@ -93,7 +95,7 @@ router.post('/', submitLimiter, asyncHandler(async (req, res) => {
   const data = createSchema.parse(req.body)
   if (data.website) return res.status(201).json({ message: 'ok' })
 
-  const product = await Product.findOne({ _id: data.productId, isActive: true })
+  const product = await Product.findOne({ _id: data.productId, ...REACHABLE })
   if (!product) throw httpError(404, 'Product not found')
 
   await Review.create({

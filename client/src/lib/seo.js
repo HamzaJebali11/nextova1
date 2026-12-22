@@ -17,7 +17,22 @@ function setTag(attr, key, value) {
   return () => (created ? el.remove() : el.setAttribute('content', prev ?? ''))
 }
 
-export function usePageMeta({ title, description, robots, image, type = 'website' } = {}) {
+// <link rel="canonical">: added (or changed) while the page is open, removed / given back when it closes
+function setCanonical(href) {
+  if (!href) return () => {}
+  let el = document.head.querySelector('link[rel="canonical"]')
+  const created = !el
+  const prev = el?.getAttribute('href')
+  if (!el) {
+    el = document.createElement('link')
+    el.setAttribute('rel', 'canonical')
+    document.head.appendChild(el)
+  }
+  el.setAttribute('href', href)
+  return () => (created ? el.remove() : el.setAttribute('href', prev ?? ''))
+}
+
+export function usePageMeta({ title, description, robots, image, type = 'website', canonical } = {}) {
   useEffect(() => {
     const prevTitle = document.title
     if (title) document.title = title
@@ -30,10 +45,11 @@ export function usePageMeta({ title, description, robots, image, type = 'website
       setTag('property', 'og:type', type),
       setTag('property', 'og:url', window.location.origin + window.location.pathname),
       setTag('property', 'og:image', image),
+      setCanonical(canonical),
     ]
     return () => {
       document.title = prevTitle
       undo.forEach((u) => u())
     }
-  }, [title, description, robots, image, type])
+  }, [title, description, robots, image, type, canonical])
 }

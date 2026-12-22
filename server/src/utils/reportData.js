@@ -3,6 +3,7 @@ import Product from '../modules/products/product.model.js'
 import AdSpend from '../modules/adspend/adspend.model.js'
 import Settings from '../modules/settings/settings.model.js'
 import { lineAddonsCost, lineAddonsTotal } from './addons.js'
+import { archivedLabels } from './visibility.js'
 
 // All dates are Qatar calendar days (UTC+3). Keys are 'YYYY-MM-DD'.
 const OFFSET = 3 * 60 * 60 * 1000
@@ -78,7 +79,7 @@ export async function profitReport(period) {
   // base cost: the cost saved on the order line (the product's base cost when it was ordered);
   // when a line has no cost saved, the product's current base cost is used
   const ids = [...new Set([...delivered, ...failed].flatMap((o) => (o.items || []).map((i) => String(i.product))).concat(ads.map((a) => a.product)).filter((x) => x && x !== 'undefined' && x !== 'null'))]
-  const products = await Product.find({ _id: { $in: ids } }).select('+costPrice name').lean()
+  const products = await Product.find({ _id: { $in: ids } }).select('+costPrice name lifecycle').lean().then(archivedLabels)
   const prod = new Map(products.map((p) => [String(p._id), p]))
 
   const days = {}
@@ -174,7 +175,7 @@ export async function deliveryReport(from, to) {
   const end = keyToStart(addDays(to, 1))
   const orders = await Order.find({ createdAt: { $gte: start, $lt: end } })
     .select('status failure customer.zone items.product items.name attribution utm angle createdAt').lean()
-  const names = new Map((await Product.find({ _id: { $in: [...new Set(orders.flatMap((o) => o.items.map((i) => String(i.product))))].filter((x) => x !== 'undefined') } }).select('name').lean()).map((p) => [String(p._id), p.name?.en]))
+  const names = new Map((await Product.find({ _id: { $in: [...new Set(orders.flatMap((o) => o.items.map((i) => String(i.product))))].filter((x) => x !== 'undefined') } }).select('name lifecycle').lean().then(archivedLabels)).map((p) => [String(p._id), p.name?.en]))
 
   const t = { placed: orders.length, delivered: 0, failed: 0, cancelled: 0, open: 0 }
   const dims = { reason: {}, zone: {}, product: {}, campaign: {}, ad: {}, angle: {} }

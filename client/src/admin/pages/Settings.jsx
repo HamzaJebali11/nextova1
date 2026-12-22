@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowDown, ArrowUp, BadgePercent, Bell, Building2, PackageCheck, Plus, Trash2, CheckCircle2, Megaphone, Radar, Share2, ShieldCheck, Store, Truck,
-  AlertTriangle, FileBarChart, Images, Mail,
+  AlertTriangle, FileBarChart, Images, Mail, CalendarCheck,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { forgetGlobalRestock } from '../useDateRange'
@@ -51,6 +51,11 @@ function Card({ icon: Icon, title, hint, children, className = '' }) {
   )
 }
 
+// an optional whole-number setting: sent only when it has a value (kept inside its range)
+const wholeIn = (s, k, lo, hi) => (s[k] === undefined || s[k] === null || s[k] === ''
+  ? {} : { [k]: Math.min(hi, Math.max(lo, Math.round(Number(s[k])) || lo)) })
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
 // what is sent to the server (same fields as before)
 const payloadOf = (s) => ({
   storeName: s.storeName,
@@ -97,6 +102,12 @@ const payloadOf = (s) => ({
     ? { maxBundlesPerPack: Math.min(20, Math.max(1, Math.round(Number(s.maxBundlesPerPack)) || 3)) } : {}),
   deliveryInfo: { en: s.deliveryInfo?.en || '', ar: s.deliveryInfo?.ar || '' },
   returnsInfo: { en: s.returnsInfo?.en || '', ar: s.returnsInfo?.ar || '' },
+  // Dashboard greeting and weekly test products: sent only when set (or when they were set): older settings are not rewritten
+  ...(typeof s.greetingName === 'string' ? { greetingName: s.greetingName.trim().slice(0, 40) } : {}),
+  ...wholeIn(s, 'testWeekStartsOn', 0, 6),
+  ...wholeIn(s, 'testBlueDotDay', 0, 6),
+  ...wholeIn(s, 'testResultReminderDays', 1, 60),
+  ...wholeIn(s, 'testRestoreDays', 1, 30),
   pixelId: s.pixelId || '',
   clarityId: s.clarityId || '',
   // Insights (Task 6): the defaults are the schema defaults, so opening this page changes nothing
@@ -399,6 +410,31 @@ export default function Settings() {
         {/* Part 4 / 5: per device (not part of "Save settings"): push on this phone + the new order sound */}
         <NotificationsCard />
         <OrderSoundCard />
+
+        <Card icon={CalendarCheck} title="Dashboard greeting and weekly test products"
+          hint="The weekly card asks you to add 3 new products every week and run ads on them. All times are Qatar time.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Greeting name" hint="Used when your admin account has no name. Empty = just “Good morning”.">
+              <input className={inputCls} maxLength={40} value={s.greetingName ?? ''} onChange={(e) => set('greetingName', e.target.value)} data-setting="greetingName" />
+            </Field>
+            <Field label="Week starts on" hint="Default Sunday: the week runs Sunday 00:00 to Saturday 23:59.">
+              <select className={inputCls} value={s.testWeekStartsOn ?? 0} onChange={(e) => set('testWeekStartsOn', Number(e.target.value))} data-setting="testWeekStartsOn">
+                {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+              </select>
+            </Field>
+            <Field label="Blue dot starts on" hint="From this day the dot on the “Tests” pill turns blue while fewer than 3 products have ads running. Default Thursday.">
+              <select className={inputCls} value={s.testBlueDotDay ?? 4} onChange={(e) => set('testBlueDotDay', Number(e.target.value))} data-setting="testBlueDotDay">
+                {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+              </select>
+            </Field>
+            <Field label="Result reminder after (days)" hint="A test product of an earlier week with ads running this long and no result is listed under “Waiting for a result”. Default 5.">
+              <input type="number" min="1" max="60" step="1" inputMode="numeric" className={inputCls} value={s.testResultReminderDays ?? 5} onChange={(e) => set('testResultReminderDays', e.target.value)} data-setting="testResultReminderDays" />
+            </Field>
+            <Field label="Restore window (days)" hint="A product marked “Not winning” can be restored for this many days, then it is deleted (or archived when orders refer to it). Default 7.">
+              <input type="number" min="1" max="30" step="1" inputMode="numeric" className={inputCls} value={s.testRestoreDays ?? 7} onChange={(e) => set('testRestoreDays', e.target.value)} data-setting="testRestoreDays" />
+            </Field>
+          </div>
+        </Card>
 
         <Card icon={ShieldCheck} title="Flagged orders" hint="New orders are checked for: failed before (this phone has failed deliveries), duplicate (same phone in the last 24 hours) and blocked phone. The customer never sees a difference.">
           <label className="flex items-start gap-2 text-sm">

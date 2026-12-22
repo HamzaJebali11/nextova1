@@ -43,7 +43,8 @@ export function buildReceipt(order, { lang = 'en', storeName = 'Nextova', siteUr
   const seen = new Set()
   for (const i of order.items) {
     const slug = i.product?.slug
-    if (i.price > 0 && slug && !seen.has(slug) && links.length < 3) {
+    // no link to a page that is gone or hidden (pending deletion, archived, switched off)
+    if (i.price > 0 && slug && i.product?.isActive !== false && !i.product?.lifecycle && !seen.has(slug) && links.length < 3) {
       seen.add(slug)
       links.push(`${siteUrl}/product/${slug}#reviews`)
     }

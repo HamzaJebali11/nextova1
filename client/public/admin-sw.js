@@ -15,13 +15,13 @@ function setBadge(count) {
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return Promise.resolve()
     if (count > 0 && nav.setAppBadge) return nav.setAppBadge(count).catch(() => {})
     if (count === 0 && nav.clearAppBadge) return nav.clearAppBadge().catch(() => {})
-  } catch (e) { /* badges are optional */ }
+  } catch { /* badges are optional */ }
   return Promise.resolve()
 }
 
 self.addEventListener('push', (event) => {
-  let d = {}
-  try { d = event.data ? event.data.json() : {} } catch (e) { d = {} }
+  let d
+  try { d = event.data ? event.data.json() : {} } catch { d = {} }
   const url = typeof d.url === 'string' && /^\/admin(\/|\?|$)/.test(d.url) ? d.url : '/admin/orders'
   const title = text(d.title, 80, 'Nextova admin')
   const options = {
@@ -44,7 +44,7 @@ self.addEventListener('notificationclick', (event) => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     for (const c of all) {
       if (new URL(c.url).pathname.startsWith('/admin') && 'focus' in c) {
-        try { await c.navigate(target.href) } catch (e) { /* not controlled yet: focus only */ }
+        try { await c.navigate(target.href) } catch { /* not controlled yet: focus only */ }
         return c.focus()
       }
     }

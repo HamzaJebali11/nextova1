@@ -2,6 +2,7 @@ import Product from '../modules/products/product.model.js'
 import Settings from '../modules/settings/settings.model.js'
 import { bestSellerIds } from './bestSellers.js'
 import { hasOptionTypes, isOn, priceRange } from './options.js'
+import { LISTED } from './visibility.js'
 
 // Home page hero card (Step 39). READ ONLY: never writes the settings or a product.
 // Only visible (isActive) products that can really be bought now: a product with option types needs a
@@ -36,7 +37,7 @@ function view(p, best) {
 }
 
 async function auto(best) {
-  const list = (await Product.find({ isActive: true, stock: { $gt: 0 } }).sort({ createdAt: -1 }).limit(200).select(FIELDS).lean()).filter(inStock)
+  const list = (await Product.find({ ...LISTED, stock: { $gt: 0 } }).sort({ createdAt: -1 }).limit(200).select(FIELDS).lean()).filter(inStock)
   const top = list.filter((p) => best.has(String(p._id))).sort((a, b) => (b.soldCount || 0) - (a.soldCount || 0))
   const rest = list.filter((p) => !best.has(String(p._id))) // newest first
   return [...top, ...rest].slice(0, MAX)
@@ -49,7 +50,7 @@ export async function heroProducts() {
   let list = []
   if (s?.hero?.mode === 'manual' && s.hero.products?.length) {
     const ids = s.hero.products.map(String)
-    const found = await Product.find({ _id: { $in: ids }, isActive: true }).select(FIELDS).lean()
+    const found = await Product.find({ _id: { $in: ids }, ...LISTED }).select(FIELDS).lean()
     const byId = new Map(found.map((p) => [String(p._id), p]))
     list = ids.map((id) => byId.get(id)).filter((p) => p && inStock(p)).slice(0, MAX)
   }

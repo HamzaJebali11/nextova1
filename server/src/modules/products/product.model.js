@@ -168,6 +168,26 @@ const productSchema = new mongoose.Schema({
   },
 
   isActive: { type: Boolean, default: true, index: true },
+  // "Hidden (ads only)": the page opens from its direct link (Meta ads) and can be ordered, but the product is in no
+  // list, search or sitemap and the page says noindex (utils/visibility.js). No default: older products have no field.
+  adsOnly: Boolean,
+  // WEEKLY TEST PRODUCTS (utils/testWeek.js). All optional, no defaults: older products have none of them and are
+  // never rewritten. Hidden from customers (select: false) and changed only by the /test-products routes.
+  isTest: { type: Boolean, select: false },
+  testWeekStart: { type: Date, select: false },   // the moment (Qatar midnight) the week it was added starts
+  testAddedAt: { type: Date, select: false },     // when it took its slot (oldest first)
+  adsRunning: { type: Boolean, select: false },
+  adsRunningAt: { type: Date, select: false },
+  testResult: { type: String, enum: ['win', 'lose'], select: false },
+  testResultAt: { type: Date, select: false },
+  testResultBy: { type: String, maxlength: 120, select: false }, // the admin who confirmed it (audit log)
+  prevVisibility: { type: String, enum: ['visible', 'ads', 'hidden'], select: false }, // given back by Undo / Restore
+  // "Not winning": pending_delete (hidden, restorable until deleteAfter), deleting (the cleanup is working on it),
+  // archived (kept for ever, hidden, because orders / reviews / ... refer to it). No field = a normal product.
+  lifecycle: { type: String, enum: ['pending_delete', 'deleting', 'archived'] },
+  deleteAfter: Date,
+  deletingAt: Date,
+  archivedAt: Date,
   isFeatured: { type: Boolean, default: false },
   soldCount: { type: Number, default: 0 },
   // "Best seller" chip: auto = top sellers of the last 30 days (see utils/bestSellers.js), or always / never
@@ -180,5 +200,9 @@ const productSchema = new mongoose.Schema({
 }, { timestamps: true })
 
 productSchema.index({ 'name.en': 'text', 'name.ar': 'text', tags: 'text' })
+// weekly test card: this week's slots, the "waiting for a result" list and the history (sparse: only test products)
+productSchema.index({ isTest: 1, testWeekStart: 1, adsRunning: 1 }, { partialFilterExpression: { isTest: true } })
+// the cleanup of "Not winning" products whose restore window has ended
+productSchema.index({ lifecycle: 1, deleteAfter: 1 }, { partialFilterExpression: { lifecycle: { $exists: true } } })
 
 export default mongoose.model('Product', productSchema)

@@ -3,18 +3,20 @@ import Product from '../products/product.model.js'
 import Category from '../categories/category.model.js'
 import Page from '../pages/page.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
+import { LISTED, onVisibilityChange } from '../../utils/visibility.js'
 
 // Public sitemap for search engines: /api/v1/sitemap.xml (listed in the website's robots.txt).
 // Website address: SITE_URL, else the first address in CLIENT_URL.
 const router = Router()
 const esc = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]))
 let cache = { at: 0, xml: '' }
+onVisibilityChange(() => { cache = { at: 0, xml: '' } }) // a product shown / hidden: rebuilt on the next request
 
 router.get('/', asyncHandler(async (req, res) => {
   if (Date.now() - cache.at > 60 * 60 * 1000) {
     const site = (process.env.SITE_URL || (process.env.CLIENT_URL || '').split(',')[0] || '').trim().replace(/\/+$/, '')
     const [products, categories, pages] = await Promise.all([
-      Product.find({ isActive: true }).select('slug updatedAt').lean(),
+      Product.find({ ...LISTED }).select('slug updatedAt').lean(), // never hidden (ads only), pending or archived ones
       Category.find({ isActive: true }).select('slug updatedAt').lean(),
       Page.find({ isActive: true }).select('slug updatedAt').lean(),
     ])

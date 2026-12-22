@@ -44,6 +44,10 @@ const blank = {
   combos: {}, // numbers per combination name
   tags: '',
   isActive: true,
+  // a NEW product: "New test product" ON and "Hidden (ads only)" (both changeable)
+  visibility: 'ads',
+  testProduct: true,
+  visTouched: false,
   isFeatured: false,
   bestSeller: 'auto',
   faqs: [],
@@ -109,6 +113,10 @@ function toForm(p) {
     ...optionsToForm(p),
     tags: (p.tags || []).join(', '),
     isActive: p.isActive ?? true,
+    // Visible / Hidden (ads only) / Hidden; pending deletion and archived are shown, not chosen
+    visibility: p.lifecycle === 'archived' ? 'archived' : p.lifecycle ? 'pending' : p.isActive === false ? 'hidden' : p.adsOnly === true ? 'ads' : 'visible',
+    testProduct: p.isTest === true,
+    visTouched: true,
     isFeatured: p.isFeatured ?? false,
     bestSeller: p.bestSeller || 'auto',
     faqs: (p.faqs || []).map((x) => ({
@@ -257,6 +265,7 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
       return
     }
 
+    const locked = f.visibility === 'pending' || f.visibility === 'archived'
     const payload = {
       name: f.name,
       description: f.description,
@@ -288,7 +297,15 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
       // only sent when the product has (or had) option types: older products are saved exactly as before
       ...(grouped || product?.optionTypes?.length ? { optionTypes: grouped ? opts.optionTypes : [] } : {}),
       tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean),
-      isActive: f.isActive,
+      // visibility: Visible = isActive true; Hidden (ads only) = isActive true + adsOnly true; Hidden = isActive false.
+      // Pending deletion / archived: not sent (the server keeps them hidden; Restore is on the Dashboard).
+      ...(locked ? {} : {
+        isActive: f.visibility !== 'hidden',
+        // adsOnly only when chosen, or to switch it off on a product that had it: other products are saved as before
+        ...(f.visibility === 'ads' ? { adsOnly: true } : product?.adsOnly !== undefined ? { adsOnly: false } : {}),
+      }),
+      // "New test product": always sent for a new product; when editing, only when you changed it
+      ...(!product ? { testProduct: f.testProduct } : f.testProduct !== (product.isTest === true) ? { testProduct: f.testProduct } : {}),
       isFeatured: f.isFeatured,
       bestSeller: f.bestSeller,
       faqs: f.faqs.filter((x) => x.q.en.trim() && x.a.en.trim()),
@@ -320,6 +337,9 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
 
   const grouped = f.optionTypes.length > 0
   const hasVariants = f.variants.length > 0 || grouped
+  // "Not winning" products (pending deletion, archived): their visibility and test switch are not edited here
+  const lockedNow = f.visibility === 'pending' || f.visibility === 'archived'
+  const testDecided = !!product?.testResult || lockedNow
   // stock of every option (combinations: from the Options table)
   const variantStock = grouped
     ? Object.entries(f.combos).filter(([k]) => optionsPayload(f).variants.some((v) => v.name === k)).reduce((s, [, c]) => s + (Number(c.stock) || 0), 0)
@@ -555,10 +575,52 @@ export default function ProductForm({ product, categories, onClose, onSaved }) {
               <input className={inputCls} value={f.tags} onChange={(e) => set('tags', e.target.value)} />
             </Field>
             <div className="flex flex-col justify-end gap-2 text-sm">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={f.isActive} onChange={(e) => set('isActive', e.target.checked)} /> Visible in the store</label>
+              <fieldset className="rounded-xl border p-3" data-visibility-box>
+                <legend className="px-1 text-xs font-semibold text-gray-600">Visibility</legend>
+                {lockedNow ? (
+                  <p className="text-sm text-gray-600" data-visibility-locked>
+                    {f.visibility === 'archived' ? 'Archived: hidden for good, kept for old orders and reports.' : 'Pending deletion: hidden. Restore it on the Dashboard (weekly test card) if this was a mistake.'}
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Visibility">
+                    {[
+                      ['visible', 'Visible in the store', 'In the shop, categories, search and Google.'],
+                      ['ads', 'Hidden (ads only)', 'Opens from its link (your ads) and can be ordered. Not in the shop, search or Google.'],
+                      ['hidden', 'Hidden', 'Nobody can open or order it.'],
+                    ].map(([v, label, help]) => (
+                      <label key={v} className="flex cursor-pointer items-start gap-2" data-visibility-option={v}>
+                        <input type="radio" name="nx-visibility" className="mt-1" checked={f.visibility === v}
+                          onChange={() => setF((s) => ({ ...s, visibility: v, visTouched: true }))} />
+                        <span><span className="font-medium">{label}</span><span className="block text-xs text-gray-500">{help}</span></span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
+              {/* directly under the Visibility box: the weekly test switch */}
+              <div className="flex items-start justify-between gap-3 rounded-xl border p-3" data-test-switch-box>
+                <span>
+                  <span className="block font-medium" id="nx-test-switch-label">New test product</span>
+                  <span className="block text-xs text-gray-500">
+                    {testDecided && f.testProduct ? 'This test has a result, so it stays a test product.' : "Counts as one of this week's 3 test products."}
+                  </span>
+                </span>
+                <button type="button" role="switch" aria-checked={f.testProduct} aria-labelledby="nx-test-switch-label" data-test-switch
+                  disabled={testDecided && f.testProduct}
+                  onClick={() => setF((s) => ({
+                    ...s, testProduct: !s.testProduct,
+                    // a new product follows the switch until you choose a visibility yourself
+                    ...(!product && !s.visTouched ? { visibility: s.testProduct ? 'visible' : 'ads' } : {}),
+                  }))}
+                  className="grid h-11 w-14 shrink-0 place-items-center disabled:opacity-50">
+                  <span className={`relative h-6 w-11 rounded-full transition-colors duration-150 ${f.testProduct ? 'bg-[#2563EB]' : 'bg-gray-300'}`}>
+                    <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all duration-150 ${f.testProduct ? 'start-[1.375rem]' : 'start-0.5'}`} />
+                  </span>
+                </button>
+              </div>
               <label className="flex items-center gap-2"><input type="checkbox" checked={f.isFeatured} onChange={(e) => set('isFeatured', e.target.checked)} /> Featured on the home page</label>
               <label className="flex flex-wrap items-center gap-2">“Best seller” chip
-                <select value={f.bestSeller} onChange={(e) => set('bestSeller', e.target.value)} className="rounded-lg border bg-white px-2 py-1 text-sm">
+                <select value={f.bestSeller} onChange={(e) => set('bestSeller', e.target.value)} className="min-w-0 max-w-full rounded-lg border bg-white px-2 py-1 text-sm">
                   <option value="auto">Auto (top 5 by units sold in 30 days, at least 5 units)</option>
                   <option value="always">Always show</option>
                   <option value="never">Never show</option>

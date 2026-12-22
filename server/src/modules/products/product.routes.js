@@ -19,6 +19,8 @@ import { heroProducts } from '../../utils/heroProducts.js'
 import { batchReport } from '../../utils/batch.js'
 import { addonsProblem } from '../../utils/addons.js'
 import { optionPacksProblem, bundleOnlyProblem, bundlesProblem, cheapestBundle, MAX_BUNDLE_DESC } from '../../utils/pricing.js'
+import { LISTED, REACHABLE, isListed, isReachable, visibilityChanged } from '../../utils/visibility.js'
+import { attach, detach, TEST_FIELDS } from '../testproducts/testProducts.js'
 
 // the add-ons as they are saved (only the known fields; an existing add-on keeps its id, so carts keep working)
 const optText = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : undefined)
@@ -60,7 +62,7 @@ const SORTS = {
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // admin view of a product: private cost fields + the real cost per unit (base cost + ads per unit)
-const PRIVATE = '+costPrice +unitsPurchased +batchPurchasedOn +variants.cost +addons.cost'
+const PRIVATE = `+costPrice +unitsPurchased +batchPurchasedOn +variants.cost +addons.cost ${TEST_FIELDS}`
 async function adminView(id) {
   const [p, ads] = await Promise.all([
     Product.findById(id).select(PRIVATE).populate('category', 'name slug').lean(),
@@ -78,7 +80,7 @@ router.get('/', asyncHandler(async (req, res) => {
   const maxPrice = one(req.query.maxPrice), onSale = one(req.query.onSale), inStock = one(req.query.inStock)
   const featured = one(req.query.featured), sort = one(req.query.sort) || 'newest'
   const page = one(req.query.page) || 1, limit = one(req.query.limit) || 12
-  const filter = { isActive: true }
+  const filter = { ...LISTED } // shop, categories, home sections: listed products only (utils/visibility.js)
 
   // search: names EN/AR, category, tags, SKU, Arabic letter variants and small typos (utils/search.js)
   let ranked = null
@@ -166,7 +168,7 @@ router.get('/:slug/proof', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'public, max-age=300')
     return res.json(hit.data)
   }
-  const product = await Product.findOne({ slug, isActive: true }).select('_id').lean()
+  const product = await Product.findOne({ slug, ...REACHABLE }).select('_id').lean()
   if (!product) return res.status(404).json({ message: 'Product not found' })
 
   const [bought, viewers, reviews, settings] = await Promise.all([
@@ -227,7 +229,7 @@ router.get('/search', asyncHandler(async (req, res) => {
   const found = q.trim() ? (await searchProducts(q)).slice(0, limit).map((r) => view(r.product)) : []
   let popular = []
   if (found.length === 0) {
-    popular = (await Product.find({ isActive: true, stock: { $gt: 0 } }).sort({ soldCount: -1 }).limit(limit)
+    popular = (await Product.find({ ...LISTED, stock: { $gt: 0 } }).sort({ soldCount: -1 }).limit(limit)
       .select('name slug price bundleOnly compareAtPrice images stock ratingAvg ratingCount optionTypes variants.price variants.enabled').lean()).map(view)
   }
   res.set('Cache-Control', 'public, max-age=60')
@@ -237,33 +239,39 @@ router.get('/search', asyncHandler(async (req, res) => {
 // public: ids of the products that show the "Best seller" chip (cached one hour)
 router.get('/best-sellers', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'public, max-age=600')
-  res.json([...(await bestSellerIds())])
+  // only listed products: the id of a hidden (ads only) product is never shown in a public list
+  const ids = [...(await bestSellerIds())]
+  res.json(ids.length ? (await Product.find({ _id: { $in: ids }, ...LISTED }).distinct('_id')).map(String) : [])
 }))
 
 // public: single product + related products + the free gift (only if it is available)
 router.get('/:slug', asyncHandler(async (req, res) => {
-  const product = await Product.findOne({ slug: req.params.slug, isActive: true })
+  // a direct link opens Visible and Hidden (ads only) products; hidden, pending deletion and archived ones: not found
+  const product = await Product.findOne({ slug: req.params.slug, ...REACHABLE })
     .populate('category', 'name slug')
-    .populate('freeGift.product', 'name images slug stock isActive variants')
+    .populate('freeGift.product', 'name images slug stock isActive adsOnly lifecycle variants')
     .lean()
   if (!product) return res.status(404).json({ message: 'Product not found' })
+  // Hidden (ads only): search engines must not index it (the page also sets meta robots noindex + a canonical link)
+  if (product.adsOnly === true) res.set('X-Robots-Tag', 'noindex, nofollow')
 
   const g = product.freeGift
   let gift = null
-  if (g?.enabled && g.product && g.product.isActive && g.product.stock > 0 && !g.product.variants?.length) {
+  if (g?.enabled && g.product && isReachable(g.product) && g.product.stock > 0 && !g.product.variants?.length) {
     gift = {
       minQty: g.minQty || 1,
       qty: g.qty || 1,
       name: g.product.name,
       image: g.product.images?.[0]?.url,
-      slug: g.product.slug,
+      // a gift that is not in the shop (ads only) is still given, but without a link to its page
+      ...(isListed(g.product) ? { slug: g.product.slug } : {}),
     }
   }
   product.gift = gift
   delete product.freeGift
 
   const related = await Product.find({
-    isActive: true, _id: { $ne: product._id }, category: product.category?._id,
+    ...LISTED, _id: { $ne: product._id }, category: product.category?._id,
   }).select('-faqs -comparison -descriptionImages').limit(4).lean()
   res.json({ product: await markBestSellers(product), related: await markBestSellers(related) })
 }))
@@ -378,7 +386,19 @@ function maxBundlesProblem(body) {
 }
 
 // fields the product form never sends: an operator ($set, $inc…), a dotted path or a counter in the body is dropped
-const NEVER = new Set(['_id', '__v', 'createdAt', 'updatedAt', 'soldCount', 'ratingAvg', 'ratingCount'])
+// the weekly test fields are changed only by the /test-products routes (and testProduct below), never by the form body
+const NEVER = new Set(['_id', '__v', 'createdAt', 'updatedAt', 'soldCount', 'ratingAvg', 'ratingCount',
+  'isTest', 'testWeekStart', 'testAddedAt', 'adsRunning', 'adsRunningAt', 'testResult', 'testResultAt', 'testResultBy',
+  'prevVisibility', 'lifecycle', 'deleteAfter', 'deletingAt', 'archivedAt', 'testProduct'])
+
+// visibility from the form: isActive true / false and adsOnly true / false / null ("Hidden (ads only)"); the switch
+// "New test product" (testProduct true / false). Anything else is refused.
+function visibilityProblem(body) {
+  if (body.isActive !== undefined && typeof body.isActive !== 'boolean') return 'Visibility: not valid'
+  if (body.adsOnly !== undefined && body.adsOnly !== null && typeof body.adsOnly !== 'boolean') return 'Visibility: not valid'
+  if (body.testProduct !== undefined && typeof body.testProduct !== 'boolean') return 'New test product: not valid'
+  return null
+}
 function cleanBody(body, bundleOnly = false) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(400, 'Invalid product')
   const out = {}
@@ -392,34 +412,49 @@ router.post('/', protect, asyncHandler(async (req, res) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) throw httpError(400, 'Invalid product')
   const bundleOnly = req.body.bundleOnly === true
   const bad = variantsProblem(req.body, bundleOnly) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
-    || bundleRules(req.body, null) || maxBundlesProblem(req.body)
+    || bundleRules(req.body, null) || maxBundlesProblem(req.body) || visibilityProblem(req.body)
   if (bad) throw httpError(400, bad)
+  const testProduct = req.body.testProduct === true
   const body = cleanBody(req.body, bundleOnly)
+  if (body.adsOnly !== true) delete body.adsOnly // no field on a normal new product (as before)
   const slug = await uniqueSlug(Product, body.slug || body.name?.en)
   if (Array.isArray(body.addons)) body.addons = body.addons.length ? cleanAddons(body.addons) : undefined
   else delete body.addons
   const doc = await Product.create({ ...body, slug })
-  invalidateSearch(); refreshBestSellers()
+  // "New test product" switch ON: one of this week's test products (week start and time set by the server)
+  if (testProduct) await attach(String(doc._id))
+  invalidateSearch(); refreshBestSellers(); visibilityChanged()
   res.status(201).json(await adminView(doc._id))
 }))
 
 router.put('/:id', protect, asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Product not found' })
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) throw httpError(400, 'Invalid product')
-  const current = await Product.findById(req.params.id).select('bundleOnly packs variants').lean()
+  const current = await Product.findById(req.params.id).select('bundleOnly packs variants lifecycle adsOnly +isTest').lean()
   if (!current) return res.status(404).json({ message: 'Product not found' })
   const bundleOnly = req.body.bundleOnly !== undefined ? req.body.bundleOnly === true : current.bundleOnly === true
   const bad = variantsProblem(req.body, bundleOnly) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
-    || bundleRules(req.body, current) || maxBundlesProblem(req.body)
+    || bundleRules(req.body, current) || maxBundlesProblem(req.body) || visibilityProblem(req.body)
   if (bad) throw httpError(400, bad)
+  const testProduct = req.body.testProduct
   const update = cleanBody(req.body, bundleOnly)
+  // pending deletion / archived: hidden whatever the body says (Restore on the Dashboard gives the visibility back)
+  if (current.lifecycle) { delete update.isActive; delete update.adsOnly }
+  // adsOnly: null clears it; false on a product that never had it is not written (older products stay as they are)
+  if (update.adsOnly === null || (update.adsOnly === false && current.adsOnly === undefined)) {
+    if (update.adsOnly === null) update.$unset = { adsOnly: 1 }
+    delete update.adsOnly
+  }
+  // the "New test product" switch: ON makes it one of this week's test products, OFF (a mistake) only while no result
+  if (testProduct === true && !current.isTest) await attach(String(current._id))
+  if (testProduct === false && current.isTest) await detach(String(current._id))
   // add-ons are only sent by the form when the product has (or had) some: other products are saved as before
   if (Array.isArray(update.addons)) update.addons = cleanAddons(update.addons)
   else delete update.addons
   if (update.slug) update.slug = await uniqueSlug(Product, update.slug, req.params.id)
   const doc = await Product.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after', runValidators: true })
   if (!doc) return res.status(404).json({ message: 'Product not found' })
-  invalidateSearch(); refreshBestSellers()
+  invalidateSearch(); refreshBestSellers(); visibilityChanged()
   res.json(await adminView(doc._id))
 }))
 
@@ -433,7 +468,7 @@ router.patch('/:id/stock', protect, asyncHandler(async (req, res) => {
 router.delete('/:id', protect, asyncHandler(async (req, res) => {
   const doc = await Product.findByIdAndDelete(req.params.id)
   if (!doc) return res.status(404).json({ message: 'Product not found' })
-  invalidateSearch(); refreshBestSellers()
+  invalidateSearch(); refreshBestSellers(); visibilityChanged()
   res.json({ message: 'Deleted' })
 }))
 

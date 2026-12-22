@@ -8,6 +8,7 @@ import { conversionData } from '../utils/conversion.js'
 import { sendEmail, esc } from '../utils/email.js'
 import { checkAlerts, dailySummary } from '../modules/insights/alerts.js'
 import { alertOnce, recordError } from '../utils/errorLog.js'
+import { cleanupDue } from '../modules/testproducts/testProducts.js'
 
 // A simple check every 5 minutes (no package needed). Every job writes a JobRun record first, so after a
 // restart or with two server copies nothing is sent twice:
@@ -51,6 +52,9 @@ export async function tick() {
 
   // Insights (Task 6c): alerts in the admin (and by e-mail when switched on) and the daily summary; each does
   // nothing when it is switched off
+  // weekly test products marked "Not winning" whose restore window ended: archived or deleted (safe to run twice)
+  await cleanupDue().catch((e) => recordError({ source: 'server', message: `Test cleanup: ${e.message}`, route: 'scheduler' }))
+
   if (s.insights?.alertsOn !== false) await checkAlerts(s)
   if (s.insights?.dailySummary) await dailySummary(s)
 

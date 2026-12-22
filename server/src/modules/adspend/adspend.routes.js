@@ -9,6 +9,7 @@ import { protect } from '../../middleware/auth.js'
 import { realCostMap, lineCost } from '../../utils/realCost.js'
 import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
 import { parseRange, rangeInfo, startOf, lastDays } from '../../utils/dateRange.js'
+import { archivedLabels } from '../../utils/visibility.js'
 
 const router = Router()
 router.use(protect)
@@ -89,7 +90,7 @@ async function byProduct(from, today) {
   }
   const ids = [...new Set([...Object.keys(spend), ...Object.keys(byProduct)])].filter((id) => mongoose.isValidObjectId(id))
   const [names, costs] = await Promise.all([
-    Product.find({ _id: { $in: ids } }).select('name').lean(),
+    Product.find({ _id: { $in: ids } }).select('name lifecycle').lean().then(archivedLabels),
     realCostMap(ids),
   ])
   const nameOf = Object.fromEntries(names.map((p) => [String(p._id), p.name?.en]))

@@ -556,13 +556,16 @@ function ProductView({ product }) {
   const headline = (angle && pick(angle.headline)) || pick(product.name)
   const subline = (angle && pick(angle.subheadline)) || benefit
 
-  // title, description and share picture; angle pages are variants of the same product page: noindex
+  // title, description and share picture; angle pages are variants of the same product page: noindex.
+  // Hidden (ads only): the page works from its link (ads) but search engines must not index it (the API also sends
+  // X-Robots-Tag); the canonical link is the plain product address (no ad parameters).
   usePageMeta({
     title: `${pick(product.name)} | ${settings.storeName || 'Nextova'}`,
     description: shortText || pick(product.benefit),
     image: product.images?.[0]?.url ? optimizeImg(product.images[0].url, 1200) : undefined,
-    robots: angle ? 'noindex' : undefined,
+    robots: product.adsOnly === true ? 'noindex, nofollow' : angle ? 'noindex' : undefined,
     type: 'product',
+    canonical: `${window.location.origin}/product/${encodeURIComponent(product.slug)}`,
   })
 
   // the sticky order bar (all screen sizes) shows whenever the main Order now button is NOT on screen

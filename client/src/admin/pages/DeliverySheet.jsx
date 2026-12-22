@@ -7,7 +7,7 @@ import { openPrint } from '../../lib/print'
 import { api } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { addressParts } from '../../lib/address'
-import { money, fmtDate, statusInfo } from '../../lib/constants'
+import { money, fmtDate, statusInfo, lineName } from '../../lib/constants'
 import { isOverdue, productsToPrepare, routeSort, zoneKey } from '../../lib/deliveryRoute'
 import { locationMessage } from '../../lib/messages'
 import StatusBadge from '../components/StatusBadge'
@@ -21,7 +21,7 @@ import { FilterMenu, ProductPicker } from '../components/FilterMenu'
 const OPEN = ['new', 'confirmed', 'processing', 'out_for_delivery']
 const sum = (list) => list.reduce((total, o) => total + (Number(o.total) || 0), 0)
 const itemsText = (o) =>
-  (o.items || []).flatMap((i) => [`${i.qty} × ${i.name}${i.variantName ? ` (${i.variantName})` : ''}${i.price === 0 && !/free gift/.test(i.name) ? ' (free gift)' : ''}`, ...packLines(i).map((text) => ({ text, bold: true }))])
+  (o.items || []).flatMap((i) => [`${i.qty} × ${lineName(i)}${i.variantName ? ` (${i.variantName})` : ''}${i.price === 0 && !/free gift/.test(i.name) ? ' (free gift)' : ''}`, ...packLines(i).map((text) => ({ text, bold: true }))])
 
 function mapLink(order) {
   if (order.location?.url) return order.location.url

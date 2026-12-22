@@ -16,6 +16,7 @@ const limiter = rateLimit({
 })
 
 import { qatarPhoneField } from '../../utils/phone.js'
+import { REACHABLE } from '../../utils/visibility.js'
 
 const schema = z.object({
   productId: z.string().length(24),
@@ -30,7 +31,7 @@ router.post('/', limiter, asyncHandler(async (req, res) => {
   const data = schema.parse(req.body)
   if (data.website) return res.status(201).json({ ok: true })
 
-  const product = await Product.findOne({ _id: data.productId, isActive: true }).select('stock variants').lean()
+  const product = await Product.findOne({ _id: data.productId, ...REACHABLE }).select('stock variants').lean()
   if (!product) throw httpError(404, 'Product not found')
 
   const stock = data.variantName

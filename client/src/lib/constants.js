@@ -30,3 +30,6 @@ export const money = (n) => {
 export const fmtDate = (d) =>
   new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 export const fmtDay = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : '–')
+
+// an order line's saved name; a product archived after a "Not winning" test shows "(archived)" (admin only)
+export const lineName = (i) => `${i?.name || ''}${i?.product?.lifecycle === 'archived' ? ' (archived)' : ''}`

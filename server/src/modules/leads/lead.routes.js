@@ -17,6 +17,7 @@ const limiter = rateLimit({
 })
 
 import { qatarPhoneField } from '../../utils/phone.js'
+import { REACHABLE } from '../../utils/visibility.js'
 
 const schema = z.object({
   phone: qatarPhoneField(),
@@ -47,7 +48,7 @@ router.post('/', limiter, asyncHandler(async (req, res) => {
   if (data.website) return res.status(204).end()
 
   // product names come from the database, never from the browser
-  const products = await Product.find({ _id: { $in: data.items.map((i) => i.productId) }, isActive: true })
+  const products = await Product.find({ _id: { $in: data.items.map((i) => i.productId) }, ...REACHABLE })
     .select('name').lean()
   const nameOf = Object.fromEntries(products.map((p) => [String(p._id), p.name.en]))
   const items = data.items

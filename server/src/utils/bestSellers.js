@@ -1,5 +1,6 @@
 import Order from '../modules/orders/order.model.js'
 import Product from '../modules/products/product.model.js'
+import { onVisibilityChange } from './visibility.js'
 
 // "Best seller" (automatic): the top products by REAL units sold in the last 30 days
 // (paid order lines of orders that are not cancelled or failed; free gifts not counted),
@@ -39,6 +40,7 @@ export async function bestSellerIds() {
   return running
 }
 export function refreshBestSellers() { cached.at = 0 }
+onVisibilityChange(refreshBestSellers)
 
 // adds isBestSeller to products (or a single product)
 export async function markBestSellers(list) {

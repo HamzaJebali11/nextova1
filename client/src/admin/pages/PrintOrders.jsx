@@ -4,6 +4,7 @@ import { api } from '../../lib/api'
 import { addressParts } from '../../lib/address'
 import { packLines } from '../../lib/addonChoice'
 import { routeSort } from '../../lib/deliveryRoute'
+import { lineName } from '../../lib/constants'
 
 // Printable packing slips (A4, 2 per page) and labels (100 x 150 mm, or A4 with 4 per page).
 // Opened in a new tab from Orders / Delivery sheet; black and white; same order as the Delivery sheet
@@ -12,7 +13,7 @@ const money = (n) => `QAR ${Number(n || 0).toLocaleString('en-US', { maximumFrac
 const day = (d) => new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Qatar' })
 const lines = (o) => (o.items || []).flatMap((i) => [{
   qty: i.qty,
-  text: `${i.name}${i.variantName ? ` (${i.variantName})` : ''}`,
+  text: `${lineName(i)}${i.variantName ? ` (${i.variantName})` : ''}`,
   gift: i.price === 0,
 }, ...packLines(i).map((text) => ({ qty: '', text, gift: false, bold: true }))])
 const units = (o) => (o.items || []).reduce((n, i) => n + (i.qty || 0), 0)
