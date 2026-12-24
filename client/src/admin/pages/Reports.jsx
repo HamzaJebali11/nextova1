@@ -11,6 +11,7 @@ import { RangeHeader } from '../components/DateRange'
 import { useDateRange, rangeLabelText } from '../useDateRange'
 import { bucketize, daysIn, rangeText } from '../dateRange'
 import BatchSection from '../components/BatchSection'
+import AreaReport from '../components/AreaReport'
 import { btn } from '../components/listStyles'
 
 // Qatar calendar helpers
@@ -358,7 +359,7 @@ export default function Reports() {
             className={`-mb-px border-b-2 px-4 py-2 text-sm font-semibold ${tab === k ? 'border-ink text-ink' : 'border-transparent text-gray-500 hover:text-ink'}`}>{l}</button>
         ))}
       </div>
-      {tab === 'profit' ? <ProfitTab r={r} /> : <DeliveryTab r={r} />}
+      {tab === 'profit' ? <ProfitTab r={r} /> : <><DeliveryTab r={r} /><AreaReport r={r} /></>}
     </div>
   )
 }

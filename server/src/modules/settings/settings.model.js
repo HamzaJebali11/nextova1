@@ -11,6 +11,16 @@ const settingsSchema = new mongoose.Schema({
   whatsappNumber: String,
   deliveryFee: { type: Number, default: 0 },
   freeDeliveryThreshold: { type: Number, default: 0 },
+  // DELIVERY AREAS (config/areas.js): only the areas you changed in Settings › Delivery areas. No default: missing =
+  // every area on, at the delivery fee above. fee empty = the delivery fee above.
+  areaSettings: {
+    type: [new mongoose.Schema({
+      key: { type: String, required: true, maxlength: 60 },
+      enabled: { type: Boolean, default: true },
+      fee: { type: Number, min: 0, max: 10000 },
+    }, { _id: false })],
+    default: undefined,
+  },
   shippingCostPerOrder: { type: Number, default: 0 },
   salesPopup: { type: Boolean, default: true },
   // the "before you leave" percentage offer (off until you switch it on)
@@ -54,6 +64,10 @@ const settingsSchema = new mongoose.Schema({
   testWeekStartsOn: { type: Number, min: 0, max: 6, validate: { validator: (v) => v == null || Number.isInteger(v), message: 'Week starts on: a day of the week' } },
   testBlueDotDay: { type: Number, min: 0, max: 6, validate: { validator: (v) => v == null || Number.isInteger(v), message: 'Blue dot starts on: a day of the week' } },
   testResultReminderDays: { type: Number, min: 1, max: 60, validate: { validator: (v) => v == null || Number.isInteger(v), message: 'Result reminder after: a whole number of days from 1 to 60' } },
+  // WEEKLY AD SPEND REMINDER (modules/adspend/weekly.js). No defaults: missing = off / not snoozed.
+  adSpendRemindFrom: Date,   // the first week that can be due (set once, on the first visit: older weeks are never listed)
+  adSpendSnoozeUntil: Date,  // "Remind me tomorrow": not due before this moment (tomorrow 00:00 Qatar time)
+  adSpendPush: Boolean,      // Sunday 10:00 (Qatar) phone reminder while ad spend is due (needs web push)
   testRestoreDays: { type: Number, min: 1, max: 30, validate: { validator: (v) => v == null || Number.isInteger(v), message: 'Restore window: a whole number of days from 1 to 30' } },
 
   // most bundles of the SAME pack in one order (your packs are allowed above maxPerOrder, at most this many of each).

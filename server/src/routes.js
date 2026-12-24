@@ -28,12 +28,13 @@ import { clearChartsCache } from './modules/analytics/charts.js'
 import systemRoutes from './modules/system/system.routes.js'
 import pushRoutes from './modules/push/push.routes.js'
 import testProductRoutes from './modules/testproducts/testProducts.routes.js'
+import areaRoutes from './modules/areas/areas.routes.js'
 const router = Router()
 
 // numbers cache (Dashboard, charts, Insights, Business health: 45 s) is emptied after every successful change to what
 // the numbers are made of (an order placed or confirmed, a product or its cost, ad spend, settings), so the admin never
 // sees numbers older than its own last action. Visitor traffic (heartbeats, visits, unfinished orders) does not clear it.
-const NUMBERS_FROM = /^\/(orders|manual-orders|products|adspend|settings|customers)(\/|$)/
+const NUMBERS_FROM = /^\/(orders|manual-orders|products|adspend|settings|customers|areas)(\/|$)/
 router.use((req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && NUMBERS_FROM.test(req.path)) {
     res.on('finish', () => { if (res.statusCode < 400) clearChartsCache() })
@@ -47,6 +48,7 @@ router.use('/products', productRoutes)
 router.use('/orders', orderRoutes)
 router.use('/manual-orders', manualOrderRoutes)
 router.use('/settings', settingsRoutes)
+router.use('/areas', areaRoutes)
 router.use('/uploads', uploadRoutes)
 router.use('/reviews', reviewRoutes)
 router.use('/adspend', adSpendRoutes)

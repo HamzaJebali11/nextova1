@@ -127,10 +127,12 @@ export function giftPieces(allQty, giftOf) {
   return gifts
 }
 
-// delivery fee: free from the threshold (after the discount, add-ons included), else the store's fee
-export function deliveryFeeFor(settings, afterDiscount, addonsTotal) {
+// delivery fee: free from the threshold (after the discount, add-ons included), else the store's fee, or the fee of the
+// customer's area when one is given (areaFee: Settings › Delivery areas, decided by the server; missing = the store's fee)
+export function deliveryFeeFor(settings, afterDiscount, addonsTotal, areaFee) {
   const freeFrom = Number(settings?.freeDeliveryThreshold) || 0
-  return freeFrom > 0 && round2(afterDiscount + addonsTotal) >= freeFrom ? 0 : Number(settings?.deliveryFee) || 0
+  if (freeFrom > 0 && round2(afterDiscount + addonsTotal) >= freeFrom) return 0
+  return typeof areaFee === 'number' && Number.isFinite(areaFee) && areaFee >= 0 ? areaFee : Number(settings?.deliveryFee) || 0
 }
 
 // the bundles of ONE option, checked the same way in the product form and on the server. Returns '' or a message.

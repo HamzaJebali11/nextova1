@@ -14,6 +14,7 @@ import { WA_DEFAULT } from '../whatsapp'
 import HeroProductsSettings, { MAX_HERO } from '../components/HeroProductsSettings'
 import NotificationsCard from '../components/NotificationsCard'
 import OrderSoundCard from '../components/OrderSoundCard'
+import DeliveryAreasCard from '../components/DeliveryAreasCard'
 
 const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
@@ -108,6 +109,7 @@ const payloadOf = (s) => ({
   ...wholeIn(s, 'testBlueDotDay', 0, 6),
   ...wholeIn(s, 'testResultReminderDays', 1, 60),
   ...wholeIn(s, 'testRestoreDays', 1, 30),
+  ...(typeof s.adSpendPush === 'boolean' ? { adSpendPush: s.adSpendPush } : {}),
   pixelId: s.pixelId || '',
   clarityId: s.clarityId || '',
   // Insights (Task 6): the defaults are the schema defaults, so opening this page changes nothing
@@ -291,6 +293,9 @@ export default function Settings() {
           </Field>
         </Card>
 
+        {/* Part 7: delivery areas (saved separately, not with "Save settings") */}
+        <DeliveryAreasCard />
+
         <Card icon={BadgePercent} title="“Before you leave” offer">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={!!s.exitOffer?.enabled} onChange={(e) => setNested('exitOffer', 'enabled', e.target.checked)} />
@@ -434,6 +439,10 @@ export default function Settings() {
               <input type="number" min="1" max="30" step="1" inputMode="numeric" className={inputCls} value={s.testRestoreDays ?? 7} onChange={(e) => set('testRestoreDays', e.target.value)} data-setting="testRestoreDays" />
             </Field>
           </div>
+          <label className="flex min-h-11 items-start gap-2 text-sm">
+            <input type="checkbox" checked={s.adSpendPush === true} onChange={(e) => set('adSpendPush', e.target.checked)} className="mt-0.5" data-setting="adSpendPush" />
+            <span>Sunday 10:00 phone reminder for the weekly ad spend<br /><span className="text-xs text-gray-500">Sent once, only while last week&apos;s ad spend is not saved, to the phones where push notifications are on (Notifications above). Off by default.</span></span>
+          </label>
         </Card>
 
         <Card icon={ShieldCheck} title="Flagged orders" hint="New orders are checked for: failed before (this phone has failed deliveries), duplicate (same phone in the last 24 hours) and blocked phone. The customer never sees a difference.">

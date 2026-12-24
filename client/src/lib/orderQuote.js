@@ -32,7 +32,8 @@ export function bundleBreakdown(b, count) {
 // items: [{ productId, variantName, qty, bundle?, addons: { id: { qty } }, override: number | null }]
 // (bundle-only products: qty = the number of bundles, bundle = the bundle size; the line has no price without one)
 // products: the admin product list; settings: { deliveryFee, freeDeliveryThreshold }
-export function quoteOrder(items, products, settings = {}, { discount = 0, totalOverride = null } = {}) {
+// areaFee: the fee of the order's area (lib/areas.js areaFeeOf); missing = the store's delivery fee
+export function quoteOrder(items, products, settings = {}, { discount = 0, totalOverride = null, areaFee } = {}) {
   const byId = new Map(products.map((p) => [String(p._id), p]))
   const rows = items.map((it) => {
     const product = byId.get(String(it.productId))
@@ -78,8 +79,8 @@ export function quoteOrder(items, products, settings = {}, { discount = 0, total
   const autoSubtotal = r2(done.reduce((s, l) => s + l.exact, 0))
   const disc = Math.min(Math.max(0, Number(discount) || 0), subtotal)
   const autoDisc = Math.min(Math.max(0, Number(discount) || 0), autoSubtotal)
-  const deliveryFee = deliveryFeeFor(settings, r2(subtotal - disc), addonsTotal)
-  const autoTotal = r2(autoSubtotal - autoDisc + addonsTotal + deliveryFeeFor(settings, r2(autoSubtotal - autoDisc), addonsTotal))
+  const deliveryFee = deliveryFeeFor(settings, r2(subtotal - disc), addonsTotal, areaFee)
+  const autoTotal = r2(autoSubtotal - autoDisc + addonsTotal + deliveryFeeFor(settings, r2(autoSubtotal - autoDisc), addonsTotal, areaFee))
   const calculated = r2(subtotal - disc + addonsTotal + deliveryFee)
   const over = totalOverride === null || totalOverride === undefined || totalOverride === '' ? null : Number(totalOverride)
   return {

@@ -12,7 +12,7 @@ import {
 } from '../../lib/pricing'
 import { cartProblem } from '../../cart/cartLines'
 import LimitNote from '../components/LimitNote'
-import { bundleLineText, optionSellable, stockOf } from '../../lib/bundles'
+import { bundleLineText, optionSellable, stockOf, presetSize, pickBundle } from '../../lib/bundles'
 import BundlePicker from '../components/BundlePicker'
 import { flyToCart } from '../../lib/flyToCart'
 import { usePageMeta } from '../../lib/seo'
@@ -202,7 +202,8 @@ function ProductView({ product }) {
     const sellable = variants.filter((v) => optionSellable(product, v))
     return sellable.length === 1 ? sellable[0].name : ''
   })
-  const [bSize, setBSize] = useState(() => Number(sp.get('pack')) || Number(product.defaultQty) || 0)
+  // the preselected bundle (the ad link's ?pack= wins, as for pack offers), of the option chosen at once if any
+  const [bSize, setBSize] = useState(() => Number(sp.get('pack')) || presetSize(product, variants.find((v) => v.name === bVariant) || null))
   const [bCount, setBCount] = useState(1)
   const [bAlert, setBAlert] = useState(false)
   const groupEls = useRef({})
@@ -220,7 +221,7 @@ function ProductView({ product }) {
   const bList = bundleMode && !bNeedOption ? bundlesFor(product, bVariantObj) : []
   const bStock = bundleMode ? stockOf(product, bVariantObj) : 0
   // the chosen bundle (else the first one in stock, as the pack cards preselect)
-  const bChosen = bList.find((b) => b.qty === bSize && b.pieces <= bStock) || bList.find((b) => b.pieces <= bStock) || null
+  const bChosen = pickBundle(bList, bSize, bStock)
   // a bundle-only product is sold out when no option can give its smallest bundle
   const bundleOut = bundleMode && !(variants.length ? variants.some((v) => optionSellable(product, v)) : optionSellable(product, null))
   const out = totalStock <= 0 || bundleOut
@@ -778,7 +779,7 @@ function ProductView({ product }) {
             {/* bundle-only: option, bundle cards, number of bundles (replaces the price line, packs and quantity) */}
             {bundleMode && !out && (
               <BundlePicker product={product} types={types} variantName={bVariant}
-                onVariant={(name) => { setBVariant(name); setBAlert(false); setNotifyFor(null); if (name) showVariantPicture(name) }}
+                onVariant={(name) => { setBVariant(name); if (name !== bVariant) setBSize(presetSize(product, variants.find((v) => v.name === name) || null)); setBAlert(false); setNotifyFor(null); if (name) showVariantPicture(name) }}
                 size={bChosen?.qty} onSize={(n) => { setBSize(n); setBAlert(false); setLimitHit('') }}
                 count={bCountSafe} onCount={(n) => { setBCount(Math.max(1, Math.min(Number(n) || 1, bMax))); setLimitHit('') }} maxCount={bMax} alert={bAlert}
                 onCountBlocked={cap <= bStockMax ? () => setLimitHit('bundles') : undefined}

@@ -10,6 +10,9 @@ import { realCostMap, lineCost } from '../../utils/realCost.js'
 import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
 import { parseRange, rangeInfo, startOf, lastDays } from '../../utils/dateRange.js'
 import { archivedLabels } from '../../utils/visibility.js'
+import { z } from 'zod'
+import rateLimit from 'express-rate-limit'
+import { weeklyState, weekRows, saveWeek, snooze, searchProducts, MAX_ROWS } from './weekly.js'
 
 const router = Router()
 router.use(protect)
@@ -20,6 +23,43 @@ const keyToMs = (k) => Date.parse(`${k}T00:00:00Z`)
 const msToKey = (ms) => new Date(ms).toISOString().slice(0, 10)
 const addDays = (k, n) => msToKey(keyToMs(k) + n * DAY)
 const r2 = (n) => Math.round(n * 100) / 100
+
+// ---------------------------------------------------------------- WEEKLY REMINDER (modules/adspend/weekly.js)
+// Strict: unknown fields, arrays or objects where a text is expected are refused (400).
+const weeklyLimiter = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { message: 'Too many requests, wait a moment' } })
+const WEEK_KEY = /^\d{4}-\d{2}-\d{2}$/
+const strictQuery = (schema, req) => {
+  const r = schema.safeParse({ ...req.query })
+  if (!r.success) throw httpError(400, 'Invalid request')
+  return r.data
+}
+router.get('/weekly', weeklyLimiter, asyncHandler(async (req, res) => {
+  const q = strictQuery(z.object({ week: z.string().regex(WEEK_KEY).optional() }).strict(), req)
+  res.set('Cache-Control', 'no-store')
+  const state = await weeklyState()
+  const key = q.week || state.pending[0]?.key || state.lastWeek.key
+  res.json({ state, ...(await weekRows(key)) })
+}))
+router.get('/weekly/products', weeklyLimiter, asyncHandler(async (req, res) => {
+  const q = strictQuery(z.object({ q: z.string().max(100).optional() }).strict(), req)
+  res.set('Cache-Control', 'no-store')
+  res.json({ items: await searchProducts(q.q) })
+}))
+const saveBody = z.object({
+  week: z.string().regex(WEEK_KEY),
+  rows: z.array(z.object({ product: z.string().regex(/^[a-f0-9]{24}$/i), amount: z.string().max(12) }).strict()).max(MAX_ROWS).default([]),
+  noAds: z.literal(true).optional(),
+  confirmManual: z.literal(true).optional(),
+}).strict()
+router.post('/weekly', weeklyLimiter, asyncHandler(async (req, res) => {
+  const r = saveBody.safeParse(req.body)
+  if (!r.success) throw httpError(400, 'Invalid request')
+  res.json(await saveWeek(r.data.week, r.data, req.admin))
+}))
+router.post('/weekly/snooze', weeklyLimiter, asyncHandler(async (req, res) => {
+  if (req.body && Object.keys(req.body).length) throw httpError(400, 'Invalid request')
+  res.json({ state: await snooze() })
+}))
 
 router.get('/', asyncHandler(async (req, res) => {
   res.json(await AdSpend.find().sort({ startDate: -1 }).limit(200).populate('product', 'name').lean())

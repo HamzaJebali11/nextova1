@@ -9,6 +9,7 @@ import { sendEmail, esc } from '../utils/email.js'
 import { checkAlerts, dailySummary } from '../modules/insights/alerts.js'
 import { alertOnce, recordError } from '../utils/errorLog.js'
 import { cleanupDue } from '../modules/testproducts/testProducts.js'
+import { adSpendPushReminder } from '../modules/adspend/weekly.js'
 
 // A simple check every 5 minutes (no package needed). Every job writes a JobRun record first, so after a
 // restart or with two server copies nothing is sent twice:
@@ -54,6 +55,11 @@ export async function tick() {
   // nothing when it is switched off
   // weekly test products marked "Not winning" whose restore window ended: archived or deleted (safe to run twice)
   await cleanupDue().catch((e) => recordError({ source: 'server', message: `Test cleanup: ${e.message}`, route: 'scheduler' }))
+
+  // weekly ad spend reminder on the phone: Sunday from 10:00 Qatar time, once, only while due (Settings › Notifications)
+  if (s.adSpendPush === true && now.getUTCDay() === 0 && hour >= 10) {
+    await adSpendPushReminder().catch((e) => recordError({ source: 'server', message: `Ad spend push: ${e.message}`, route: 'scheduler' }))
+  }
 
   if (s.insights?.alertsOn !== false) await checkAlerts(s)
   if (s.insights?.dailySummary) await dailySummary(s)

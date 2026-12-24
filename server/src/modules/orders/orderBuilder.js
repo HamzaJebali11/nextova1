@@ -41,6 +41,9 @@ export const strictCustomer = z.object({
   name: z.string().trim().min(2).max(80),
   phone: z.string().trim().max(40), // checked by checkPhone (the admin can keep a number that fails the Qatar check)
   area: z.string().trim().max(80).optional(),
+  // the delivery area (config/areas.js): a key of the list or "other" with the typed text (utils/areas.js resolveArea)
+  areaKey: z.string().max(60).optional(),
+  areaOther: z.string().max(300).optional(),
   zone: code,
   street: code,
   building: code,
@@ -144,15 +147,16 @@ export const giftLine = (gift, qty) => ({
 })
 
 // the totals (the storefront rules: paid add-ons never discounted; delivery free from the threshold)
-export function totalsOf({ lines, priced, rows, discount = 0, totalOverride, settings }) {
+// areaFee: the fee of the order's area (utils/areas.js areaFee); missing = the store's delivery fee, as before
+export function totalsOf({ lines, priced, rows, discount = 0, totalOverride, settings, areaFee }) {
   const addonsTotal = r2(lines.reduce((s, l) => s + (l.addons || []).reduce((t, a) => t + a.price * a.qty, 0), 0))
   // exact unit × pieces, rounded once (three lines of a shared 3-pack: 80, never 3 × 26.67 = 80.01)
   const autoSubtotal = r2(priced.reduce((s, x, k) => s + x.unit * rows[k].qty, 0))
   const subtotal = r2(lines.reduce((s, l) => s + l.price * l.qty, 0))
   const disc = Math.min(Math.max(0, discount), subtotal)
-  const deliveryFee = deliveryFeeFor(settings, r2(subtotal - disc), addonsTotal)
+  const deliveryFee = deliveryFeeFor(settings, r2(subtotal - disc), addonsTotal, areaFee)
   const autoDiscount = Math.min(Math.max(0, discount), autoSubtotal)
-  const autoTotal = r2(autoSubtotal - autoDiscount + addonsTotal + deliveryFeeFor(settings, r2(autoSubtotal - autoDiscount), addonsTotal))
+  const autoTotal = r2(autoSubtotal - autoDiscount + addonsTotal + deliveryFeeFor(settings, r2(autoSubtotal - autoDiscount), addonsTotal, areaFee))
   const total = totalOverride !== undefined ? totalOverride : r2(subtotal - disc + addonsTotal + deliveryFee)
   return { addonsTotal, autoSubtotal, subtotal, discount: disc, deliveryFee, autoTotal, total }
 }

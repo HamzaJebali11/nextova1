@@ -70,7 +70,14 @@ const orderSchema = new mongoose.Schema({
   customer: {
     name: { type: String, required: true },
     phone: { type: String, required: true, index: true },
-    area: String,
+    area: String, // the area as text (newer orders: the English name of the area, or the typed text for "other")
+    // DELIVERY AREA (config/areas.js), a snapshot: renaming an area later never changes an order. Older orders have none
+    // of these and show "Not set". areaKey "other" = "My area is not listed" (areaOther = what the customer typed).
+    areaKey: { type: String, index: true },
+    areaNameEn: String,
+    areaNameAr: String,
+    municipalityKey: String,
+    areaOther: String,
     zone: { type: String, index: true },
     street: String,
     building: String,

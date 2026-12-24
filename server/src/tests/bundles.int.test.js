@@ -32,7 +32,7 @@ async function http(method, path, body, { auth = true, raw = false } = {}) {
   return { status: res.status, data }
 }
 let phoneN = 0
-const customer = () => ({ name: `${T} Customer`, phone: `+9745514${String(1000 + phoneN++).padStart(4, '0')}`, zone: '55', street: '12', building: '7', area: 'Doha' })
+const customer = () => ({ name: `${T} Customer`, phone: `+9745514${String(1000 + phoneN++).padStart(4, '0')}`, zone: '55', street: '12', building: '7', area: 'Doha', areaKey: 'al-sadd' })
 const shop = (items) => http('POST', '/orders', { customer: customer(), items }, { auth: false })
 const manual = (items, extra = {}) => http('POST', '/manual-orders', { customer: customer(), items, ...extra })
 const prod = (id) => models.Product.findById(id).select('stock variants soldCount price bundleOnly').lean()

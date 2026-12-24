@@ -112,3 +112,13 @@ export function fromOldVariants(variants) {
     combos,
   }
 }
+
+// PRESELECTED BUNDLE (BundlePresets.jsx): form state from a saved product: { presetProduct: '0' | 'N', presetOptions: { [option name]: '' | '0' | 'N' } }
+export function presetsToForm(p) {
+  const legacy = p?.bundleOnly === true && Number(p.defaultQty) > 1 && (p.packs || []).some((b) => b.qty === p.defaultQty)
+  return {
+    // older products: what they open on today (their pack preselection), so saving changes nothing
+    presetProduct: Number.isInteger(p?.presetBundle) ? String(p.presetBundle) : legacy ? String(p.defaultQty) : '0',
+    presetOptions: Object.fromEntries((p?.variants || []).filter((v) => Number.isInteger(v.presetBundle)).map((v) => [v.name, String(v.presetBundle)])),
+  }
+}

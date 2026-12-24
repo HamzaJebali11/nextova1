@@ -128,3 +128,15 @@ export function daysLeft(at, now = Date.now()) {
   const ms = new Date(at).getTime() - now
   return Math.max(0, Math.ceil(ms / 86400000))
 }
+
+// WEEKLY ROUTINE (card + pill): the ad spend reminder lives in the same answer (data.adSpend)
+export const adDue = (data) => !!data?.adSpend?.due
+// the tab that needs attention: Ad spend when it is due and the tests are done or it is the first day of the week
+export function defaultTab(data) {
+  if (!adDue(data)) return 'tests'
+  return data.allRunning || data.resolved || data.week?.day === 0 ? 'adspend' : 'tests'
+}
+// the pill dot: blue from the "Blue dot" day while fewer than 3 run, and while ad spend is due
+export const pillBlue = (data) => !!data?.week?.blueDot || adDue(data)
+// everything done (3 slots decided and no week of ad spend left to enter): the card folds to one line
+export const routineDone = (data) => !!data?.resolved && !(data?.adSpend?.pending?.length)

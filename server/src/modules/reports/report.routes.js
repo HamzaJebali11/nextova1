@@ -10,7 +10,9 @@ import {
 import { reportEmailHtml } from '../../utils/reportEmail.js'
 import { batchReport } from '../../utils/batch.js'
 import { sendEmail } from '../../utils/email.js'
-import { parseRange, rangeInfo } from '../../utils/dateRange.js'
+import { parseRange, rangeInfo, lastDays } from '../../utils/dateRange.js'
+import Order from '../orders/order.model.js'
+import { AREA_BY_KEY, MUNICIPALITIES, OTHER } from '../../config/areas.js'
 import { piecesByVariant, addPiecesSheet } from '../insights/variants.js'
 import { conversionData, conversionSheetRows } from '../../utils/conversion.js'
 
@@ -153,5 +155,57 @@ function profitFileName(r) {
   if (!r.range) return `profit-${r.period.kind}-${r.period.from}.xlsx`
   return `profit-${r.range.from}_to_${r.range.to}${r.range.prev ? `-vs-${r.range.prev.from}_to_${r.range.prev.to}` : ''}.xlsx`
 }
+
+
+// ---- ORDERS BY AREA (Reports): orders PLACED in the range, grouped by delivery area or by municipality ----
+// orders, delivered rate (delivered / not cancelled), delivered revenue (order totals of the delivered ones, as every
+// report counts revenue) and the average time from order to delivery (only orders with a delivery time).
+// Older orders without an area are one row "Not set"; areas not in the list one row "Other (not in the list)".
+const r1 = (n) => Math.round(n * 10) / 10
+router.get('/by-area', asyncHandler(async (req, res) => {
+  const { group = 'area', ...rest } = req.query
+  if (!['area', 'municipality'].includes(group)) throw httpError(400, 'group must be area or municipality')
+  if (Object.keys(rest).some((k) => !['from', 'to', 'compare'].includes(k))) throw httpError(400, 'Invalid request')
+  const range = parseRange(rest, { fallback: lastDays(undefined, 30) })
+  const rows = await Order.aggregate([
+    { $match: { createdAt: { $gte: range.start, $lt: range.end } } },
+    { $group: {
+      _id: { $ifNull: ['$customer.areaKey', 'none'] },
+      muni: { $first: '$customer.municipalityKey' },
+      orders: { $sum: 1 },
+      notCancelled: { $sum: { $cond: [{ $ne: ['$status', 'cancelled'] }, 1, 0] } },
+      delivered: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } },
+      revenue: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, { $ifNull: ['$total', 0] }, 0] } },
+      timed: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'delivered'] }, { $gt: ['$deliveredAt', null] }] }, 1, 0] } },
+      hours: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'delivered'] }, { $gt: ['$deliveredAt', null] }] }, { $divide: [{ $subtract: ['$deliveredAt', '$createdAt'] }, 3600000] }, 0] } },
+    } },
+  ])
+  const muniOf = (r) => (r._id === 'none' ? 'none' : r._id === OTHER ? OTHER : r.muni || AREA_BY_KEY.get(r._id)?.municipalityKey || 'none')
+  const labelOf = (key, kind) => {
+    if (key === 'none') return { en: 'Not set', ar: 'غير محدد' }
+    if (key === OTHER) return { en: 'Other (not in the list)', ar: 'أخرى (غير موجودة في القائمة)' }
+    const x = kind === 'municipality' ? MUNICIPALITIES.find((m) => m.key === key) : AREA_BY_KEY.get(key)
+    return x ? { en: x.nameEn, ar: x.nameAr } : { en: key, ar: key }
+  }
+  const buckets = new Map()
+  for (const r of rows) {
+    const key = group === 'municipality' ? muniOf(r) : r._id
+    const b = buckets.get(key) || { key, municipality: group === 'area' ? muniOf(r) : key, orders: 0, notCancelled: 0, delivered: 0, revenue: 0, timed: 0, hours: 0 }
+    for (const k of ['orders', 'notCancelled', 'delivered', 'revenue', 'timed', 'hours']) b[k] += r[k]
+    buckets.set(key, b)
+  }
+  const items = [...buckets.values()].map((b) => ({
+    key: b.key,
+    name: labelOf(b.key, group),
+    municipality: group === 'area' ? { key: b.municipality, ...labelOf(b.municipality, 'municipality') } : undefined,
+    orders: b.orders,
+    delivered: b.delivered,
+    deliveredRate: b.notCancelled ? r1((b.delivered / b.notCancelled) * 100) : null,
+    revenue: Math.round(b.revenue * 100) / 100,
+    avgDeliveryHours: b.timed ? r1(b.hours / b.timed) : null,
+  })).sort((a, b) => (a.key === 'none') - (b.key === 'none') || b.orders - a.orders || b.revenue - a.revenue)
+  res.set('Cache-Control', 'no-store')
+  res.json({ group, items, range: rangeInfo(range, 'orders placed in the range (revenue: the delivered ones)') })
+}))
 
 export default router

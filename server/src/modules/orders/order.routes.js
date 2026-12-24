@@ -25,6 +25,7 @@ import { parseRange, rangeInfo } from '../../utils/dateRange.js'
 import { notifyNewOrder } from '../push/push.service.js'
 import { REACHABLE, isListed } from '../../utils/visibility.js'
 import { archivedLabels } from '../../utils/visibility.js'
+import { resolveArea, withArea, areaFee, areaFilter } from '../../utils/areas.js'
 
 const router = Router()
 
@@ -42,7 +43,10 @@ const createSchema = z.object({
   customer: z.object({
     name: z.string().trim().min(2).max(80),
     phone: qatarPhoneField(), // +974XXXXXXXX (Qatar mobile, obvious fakes refused)
-    area: z.string().trim().max(80).optional(),
+    area: z.string().trim().max(80).optional(), // older pages: ignored (the area name comes from the list below)
+    // the delivery area (config/areas.js): a key of the list, or "other" with the typed area. Checked by resolveArea.
+    areaKey: z.string().max(60).optional(),
+    areaOther: z.string().max(300).optional(),
     zone: addressCode,
     street: addressCode,
     building: addressCode,
@@ -110,6 +114,9 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
   if (data.website) return res.status(201).json({ orderNumber: 'NX-0000', total: 0 }) // bot: fake success
 
   const settings = (await Settings.findOne({ key: 'main' })) || {}
+  // the delivery area: required, one of the list (switched on) or "other" with a text; names come from the server list
+  if (!data.customer.areaKey) throw httpError(400, 'Choose your area', 'اختر منطقتك')
+  data.customer = withArea(data.customer, resolveArea(settings, data.customer.areaKey, data.customer.areaOther))
   const reserved = []
   const lines = []
   const notes = []
@@ -283,7 +290,8 @@ router.post('/', orderLimiter, asyncHandler(async (req, res) => {
     const afterDiscount = r2(subtotal - discount)
     // paid add-ons: flat prices, never discounted; they count toward free delivery like any paid item
     const addonsTotal = r2(lines.reduce((s, l) => s + (l.addons || []).reduce((t, a) => t + a.price * a.qty, 0), 0))
-    const deliveryFee = deliveryFeeFor(settings, afterDiscount, addonsTotal) // utils/orderPricing.js
+    // utils/orderPricing.js: the free-delivery threshold, else the fee of the customer's area (Settings › Delivery areas)
+    const deliveryFee = deliveryFeeFor(settings, afterDiscount, addonsTotal, areaFee(settings, data.customer.areaKey))
 
     // sales event label (display only: it is looked up after every price above is final and changes none of them)
     const live = await liveEvent().catch(() => null)
@@ -338,7 +346,7 @@ router.get('/recent', asyncHandler(async (req, res) => {
   const orders = await Order.find({ createdAt: { $gte: since }, status: { $nin: ['cancelled', 'returned'] } })
     .sort({ createdAt: -1 })
     .limit(15)
-    .select('customer.name customer.area items createdAt')
+    .select('customer.name customer.area customer.areaKey customer.areaNameAr items createdAt')
     .populate('items.product', 'name slug isActive adsOnly lifecycle')
     .lean()
 
@@ -350,7 +358,9 @@ router.get('/recent', asyncHandler(async (req, res) => {
     if (!it || !firstName) return null
     return {
       firstName,
-      area: o.customer?.area,
+      // an area the customer typed ("My area is not listed") is never shown to other visitors
+      area: o.customer?.areaKey === 'other' ? undefined : o.customer?.area,
+      ...(o.customer?.areaNameAr ? { areaAr: o.customer.areaNameAr } : {}),
       createdAt: o.createdAt,
       product: { name: it.product.name || { en: it.name }, slug: it.product.slug, image: it.image },
     }
@@ -408,8 +418,10 @@ router.get('/new-since', protect, asyncHandler(async (req, res) => {
 // the filters of the admin order list (also used for the product counts); skipProduct leaves the product
 // filter out, so the product dropdown can show how many orders each product has in the current view
 function listFilter(query, { skipProduct = false } = {}) {
-  const { status, q, from, to, zone, source, campaign, ad, angle, event, product, reason, flagged, overdue, failedFrom } = query
+  const { status, q, from, to, zone, source, campaign, ad, angle, event, product, reason, flagged, overdue, failedFrom, area } = query
   const filter = {}
+  // delivery areas (several, comma separated): keys of the list, "other" (not in the list) and "none" (no area: older orders)
+  if (area !== undefined) filter.$and = [...(filter.$and || []), areaFilter(area)]
   if (status) {
     const list = String(status).split(',').filter((x) => ORDER_STATUSES.includes(x))
     if (list.length) filter.status = list.length === 1 ? list[0] : { $in: list }
@@ -427,7 +439,7 @@ function listFilter(query, { skipProduct = false } = {}) {
     if (to) filter.createdAt.$lte = new Date(to)
   }
   const byAd = attributionFilter({ campaign, ad })
-  if (byAd.length) filter.$and = byAd
+  if (byAd.length) filter.$and = [...(filter.$and || []), ...byAd]
   if (event && mongoose.isValidObjectId(event)) filter['event.id'] = event
   if (angle === 'none') filter['angle.slug'] = { $exists: false }
   else if (angle) filter['angle.slug'] = String(angle).toLowerCase()
@@ -452,12 +464,14 @@ function listFilter(query, { skipProduct = false } = {}) {
 }
 
 router.get('/', protect, asyncHandler(async (req, res) => {
-  const { page = 1, limit = 20 } = req.query
+  const { page = 1, limit = 20, sort } = req.query
   const filter = listFilter(req.query)
   const p = Math.max(1, Number(page) || 1)
   const l = Math.min(100, Math.max(1, Number(limit) || 20))
+  // sort: newest first (default), or by area A-Z / Z-A (the area text shown in the list), newest first inside an area
+  const order = sort === 'area' ? { 'customer.area': 1, createdAt: -1 } : sort === '-area' ? { 'customer.area': -1, createdAt: -1 } : { createdAt: -1 }
   const [items, total] = await Promise.all([
-    Order.find(filter).sort({ createdAt: -1 }).skip((p - 1) * l).limit(l).populate('items.product', 'slug isActive lifecycle').lean(),
+    Order.find(filter).sort(order).skip((p - 1) * l).limit(l).populate('items.product', 'slug isActive lifecycle').lean(),
     Order.countDocuments(filter),
   ])
   res.json({ items: await withRealCost(items), total, page: p, pages: Math.ceil(total / l) })

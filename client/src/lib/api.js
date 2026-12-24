@@ -37,6 +37,7 @@ export async function api(path, { method = 'GET', body } = {}) {
     const err = new Error(data.message || 'Request failed')
     err.details = data.errors
     if (data.messageAr) err.messageAr = data.messageAr
+    if (data.data) err.data = data.data // a small detail chosen by the route (for example what needs a confirmation)
     err.status = res.status
     throw err
   }

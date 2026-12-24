@@ -7,14 +7,15 @@ import { getAngle } from '../../lib/angle'
 import { track } from '../../lib/pixel'
 import { deliveryFor } from '../../lib/delivery'
 import { hasOffer, clearOffer } from '../../lib/offer'
-import { AREAS } from '../areas'
+import AreaSelect from './AreaSelect'
+import { useAreas, areaFeeOf, findArea } from '../../lib/areas'
 import { useStore } from '../storeContext'
 import { friendlyError } from '../friendlyError'
 import { isValidQatarPhone, toLocalDigits } from '../../lib/phone'
 import { addonsTotalOf } from '../../lib/addons'
 import { bundleLineText } from '../../lib/bundles'
 
-const EMPTY = { name: '', phone: '', area: '', zone: '', street: '', building: '', address: '', notes: '', website: '' }
+const EMPTY = { name: '', phone: '', areaKey: '', areaOther: '', zone: '', street: '', building: '', address: '', notes: '', website: '' }
 const DRAFT = 'nx_order_draft' // what the customer typed, kept for this tab until the order is placed
 
 function loadDraft() {
@@ -77,7 +78,10 @@ export default function OrderForm({ lines, onPlaced }) {
   // paid add-ons: never discounted, they count toward free delivery (same rule as the server)
   const extras = addonsTotalOf(lines)
   const extraLines = lines.flatMap((l) => l.addons || [])
-  const delivery = deliveryFor(Math.round((subtotal - discount + extras) * 100) / 100, settings)
+  // the delivery area (GET /areas): its fee before the free-delivery threshold (the server decides it again)
+  const { data: areas } = useAreas()
+  const areaInfo = f.areaKey && f.areaKey !== 'other' ? findArea(areas, f.areaKey) : null
+  const delivery = deliveryFor(Math.round((subtotal - discount + extras) * 100) / 100, settings, areaFeeOf(areas, f.areaKey))
   const total = subtotal - discount + extras + delivery
   const linesKey = lines.map((l) => `${l.productId}|${l.variantName || ''}|${l.bundle ? `b${l.bundle.qty}|` : ''}${l.qty}`).join(',')
 
@@ -91,7 +95,7 @@ export default function OrderForm({ lines, onPlaced }) {
       const body = {
         phone: f.phone,
         name: f.name.trim() || undefined,
-        area: AREAS.find((a) => a.id === f.area)?.en,
+        ...(f.areaKey && (f.areaKey !== 'other' || f.areaOther.trim()) ? { areaKey: f.areaKey, ...(f.areaKey === 'other' ? { areaOther: f.areaOther.trim().slice(0, 80) } : {}) } : {}),
         items: current.map((l) => ({ productId: l.productId, variantName: l.variantName || undefined, qty: l.qty, ...(l.bundle ? { bundle: l.bundle.qty } : {}) })),
         total: Math.round((current.reduce((s, l) => s + l.price * l.qty, 0) + addonsTotalOf(current)) * 100) / 100,
         utm: getUtm(),
@@ -105,13 +109,14 @@ export default function OrderForm({ lines, onPlaced }) {
       api('/leads', { method: 'POST', body }).catch(() => {})
     }, 1500)
     return () => clearTimeout(timer)
-  }, [f.phone, f.name, f.area, f.website, linesKey])
+  }, [f.phone, f.name, f.areaKey, f.areaOther, f.website, linesKey])
 
   function validate() {
     const e = {}
     if (f.name.trim().length < 2) e.name = t('errName')
     if (!phoneOk(f.phone.trim())) e.phone = t('errPhone')
-    if (!f.area) e.area = t('errArea')
+    if (!f.areaKey) e.area = t('errArea')
+    else if (f.areaKey === 'other' && !f.areaOther.trim()) e.area = lang === 'ar' ? 'اكتب منطقتك' : 'Type your area'
     if (!codeOk(f.zone)) e.zone = t('errZone')
     if (!codeOk(f.street)) e.street = t('errStreet')
     if (!codeOk(f.building)) e.building = t('errBuilding')
@@ -126,14 +131,15 @@ export default function OrderForm({ lines, onPlaced }) {
     setBusy(true)
     submitted.current = true
     try {
-      const area = AREAS.find((a) => a.id === f.area)
       const res = await api('/orders', {
         method: 'POST',
         body: {
           customer: {
             name: f.name.trim(),
             phone: f.phone.trim(),
-            area: area?.en,
+            // the area: a key of the server list, or "other" with the typed text (names come from the server)
+            areaKey: f.areaKey,
+            ...(f.areaKey === 'other' ? { areaOther: f.areaOther.trim().slice(0, 80) } : {}),
             zone: f.zone.trim(),
             street: f.street.trim(),
             building: f.building.trim(),
@@ -214,12 +220,19 @@ export default function OrderForm({ lines, onPlaced }) {
       </Field>
       <p className="-mt-2 text-xs text-gray-500">{t('leadNote')}</p>
 
-      <Field label={t('area')} error={errors.area}>
-        <select value={f.area} onChange={(e) => set('area', e.target.value)} className={inputCls(errors.area)}>
-          <option value="">{t('selectArea')}</option>
-          {AREAS.map((a) => <option key={a.id} value={a.id}>{lang === 'ar' ? a.ar : a.en}</option>)}
-        </select>
-      </Field>
+      <div>
+        <AreaSelect label={lang === 'ar' ? 'المنطقة' : 'Area'} lang={lang} value={{ areaKey: f.areaKey, areaOther: f.areaOther }}
+          onChange={(v) => { setF((s) => ({ ...s, areaKey: v.areaKey, areaOther: v.areaOther })); setErrors((e) => ({ ...e, area: undefined })) }}
+          error={errors.area} whatsapp={settings.whatsappNumber} inputCls={inputCls(errors.area)} />
+        {/* the delivery line for the chosen area (the free-delivery rule applied) */}
+        {(areaInfo || (f.areaKey === 'other' && f.areaOther.trim())) && (
+          <p className="mt-1.5 rounded-lg bg-[#F5F5F4] px-3 py-2 text-xs text-[#111111]" data-delivery-line>
+            {(lang === 'ar' ? 'التوصيل إلى {area}: {fee}' : 'Delivery to {area}: {fee}')
+              .replace('{area}', areaInfo ? (lang === 'ar' ? areaInfo.nameAr || areaInfo.nameEn : areaInfo.nameEn) : f.areaOther.trim())
+              .replace('{fee}', delivery === 0 ? t('free') : money(delivery))}
+          </p>
+        )}
+      </div>
 
       <div className="grid grid-cols-3 gap-3">
         <Field label={t('zone')} error={errors.zone}>{numberInput('zone', errors.zone)}</Field>

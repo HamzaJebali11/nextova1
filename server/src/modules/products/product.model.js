@@ -32,6 +32,9 @@ const variantSchema = new mongoose.Schema({
     }, { _id: false })],
     default: undefined,
   },
+  // bundle-only product: the bundle (its quantity) this option opens on. 0 = "First available"; missing = the product's
+  // preselected bundle. Display only: the order is always priced from the real bundle on the server.
+  presetBundle: { type: Number, min: 0, max: 100 },
 })
 
 // a PAID ADD-ON (for example an electric pump): the customer can tick it under the packs; it is added to the
@@ -145,6 +148,9 @@ const productSchema = new mongoose.Schema({
     qty: { type: Number, default: 1, min: 1 },
   },
     defaultQty: { type: Number, default: 1, min: 1, max: 20 }, // pack preselected when the page opens (1 = none)
+  // bundle-only product: the bundle (its quantity) preselected when the page opens, like defaultQty for pack offers.
+  // 0 = "First available". No default: older products have no field and open exactly as before (defaultQty).
+  presetBundle: { type: Number, min: 0, max: 100 },
 
   attributes: { type: Map, of: String },
   tags: [String],

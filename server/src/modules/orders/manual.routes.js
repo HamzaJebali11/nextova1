@@ -18,6 +18,7 @@ import { reserveAddon, releaseAddon, MAX_ADDONS, MAX_ADDON_QTY } from '../../uti
 import { withRealCost } from '../../utils/realCost.js'
 import { ADMIN_MAX_QTY } from '../../utils/pricing.js'
 import { notifyNewOrder } from '../push/push.service.js'
+import { resolveArea, withArea, areaFee } from '../../utils/areas.js'
 import {
   CLOSED, EDITABLE, LOCKED, MAX_LOG, money2, code, strictLine, strictCustomer, locationUrl,
   planLines, giftLine, totalsOf, finalLine, diffOrder, costsOf, isGiftLine,
@@ -51,6 +52,9 @@ const schema = z.object({
     name: z.string().trim().min(2).max(80),
     phone: z.string().trim().max(40), // checked below (the admin can override the Qatar check)
     area: z.string().trim().max(80).optional(),
+    // the delivery area (config/areas.js): a key of the list or "other" with the typed text (utils/areas.js resolveArea)
+    areaKey: z.string().max(60).optional(),
+    areaOther: z.string().max(300).optional(),
     zone: code,
     street: code,
     building: code,
@@ -100,7 +104,10 @@ async function createManualOrder(data, extra = {}) {
   const reserved = []
 
   try {
-    const settings = (await Settings.findOne({ key: 'main' }).select('holdFlagged deliveryFee freeDeliveryThreshold').lean()) || {}
+    const settings = (await Settings.findOne({ key: 'main' }).select('holdFlagged deliveryFee freeDeliveryThreshold areaSettings').lean()) || {}
+    // the area (optional here): a key of the list or "other" with a text; the names come from the list
+    if (data.customer.areaKey) data.customer = withArea(data.customer, resolveArea(settings, data.customer.areaKey, data.customer.areaOther))
+    else delete data.customer.areaOther
     const plan = await planLines(data.items)
     const notes = [...plan.notes]
 
@@ -130,7 +137,7 @@ async function createManualOrder(data, extra = {}) {
       lines.push(giftLine(gift, qty))
     }
 
-    const t = totalsOf({ lines, priced: plan.priced, rows: plan.rows, discount: data.discount, totalOverride: data.totalOverride, settings })
+    const t = totalsOf({ lines, priced: plan.priced, rows: plan.rows, discount: data.discount, totalOverride: data.totalOverride, settings, areaFee: areaFee(settings, data.customer.areaKey) })
     if (overridden) notes.push(`Manual price: ${data.overrideReason} (automatic total QAR ${t.autoTotal}, charged QAR ${t.total})`)
     const when = past ? new Date(`${data.date}T12:00:00+03:00`) : null
 
@@ -226,7 +233,11 @@ router.put('/:id', editLimiter, asyncHandler(async (req, res) => {
   if (data.customer.phone === 'N/A') throw httpError(400, 'Enter the customer mobile number')
   const overridden = checkOverrideReason(data)
 
-  const settings = (await Settings.findOne({ key: 'main' }).select('deliveryFee freeDeliveryThreshold').lean()) || {}
+  const settings = (await Settings.findOne({ key: 'main' }).select('deliveryFee freeDeliveryThreshold areaSettings').lean()) || {}
+  // the area: a key of the list (the order's own area stays valid even if it was switched off since) or "other";
+  // without a key the order keeps the area text it has (older orders), exactly as before
+  if (data.customer.areaKey) data.customer = withArea(data.customer, resolveArea(settings, data.customer.areaKey, data.customer.areaOther, { keep: order.customer?.areaKey }))
+  else delete data.customer.areaOther
   const plan = await planLines(data.items, { keepCosts: costsOf(order.items) })
   const takesStock = order.stockTaken !== false && !releasedNow(order)
   const by = whoOf(req)
@@ -278,7 +289,7 @@ router.put('/:id', editLimiter, asyncHandler(async (req, res) => {
         lines.push(giftLine(gift, qty))
       }
 
-      const t = totalsOf({ lines, priced: plan.priced, rows: plan.rows, discount: data.discount, totalOverride: data.totalOverride, settings })
+      const t = totalsOf({ lines, priced: plan.priced, rows: plan.rows, discount: data.discount, totalOverride: data.totalOverride, settings, areaFee: areaFee(settings, data.customer.areaKey) })
       const manualPrice = overridden ? { on: true, reason: data.overrideReason, autoTotal: t.autoTotal, ...(data.totalOverride !== undefined ? { totalOverride: data.totalOverride } : {}) } : undefined
       const hasAddons = lines.some((l) => l.addons)
       const customer = { ...data.customer }

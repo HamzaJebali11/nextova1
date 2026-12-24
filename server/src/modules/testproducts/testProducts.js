@@ -12,6 +12,7 @@ import AuditLog from '../system/audit.model.js'
 import { httpError } from '../../utils/httpError.js'
 import { visibilityChanged } from '../../utils/visibility.js'
 import { assetOf, productMedia, removeAssets } from '../../utils/cloudinary.js'
+import { weeklyState } from '../adspend/weekly.js'
 import {
   SLOTS, testSettings, weekOf, weekLabel, weekCode, dayOfWeek, blueDot, visibilityOf, flagsFor, slotsOf,
   canDelete, deleteOrArchive, historyLine,
@@ -106,6 +107,12 @@ export async function cardData(now = Date.now()) {
   for (let i = 0, k = 0; i < slotViews.length && k < gone.length; i++) if (!slotViews[i]) slotViews[i] = { removed: true, name: gone[k++] }
   const running = filled.filter((p) => p.adsRunning === true).length
   const weeks = new Map(r.history.map((h) => [new Date(h._id).getTime(), h.n]))
+  // the last results (history line) and the weekly ad spend reminder (second tab of the "Weekly routine" card)
+  const [results, adSpend] = await Promise.all([
+    Product.find({ isTest: true, testResult: { $exists: true } }).sort({ testResultAt: -1, _id: -1 }).limit(5)
+      .select('name +testResult +testResultAt').lean(),
+    weeklyState(now),
+  ])
   return {
     now: new Date(now),
     week: {
@@ -124,6 +131,10 @@ export async function cardData(now = Date.now()) {
       items: r.waiting.map((p) => ({ ...view(p), days: Math.floor((now - new Date(p.adsRunningAt).getTime()) / DAY) })),
     },
     history: historyLine(weeks, week.start, 12),
+    results: results.map((p) => ({ id: String(p._id), name: p.name?.en || p.name?.ar || '(no name)', result: p.testResult, at: p.testResultAt || null })),
+    // every slot filled and decided (Winner / Not winning): the card may fold to one line once ad spend is saved too
+    resolved: slots.every((p) => p && (p.testResult === 'win' || p.testResult === 'lose')),
+    adSpend,
     site: site(),
   }
 }

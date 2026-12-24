@@ -34,7 +34,7 @@ async function http(method, path, body, { auth = true, headers = {} } = {}) {
 }
 const stockOf = async (id) => (await models.Product.findById(id).select('stock variants addons soldCount').lean())
 const vStock = (p, name) => p.variants.find((v) => v.name === name).stock
-const customer = (n = 1) => ({ name: `${T} Customer ${n}`, phone: `+9745512${String(3400 + n).padStart(4, '0')}`, zone: '55', street: '12', building: '7', area: 'Doha' })
+const customer = (n = 1) => ({ name: `${T} Customer ${n}`, phone: `+9745512${String(3400 + n).padStart(4, '0')}`, zone: '55', street: '12', building: '7', area: 'Doha', areaKey: 'al-sadd' })
 
 before(async () => {
   if (!SAFE) return

@@ -8,7 +8,8 @@ import { api } from '../../lib/api'
 import { downloadFile } from '../../lib/download'
 import { addressParts } from '../../lib/address'
 import { money, fmtDate, statusInfo, lineName } from '../../lib/constants'
-import { isOverdue, productsToPrepare, routeSort, zoneKey } from '../../lib/deliveryRoute'
+import { isOverdue, productsToPrepare, routeSort, zoneKey, areaGroup } from '../../lib/deliveryRoute'
+import { loadAdminAreas } from '../../lib/areas'
 import { locationMessage } from '../../lib/messages'
 import StatusBadge from '../components/StatusBadge'
 import { WhatsAppState } from '../components/OrderBadges'
@@ -52,7 +53,10 @@ export default function DeliverySheet() {
   const [product, setProduct] = useState(null) // { id, name } of the chosen product
   const [failFor, setFailFor] = useState(null) // order waiting for its failed reason
   const [picked, setPicked] = useState(() => new Set()) // ticked orders (print slips / labels)
-  const [mode, setMode] = useState('route')    // route | oldest
+  const [mode, setMode] = useState('route')    // route | oldest | area (by municipality, then area)
+  const [munis, setMunis] = useState([]) // [{ key, nameEn }] in the order of the server list (GET /areas/admin)
+  useEffect(() => { loadAdminAreas().then((d) => setMunis((d.municipalities || []).map((m) => ({ key: m.key, nameEn: m.nameEn })))).catch(() => {}) }, [])
+  const muniOrder = useMemo(() => munis.map((m) => m.key), [munis])
   const [pinOverdue, setPinOverdue] = useState(false)
   const [now] = useState(() => Date.now())
 
@@ -91,8 +95,8 @@ export default function DeliverySheet() {
 
   const hasProduct = (o, id) => (o.items || []).some((i) => String(i.product?._id || i.product) === id)
   const list = useMemo(
-    () => routeSort(product ? base.filter((o) => hasProduct(o, product.id)) : base, { mode, pinOverdue, now }),
-    [base, product, mode, pinOverdue, now],
+    () => routeSort(product ? base.filter((o) => hasProduct(o, product.id)) : base, { mode, pinOverdue, now, muniOrder }),
+    [base, product, mode, pinOverdue, now, muniOrder],
   )
 
   // products in the open orders, with how many orders (under the other filters) contain each one
@@ -178,11 +182,39 @@ export default function DeliverySheet() {
     </div>
   )
 
-  // rows, with a header for each zone in route order
+  // rows, with a header for each zone in route order (or each municipality and area when grouped by area)
   const rows = []
   let lastZone = null
+  let lastMuni = null
+  let lastArea = null
+  const muniName = (k) => (k === '~other' ? 'Area not in the list' : k === '~none' ? 'No area' : munis.find((m) => m.key === k)?.nameEn || k)
   for (const o of list) {
     const z = zoneKey(o)
+    if (mode === 'area') {
+      const g = areaGroup(o)
+      if (g.muni !== lastMuni) {
+        lastMuni = g.muni
+        lastArea = null
+        rows.push(<h3 key={`muni-${g.muni}`} className="mt-2 px-1 text-xs font-bold uppercase tracking-wide text-gray-500 print:mt-4" data-sheet-municipality={g.muni}>{muniName(g.muni)}</h3>)
+      }
+      if (g.muni !== '~none' && g.area !== lastArea) {
+        lastArea = g.area
+        const inArea = list.filter((x) => { const y = areaGroup(x); return y.muni === g.muni && y.area === g.area })
+        rows.push(
+          <div key={`area-${g.muni}-${g.area}`} className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white print:static print:rounded-none print:border print:border-ink print:bg-white print:text-ink" data-sheet-area>
+            {g.area || 'Not named'} - {inArea.length} order{inArea.length === 1 ? '' : 's'} - {money(sum(inArea))}
+          </div>,
+        )
+      } else if (g.muni === '~none' && lastArea !== '~none') {
+        lastArea = '~none'
+        const inArea = list.filter((x) => areaGroup(x).muni === '~none')
+        rows.push(
+          <div key="area-none" className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white print:static print:rounded-none print:border print:border-ink print:bg-white print:text-ink" data-sheet-area>
+            No area - {inArea.length} order{inArea.length === 1 ? '' : 's'} - {money(sum(inArea))}
+          </div>,
+        )
+      }
+    }
     if (mode === 'route' && z !== lastZone) {
       lastZone = z
       const inZone = list.filter((x) => zoneKey(x) === z)
@@ -215,7 +247,8 @@ export default function DeliverySheet() {
             <div className="text-xs text-gray-500">{fmtDate(o.createdAt)}</div>
           </div>
           <div className="text-sm text-gray-700">
-            <b>{c.area}</b>
+            <b>{c.areaKey === 'other' ? c.areaOther || c.area : c.areaNameEn || c.area}</b>
+            {c.areaKey === 'other' && <span className="ms-1.5 rounded bg-[#2563EB]/10 px-1 text-[10px] font-semibold text-[#2563EB]">Area not in list - confirm delivery</span>}
             {parts.length > 0 && (
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {parts.map((p) => <span key={p} className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold">{p}</span>)}
@@ -288,6 +321,7 @@ export default function DeliverySheet() {
       <Toolbar>
         <FilterChip active={mode === 'route'} onClick={() => setMode('route')}>Zone route order</FilterChip>
         <FilterChip active={mode === 'oldest'} onClick={() => setMode('oldest')}>Oldest first</FilterChip>
+        <FilterChip active={mode === 'area'} onClick={() => setMode('area')}>By area</FilterChip>
         <label className="ms-1 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={pinOverdue} onChange={(e) => setPinOverdue(e.target.checked)} disabled={mode !== 'route'} />
           Pin zones that have overdue orders to the top

@@ -347,7 +347,9 @@ function cleanPack(p, bundleOnly) {
 }
 function cleanVariantPacks(list, bundleOnly) {
   return list.map((v) => {
-    const { packs, ...rest } = v
+    const { packs, presetBundle, ...rest } = v
+    // the option's preselected bundle: only on a bundle-only product, only when set
+    if (bundleOnly && Number.isInteger(presetBundle)) rest.presetBundle = presetBundle
     if (!Array.isArray(packs) || !packs.length) return rest
     return { ...rest, packs: [...packs].sort((a, b) => a.qty - b.qty).map((p) => cleanPack(p, bundleOnly)) }
   })
@@ -394,6 +396,16 @@ function maxBundlesProblem(body) {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 20 ? null : 'Maximum bundles of the same pack: a whole number from 1 to 20, or empty'
 }
 
+// "Preselected bundle" of a bundle-only product and of each option: empty (null) = not set, else a whole number 0-100
+// (0 = "First available"). A size that is not (or no longer) one of the bundles is harmless: the page opens on the
+// first available bundle. Display only: the order is priced from the real bundle on the server.
+function presetProblem(body) {
+  const ok = (v) => v === undefined || v === null || (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100)
+  if (!ok(body.presetBundle)) return 'Preselected bundle: not valid'
+  if (Array.isArray(body.variants) && body.variants.some((v) => v && typeof v === 'object' && !ok(v.presetBundle))) return 'Preselected bundle of an option: not valid'
+  return null
+}
+
 // fields the product form never sends: an operator ($set, $inc…), a dotted path or a counter in the body is dropped
 // the weekly test fields are changed only by the /test-products routes (and testProduct below), never by the form body
 const NEVER = new Set(['_id', '__v', 'createdAt', 'updatedAt', 'soldCount', 'ratingAvg', 'ratingCount',
@@ -421,10 +433,11 @@ router.post('/', protect, asyncHandler(async (req, res) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) throw httpError(400, 'Invalid product')
   const bundleOnly = req.body.bundleOnly === true
   const bad = variantsProblem(req.body, bundleOnly) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
-    || bundleRules(req.body, null) || maxBundlesProblem(req.body) || visibilityProblem(req.body)
+    || bundleRules(req.body, null) || maxBundlesProblem(req.body) || visibilityProblem(req.body) || presetProblem(req.body)
   if (bad) throw httpError(400, bad)
   const testProduct = req.body.testProduct === true
   const body = cleanBody(req.body, bundleOnly)
+  if (!bundleOnly || body.presetBundle === null) delete body.presetBundle
   if (body.adsOnly !== true) delete body.adsOnly // no field on a normal new product (as before)
   const slug = await uniqueSlug(Product, body.slug || body.name?.en)
   if (Array.isArray(body.addons)) body.addons = body.addons.length ? cleanAddons(body.addons) : undefined
@@ -443,10 +456,14 @@ router.put('/:id', protect, asyncHandler(async (req, res) => {
   if (!current) return res.status(404).json({ message: 'Product not found' })
   const bundleOnly = req.body.bundleOnly !== undefined ? req.body.bundleOnly === true : current.bundleOnly === true
   const bad = variantsProblem(req.body, bundleOnly) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
-    || bundleRules(req.body, current) || maxBundlesProblem(req.body) || visibilityProblem(req.body)
+    || bundleRules(req.body, current) || maxBundlesProblem(req.body) || visibilityProblem(req.body) || presetProblem(req.body)
   if (bad) throw httpError(400, bad)
   const testProduct = req.body.testProduct
   const update = cleanBody(req.body, bundleOnly)
+  // preselected bundle: null (or no longer bundle-only) clears it; not sent = unchanged
+  const clearPreset = update.presetBundle === null || (!bundleOnly && update.presetBundle !== undefined)
+  delete update.presetBundle
+  if (bundleOnly && Number.isInteger(req.body.presetBundle)) update.presetBundle = req.body.presetBundle
   // pending deletion / archived: hidden whatever the body says (Restore on the Dashboard gives the visibility back)
   if (current.lifecycle) { delete update.isActive; delete update.adsOnly }
   // adsOnly: null clears it; false on a product that never had it is not written (older products stay as they are)
@@ -454,6 +471,7 @@ router.put('/:id', protect, asyncHandler(async (req, res) => {
     if (update.adsOnly === null) update.$unset = { adsOnly: 1 }
     delete update.adsOnly
   }
+  if (clearPreset) update.$unset = { ...(update.$unset || {}), presetBundle: 1 }
   // the "New test product" switch: ON makes it one of this week's test products, OFF (a mistake) only while no result
   if (testProduct === true && !current.isTest) await attach(String(current._id))
   if (testProduct === false && current.isTest) await detach(String(current._id))

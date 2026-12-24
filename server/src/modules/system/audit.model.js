@@ -1,10 +1,10 @@
 import mongoose from 'mongoose'
 
-// AUDIT LOG: who did what to a weekly test product that was deleted, archived or chosen again for a new week (retest).
-// Kept 2 years. The week and whether its ads ran are kept, so the Dashboard history still counts a week whose product
+// AUDIT LOG: who did what to a weekly test product that was deleted, archived or chosen again for a new week (retest),
+// and every weekly ad spend save (Dashboard › Weekly routine › Ad spend: the week, the amounts, who). Kept 2 years. The week and whether its ads ran are kept, so the Dashboard history still counts a week whose product
 // is gone or has moved to a later week.
 const auditSchema = new mongoose.Schema({
-  action: { type: String, required: true, enum: ['product.deleted', 'product.archived', 'product.retested'] },
+  action: { type: String, required: true, enum: ['product.deleted', 'product.archived', 'product.retested', 'adspend.weekly'] },
   by: { type: String, maxlength: 120 },   // the admin who pressed "Not winning" (name or e-mail), or "cleanup"
   confirmedBy: { type: String, maxlength: 120 },
   product: { type: mongoose.Schema.Types.ObjectId, index: true },
@@ -15,6 +15,8 @@ const auditSchema = new mongoose.Schema({
   result: { type: String, enum: ['win', 'lose'] }, // the result it had in that week (a retested winner)
   counts: { type: mongoose.Schema.Types.Mixed },   // what refers to it: orders, leads, reviews, waiting list, ...
   pictures: { removed: Number, kept: Number, failed: Number },
+  week: Date,                                      // adspend.weekly: the week saved (its start, Qatar midnight)
+  details: { type: mongoose.Schema.Types.Mixed },  // adspend.weekly: { rows: [{ product, name, amount }], total, noAds, ... }
   at: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 730 },
 })
 auditSchema.index({ action: 1, testWeekStart: 1 })

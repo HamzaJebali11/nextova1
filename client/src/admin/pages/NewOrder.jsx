@@ -3,10 +3,12 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, Gift, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { money, STATUSES, statusInfo } from '../../lib/constants'
-import { AREAS } from '../../store/areas'
+import AreaSelect from '../../store/components/AreaSelect'
+import { useAreas, areaFeeOf } from '../../lib/areas'
 import { isValidQatarPhone, normalizeQatarPhone } from '../../lib/phone'
 import { overrideProblem, quoteOrder } from '../../lib/orderQuote'
 import { bundleFor, bundlesFor, isBundleOnly } from '../../lib/pricing'
+import { presetSize, pickBundle, stockOf } from '../../lib/bundles'
 import { WhatsAppIcon } from '../../store/components/icons'
 import { updatedSummaryLink } from '../whatsapp'
 
@@ -24,15 +26,20 @@ const inputCls = 'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:
 const today = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10)
 // addons: { addonId: { qty } } (with), declined: { addonId: true } ("without", for "customer must choose" add-ons)
 // bundle: the bundle size of a bundle-only product ('' = none; qty is then the NUMBER OF BUNDLES)
+// the preselected bundle (lib/bundles.js, the product page's rule); none in stock = the first one (the admin sees
+// "(not enough stock)" next to it)
+const presetBundleOf = (p, v) => {
+  const list = bundlesFor(p, v)
+  return pickBundle(list, presetSize(p, v), stockOf(p, v)) || list[0] || null
+}
 const blankItem = () => ({ productId: '', variantName: '', bundle: '', qty: '1', cost: '', addons: {}, declined: {}, override: null })
-const blankCustomer = { name: '', phone: '', area: '', zone: '', street: '', building: '', address: '', notes: '' }
+const blankCustomer = { name: '', phone: '', area: '', areaKey: '', areaOther: '', zone: '', street: '', building: '', address: '', notes: '' }
 const qtyOk = (v) => /^\d+$/.test(String(v)) && Number(v) >= 1 && Number(v) <= 1000
 const isGift = (l) => l?.gift === true || (Number(l?.price) === 0 && / \(free gift\)$/.test(String(l?.name || '')))
 const idOf = (v) => String(v?._id || v || '')
 const r2 = (n) => Math.round(n * 100) / 100
-// the area select holds AREAS ids; an older free-text area is kept as "raw:<text>"
-const areaValue = (text) => (text ? AREAS.find((a) => a.en === text || a.ar === text || a.id === text)?.id || `raw:${text}` : '')
-const areaText = (v) => (v.startsWith('raw:') ? v.slice(4) : AREAS.find((a) => a.id === v)?.en)
+// the area: a key of the server list (GET /areas) or "other" with a text; an older order keeps its area text (area)
+// until you choose one from the list
 
 // an order / lead -> the editor's lines (free gift lines are left out: they are added again by the price rules)
 function linesOf(items, { keepOverride = true } = {}) {
@@ -51,7 +58,8 @@ function linesOf(items, { keepOverride = true } = {}) {
 }
 const customerOf = (c = {}) => ({
   ...blankCustomer,
-  name: c.name || '', phone: c.phone && c.phone !== 'N/A' ? c.phone : '', area: areaValue(c.area || ''),
+  name: c.name || '', phone: c.phone && c.phone !== 'N/A' ? c.phone : '', area: c.area || '',
+  areaKey: c.areaKey || '', areaOther: c.areaKey === 'other' ? c.areaOther || '' : '', areaNameEn: c.areaNameEn || '',
   zone: c.zone || '', street: c.street || '', building: c.building || '', address: c.address || '', notes: c.notes || '',
 })
 
@@ -129,7 +137,7 @@ export default function NewOrder() {
       setStale(false)
       setDone(null)
       if (leadId) {
-        setCustomer(customerOf({ name: d.name, phone: d.phone, area: d.area }))
+        setCustomer(customerOf({ name: d.name, phone: d.phone, area: d.area, areaKey: d.areaKey, areaOther: d.areaOther }))
         setItems(d.items?.length ? d.items.map((i) => ({ ...blankItem(), productId: i.missing ? '' : idOf(i.product), variantName: i.variantName || '', bundle: i.bundle ? String(i.bundle) : '', qty: String(i.qty || 1) })) : [blankItem()])
         return
       }
@@ -164,16 +172,16 @@ export default function NewOrder() {
     const p = products.find((x) => x._id === id)
     if (!p) return setItem(i, blankItem())
     const v = p.variants?.[0]
-    // bundle-only: the first bundle of that option, 1 bundle
-    const b = isBundleOnly(p) ? bundlesFor(p, v || null)[0] : null
+    // bundle-only: the preselected bundle of that option (as on the product page; you can change it), 1 bundle
+    const b = isBundleOnly(p) ? presetBundleOf(p, v || null) : null
     setItem(i, { productId: id, variantName: v?.name || '', bundle: b ? String(b.qty) : '', ...(b ? { qty: '1' } : {}), cost: String(v?.cost ?? p.costPrice ?? 0), addons: {}, declined: {}, override: null })
   }
   function pickVariant(i, name) {
     const p = products.find((x) => x._id === items[i].productId)
     const v = p?.variants?.find((x) => x.name === name)
-    // bundle-only: keep the bundle size when this option has it, else its first bundle
-    const list = p && isBundleOnly(p) ? bundlesFor(p, v || null) : []
-    const keep = list.some((b) => String(b.qty) === items[i].bundle) ? items[i].bundle : (list[0] ? String(list[0].qty) : '')
+    // bundle-only: the preselected bundle of the new option (as on the product page)
+    const b = p && isBundleOnly(p) ? presetBundleOf(p, v || null) : null
+    const keep = b ? String(b.qty) : ''
     setItem(i, { variantName: name, ...(p && isBundleOnly(p) ? { bundle: keep } : {}), cost: String(v?.cost ?? p?.costPrice ?? 0), override: null })
   }
   const setAddon = (i, id, value) => setItems((list) => list.map((x, j) => {
@@ -187,9 +195,12 @@ export default function NewOrder() {
   const setAddonQty = (i, id, qty) => setItems((list) => list.map((x, j) => (j === i ? { ...x, addons: { ...x.addons, [id]: { qty } } } : x)))
 
   // the automatic prices, recalculated on every change (same rules as the storefront and the server)
+  // the delivery fee of the chosen area (the server decides it again with the same rule)
+  const { data: areas } = useAreas()
+  const areaFee = areaFeeOf(areas, customer.areaKey)
   const quote = useMemo(() => quoteOrder(items.map((it) => ({ ...it, override: overrideProblem(it.override) ? null : it.override })), products, settings, {
-    discount, totalOverride: overrideProblem(totalOverride) ? null : totalOverride,
-  }), [items, products, settings, discount, totalOverride])
+    discount, totalOverride: overrideProblem(totalOverride) ? null : totalOverride, areaFee,
+  }), [items, products, settings, discount, totalOverride, areaFee])
   const anyOverride = items.some((it) => it.override !== null) || totalOverride !== null
   const missingChoice = (it) => {
     const p = products.find((x) => x._id === it.productId)
@@ -206,7 +217,10 @@ export default function NewOrder() {
     return {
       name: customer.name.trim(),
       phone: normalizeQatarPhone(customer.phone) || customer.phone.trim(),
-      area: areaText(customer.area) || undefined,
+      // a key of the list (the server sets the names), or the older order's area text as it was
+      ...(customer.areaKey
+        ? { areaKey: customer.areaKey, ...(customer.areaKey === 'other' ? { areaOther: customer.areaOther.trim().slice(0, 80) } : {}) }
+        : { area: customer.area.trim() || undefined }),
       zone: customer.zone.trim() || undefined,
       street: customer.street.trim() || undefined,
       building: customer.building.trim() || undefined,
@@ -469,13 +483,14 @@ export default function NewOrder() {
               )}
               {isValidQatarPhone(customer.phone) && <div className="mt-1 text-xs text-gray-500">Saved as {normalizeQatarPhone(customer.phone)}</div>}
             </Field>
-            <Field label="Area">
-              <select className={inputCls} value={customer.area} onChange={(e) => setC('area', e.target.value)}>
-                <option value="">Select…</option>
-                {AREAS.map((a) => <option key={a.id} value={a.id}>{a.en}</option>)}
-                {customer.area.startsWith('raw:') && <option value={customer.area}>{customer.area.slice(4)}</option>}
-              </select>
-            </Field>
+            <div>
+              <AreaSelect label="Area" lang="en" inputCls={inputCls} savedName={customer.areaNameEn}
+                value={{ areaKey: customer.areaKey, areaOther: customer.areaOther }}
+                onChange={(v) => setCustomer((c) => ({ ...c, areaKey: v.areaKey, areaOther: v.areaOther, areaNameEn: '' }))} />
+              {!customer.areaKey && customer.area && (
+                <div className="mt-1 text-xs text-gray-500" data-old-area>Saved on this order: “{customer.area}” (older order, not from the list). Choose an area to change it.</div>
+              )}
+            </div>
             <div className="grid grid-cols-3 gap-2">
               <Field label="Zone"><input className={inputCls} maxLength={10} value={customer.zone} onChange={(e) => setC('zone', e.target.value)} /></Field>
               <Field label="Street"><input className={inputCls} maxLength={10} value={customer.street} onChange={(e) => setC('street', e.target.value)} /></Field>

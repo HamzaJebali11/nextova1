@@ -7,6 +7,9 @@ const leadSchema = new mongoose.Schema({
   phone: { type: String, required: true, unique: true },
   name: { type: String, trim: true, maxlength: 80 },
   area: String,
+  // the delivery area chosen in the checkout (checked against config/areas.js; "Convert to order" keeps it)
+  areaKey: String,
+  areaOther: String,
   items: [{
     product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
     name: String,

@@ -53,7 +53,8 @@ export default function RecentOrderPopup() {
 
   const o = enabled && !hiddenHere && idx >= 0 ? orders[idx] : null
   const area = o ? AREAS.find((a) => a.en === o.area) : null
-  const areaName = area ? (lang === 'ar' ? area.ar : area.en) : o?.area
+  // newer orders send the Arabic name of their area (areaAr); older ones: the municipality list below
+  const areaName = lang === 'ar' && o?.areaAr ? o.areaAr : area ? (lang === 'ar' ? area.ar : area.en) : o?.area
 
   function dismiss() {
     sessionStorage.setItem('nx_popup_off', '1')

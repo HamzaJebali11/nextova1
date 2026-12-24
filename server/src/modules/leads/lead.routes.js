@@ -18,11 +18,15 @@ const limiter = rateLimit({
 
 import { qatarPhoneField } from '../../utils/phone.js'
 import { REACHABLE } from '../../utils/visibility.js'
+import { resolveArea } from '../../utils/areas.js'
+import Settings from '../settings/settings.model.js'
 
 const schema = z.object({
   phone: qatarPhoneField(),
   name: z.string().trim().max(80).optional(),
   area: z.string().trim().max(80).optional(),
+  areaKey: z.string().max(60).optional(),
+  areaOther: z.string().max(300).optional(),
   items: z.array(z.object({
     productId: z.string().length(24),
     variantName: z.string().max(100).optional(),
@@ -59,6 +63,15 @@ router.post('/', limiter, asyncHandler(async (req, res) => {
   const set = { items, ip: req.ip }
   if (data.name) set.name = data.name
   if (data.area) set.area = data.area
+  // the area: kept only when it is a real one (an unfinished checkout never fails because of it)
+  if (data.areaKey) {
+    try {
+      const a = resolveArea(await Settings.findOne({ key: 'main' }).select('areaSettings').lean(), data.areaKey, data.areaOther)
+      set.areaKey = a.areaKey
+      set.area = a.area
+      if (a.areaOther) set.areaOther = a.areaOther
+    } catch { /* not a valid area: not saved */ }
+  }
   if (data.total !== undefined) set.total = data.total
   if (data.utm) set.utm = data.utm
   if (data.angle) set.angle = data.angle

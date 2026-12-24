@@ -4,6 +4,8 @@
 //   inside a zone: oldest order first, then street, then building (numeric).
 // mode 'oldest': every order by date, oldest first.
 // pinOverdue: zones that have an order older than 2 days come first (still in number order among themselves).
+// mode 'area': by municipality (in the order of the areas list, muniOrder), then area (A-Z); orders whose area is not in
+//   the list ("other") after them, orders without an area last ("No area"); inside an area: the zone route order.
 
 export const OVERDUE_MS = 2 * 24 * 60 * 60 * 1000
 
@@ -17,9 +19,32 @@ const time = (o) => new Date(o.createdAt).getTime()
 export const isOverdue = (o, now = Date.now()) => now - time(o) > OVERDUE_MS
 export const zoneKey = (o) => String(o.customer?.zone ?? '').trim()
 
-export function routeSort(list, { mode = 'route', pinOverdue = false, now = Date.now() } = {}) {
+// the area group of an order: { muni: municipality key | '~other' | '~none', area: the area's name (or typed text) }
+export function areaGroup(o) {
+  const c = o.customer || {}
+  if (c.areaKey === 'other') return { muni: '~other', area: String(c.areaOther || c.area || '').trim() }
+  if (c.areaKey && c.municipalityKey) return { muni: c.municipalityKey, area: String(c.areaNameEn || c.area || '') }
+  return { muni: '~none', area: '' }
+}
+
+const byZone = (a, b) => {
+  const za = zoneKey(a)
+  const zb = zoneKey(b)
+  return numOrInf(za) - numOrInf(zb) || natural(za, zb) || time(a) - time(b)
+    || natural(a.customer?.street, b.customer?.street) || natural(a.customer?.building, b.customer?.building)
+}
+
+export function routeSort(list, { mode = 'route', pinOverdue = false, now = Date.now(), muniOrder = [] } = {}) {
   const out = [...list]
   if (mode === 'oldest') return out.sort((a, b) => time(a) - time(b))
+  if (mode === 'area') {
+    const rank = (m) => (m === '~none' ? 1e6 + 1 : m === '~other' ? 1e6 : muniOrder.indexOf(m) < 0 ? 1e5 : muniOrder.indexOf(m))
+    return out.sort((a, b) => {
+      const ga = areaGroup(a)
+      const gb = areaGroup(b)
+      return rank(ga.muni) - rank(gb.muni) || natural(ga.muni, gb.muni) || ga.area.localeCompare(gb.area) || byZone(a, b)
+    })
+  }
 
   const overdueZones = new Set(pinOverdue ? out.filter((o) => isOverdue(o, now)).map(zoneKey) : [])
   return out.sort((a, b) => {

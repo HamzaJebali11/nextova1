@@ -12,6 +12,8 @@ import CostsPanel from '../components/CostsPanel'
 import { WhatsAppState, LocationState } from '../components/OrderBadges'
 import { WhatsAppIcon } from '../../store/components/icons'
 import { FilterMenu, MenuOption, ProductPicker, ActiveChip } from '../components/FilterMenu'
+import AreaFilter from '../components/AreaFilter'
+import { areaFilterLabel, loadAdminAreas, adminAreasNow } from '../../lib/areas'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { FlagChips, FailureChip, FailedDialog, ManualPriceChip, EditedChip, RecoveredChip } from '../components/OrderFlags'
 
@@ -222,6 +224,36 @@ function PhoneHistory({ order }) {
   )
 }
 
+// the area of an order: from the list (its saved name), "Other" (typed by the customer: confirm the delivery), or
+// "Not set" (older orders: their text below it)
+function AreaCell({ c }) {
+  if (c.areaKey === 'other') return <div><span className="font-medium">{c.areaOther || c.area}</span> <span className="rounded bg-[#2563EB]/10 px-1 text-[10px] font-semibold text-[#2563EB]" data-area-other-badge>Not in list</span></div>
+  if (c.areaKey) return <div className="font-medium" data-area-cell>{c.areaNameEn || c.area}</div>
+  return <div className="text-gray-500" data-area-cell="none">Not set{c.area ? <span className="block text-xs">{c.area}</span> : null}</div>
+}
+function AreaDetails({ c }) {
+  return (
+    <div className="mt-2" data-area-details>
+      {c.areaKey === 'other' ? (
+        <>
+          <div className="font-medium text-gray-800">{c.areaOther || c.area}</div>
+          <div className="mt-1 rounded-lg border border-[#2563EB] bg-[#2563EB]/5 px-2.5 py-1.5 text-xs font-semibold text-[#111111]" role="note" data-area-confirm>
+            Area not in list - confirm delivery
+          </div>
+        </>
+      ) : c.areaKey ? (
+        <div className="font-medium text-gray-800">{c.areaNameEn || c.area}{c.areaNameAr ? <span className="ms-1.5 text-gray-500" dir="rtl" lang="ar">{c.areaNameAr}</span> : null}
+          {c.municipalityKey && <span className="block text-xs font-normal text-gray-500">Municipality: {municipalityLabel(c.municipalityKey)}</span>}
+        </div>
+      ) : (
+        <div className="text-gray-600">Area: Not set{c.area ? ` (${c.area})` : ''}</div>
+      )}
+    </div>
+  )
+}
+// the municipality's name from the server list (loaded once by the Orders page), else its key
+const municipalityLabel = (k) => adminAreasNow()?.municipalities?.find((m) => m.key === k)?.nameEn || k
+
 function Drawer({ order, onClose, onChanged }) {
   const [note, setNote] = useState(order.adminNotes || '')
   const [busy, setBusy] = useState(false)
@@ -318,7 +350,7 @@ function Drawer({ order, onClose, onChanged }) {
         <section className="mb-5 rounded-xl bg-gray-50 p-4 text-sm">
           <div className="font-semibold">{c.name}</div>
           <div className="text-gray-600">{c.phone}</div>
-          {c.area && <div className="mt-2 font-medium text-gray-800">{c.area}</div>}
+          <AreaDetails c={c} />
           {parts.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-2">
               {parts.map((p) => (
@@ -460,6 +492,9 @@ export default function Orders() {
   const [special, setSpecial] = useState(() => ({ overdue: urlStart.get('overdue') === '1', failedFrom: /^\d{4}-\d{2}-\d{2}$/.test(urlStart.get('failedFrom') || '') ? urlStart.get('failedFrom') : '' }))
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '') // ?q= from the quick search / Today panel
   const [zone, setZone] = useState('')
+  // delivery areas (several): keys of the list, "other", "none"; ?area=a,b from the URL; sort by area (A-Z / Z-A)
+  const [areas, setAreas] = useState(() => (urlStart.get('area') || '').split(',').filter((k) => /^[a-z0-9-]{1,60}$/.test(k)).slice(0, 100))
+  const [sort, setSort] = useState(() => (['area', '-area'].includes(urlStart.get('sort')) ? urlStart.get('sort') : ''))
   const [source, setSource] = useState('')
   const [adFilter, setAdFilter] = useState('') // "c:<campaign>" or "a:<ad>"
   const [adOptions, setAdOptions] = useState({ campaigns: [], ads: [] })
@@ -501,6 +536,7 @@ export default function Orders() {
     if (status) params.set('status', status)
     if (q.trim()) params.set(searchKey, q.trim())
     if (zone.trim()) params.set('zone', zone.trim())
+    if (areas.length) params.set('area', areas.join(','))
     if (source) params.set('source', source)
     if (adFilter.startsWith('c:')) params.set('campaign', adFilter.slice(2))
     if (adFilter.startsWith('a:')) params.set('ad', adFilter.slice(2))
@@ -514,13 +550,14 @@ export default function Orders() {
     if (special.overdue) params.set('overdue', '1')
     if (special.failedFrom) params.set('failedFrom', special.failedFrom)
     return params
-  }, [status, q, zone, source, adFilter, angleFilter, eventFilter, fromIso, toIso, product, reasonFilter, flaggedOnly, special])
+  }, [status, q, zone, areas, source, adFilter, angleFilter, eventFilter, fromIso, toIso, product, reasonFilter, flaggedOnly, special])
 
   const load = useCallback(async () => {
     setLoading(true)
     const params = filterParams()
     params.set('page', page)
     params.set('limit', 30)
+    if (sort) params.set('sort', sort)
     try {
       const next = await api(`/orders?${params}`)
       // orders that were not on screen at the previous load get a soft one-time flash (none on the first load)
@@ -530,7 +567,11 @@ export default function Orders() {
     } finally {
       setLoading(false)
     }
-  }, [filterParams, page])
+  }, [filterParams, page, sort])
+  // the chip names of the areas in the URL (the filter list loads them)
+  const [, setAreaNames] = useState(0)
+  // the area names (chips, order details: municipality) come from the server list, loaded once
+  useEffect(() => { loadAdminAreas().then(() => setAreaNames((n) => n + 1)).catch(() => {}) }, [])
 
   // products for the Product filter, with their number of orders under the other filters
   const optsKey = filterParams({ skipProduct: true }).toString()
@@ -688,6 +729,7 @@ export default function Orders() {
     q.trim() && { key: 'q', label: `Search: ${q.trim()}`, clear: () => pickF(setQ)('') },
     status && !status.includes(',') && { key: 'status', label: `Status: ${statusLabel}`, clear: () => pickF(setStatus)('') },
     zone.trim() && { key: 'zone', label: `Zone ${zone.trim()}`, clear: () => pickF(setZone)('') },
+    ...areas.map((k) => ({ key: `area-${k}`, label: `Area: ${areaFilterLabel(k)}`, clear: () => pickF(setAreas)(areas.filter((x) => x !== k)) })),
     product && { key: 'product', label: `Product: ${product.name}`, clear: () => pickF(setProduct)(null) },
     source && { key: 'source', label: `Source: ${sourceLabel}`, clear: () => pickF(setSource)('') },
     range !== 'all' && { key: 'date', label: `Date: ${rangeLabel}`, clear: () => quickRange('all') },
@@ -703,7 +745,7 @@ export default function Orders() {
   const filterCount = active.filter((f) => f.key !== 'q').length
 
   function clearAll() {
-    setFrom(''); setTo(''); setZone(''); setSource(''); setAdFilter(''); setAngleFilter(''); setEventFilter('')
+    setFrom(''); setTo(''); setZone(''); setAreas([]); setSource(''); setAdFilter(''); setAngleFilter(''); setEventFilter('')
     setQ(''); setStatus(''); setProduct(null); setReasonFilter(''); setFlaggedOnly(false); setSpecial({ overdue: false, failedFrom: '' }); setPage(1); setPicked(new Set())
   }
 
@@ -724,6 +766,7 @@ export default function Orders() {
       <p className="mt-1.5 text-xs text-gray-500">Orders delivered to this zone number.</p>
     </form>
   )
+  const areaBody = (autoFocus = true) => <AreaFilter value={areas} onChange={pickF(setAreas)} autoFocus={autoFocus} />
   const productBody = (close, autoFocus = true) => (
     <ProductPicker options={prodOpts.list} loading={optsLoading} value={product?.id || ''} autoFocus={autoFocus}
       onPick={(o) => { pickF(setProduct)(o ? { id: o.id, name: o.name, image: o.image } : null); close() }} />
@@ -832,6 +875,9 @@ export default function Orders() {
           <FilterMenu label="Zone" value={zone.trim()} active={!!zone.trim()} width="w-56">
             {({ close }) => zoneBody(close)}
           </FilterMenu>
+          <FilterMenu label="Area" value={areas.length ? (areas.length === 1 ? areaFilterLabel(areas[0]) : `${areas.length} areas`) : ''} active={areas.length > 0} width="w-72">
+            {() => areaBody()}
+          </FilterMenu>
           <FilterMenu label="Product" value={product?.name} active={!!product} width="w-80" onOpen={() => setNeedOpts(true)}>
             {({ close }) => productBody(close)}
           </FilterMenu>
@@ -880,6 +926,7 @@ export default function Orders() {
               <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
                 <section><h3 className="mb-1 text-sm font-semibold">Status</h3>{statusBody(noop)}</section>
                 <section><h3 className="mb-1 text-sm font-semibold">Zone</h3>{zoneBody(noop, false)}</section>
+                <section><h3 className="mb-1 text-sm font-semibold">Area</h3>{areaBody(false)}</section>
                 <section><h3 className="mb-1 text-sm font-semibold">Product</h3>{productBody(noop, false)}</section>
                 <section><h3 className="mb-1 text-sm font-semibold">Source</h3>{sourceBody(noop)}</section>
                 <section><h3 className="mb-1 text-sm font-semibold">Date</h3>{dateBody(noop)}</section>
@@ -939,7 +986,12 @@ export default function Orders() {
               </th>
               <th className="p-3 text-start">Order</th>
               <th className="p-3 text-start">Customer</th>
-              <th className="p-3 text-start">Area</th>
+              <th className="p-3 text-start" aria-sort={sort === 'area' ? 'ascending' : sort === '-area' ? 'descending' : 'none'}>
+                <button type="button" onClick={() => { setSort((x) => (x === 'area' ? '-area' : x === '-area' ? '' : 'area')); setPage(1) }} data-sort-area
+                  className="inline-flex min-h-8 items-center gap-1 font-semibold hover:underline" title="Sort by area (A-Z, Z-A, newest first)">
+                  Area <span aria-hidden="true" className="text-xs text-gray-500">{sort === 'area' ? '▲' : sort === '-area' ? '▼' : '↕'}</span>
+                </button>
+              </th>
               <th className="p-3 text-start">Items</th>
               <th className="p-3 text-start">Ad</th>
               <th className="p-3 text-end">Total</th>
@@ -977,7 +1029,7 @@ export default function Orders() {
                   <div className="text-xs text-gray-500" dir="ltr">{o.customer.phone}</div>
                 </td>
                 <td className="p-3 text-gray-700">
-                  {o.customer.area}
+                  <AreaCell c={o.customer} />
                   {o.customer.zone && <div className="text-xs text-gray-500">Zone {o.customer.zone}</div>}
                 </td>
                 <td className="max-w-[16rem] p-3">

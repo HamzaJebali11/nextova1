@@ -11,7 +11,8 @@ import { anglesToForm, anglesToPayload } from './anglesForm'
 import DescriptionImages from './DescriptionImages'
 import ProductVideoField from './ProductVideo'
 import ProductOptions from './ProductOptions'
-import { optionsPayload, optionsToForm, packsPayload, packsToForm } from './optionsForm'
+import { optionsPayload, optionsToForm, packsPayload, packsToForm, presetsToForm } from './optionsForm'
+import BundlePresets from './BundlePresets'
 import OptionBundles from './OptionBundles'
 import { bundleOnlyProblem, cheapestBundle, optionPacksProblem } from '../../lib/pricing'
 import ProductAddons from './ProductAddons'
@@ -56,6 +57,8 @@ const blank = {
   // SOLD IN BUNDLES ONLY (no single-piece price): the product bundles are edited as rows (optionsForm.js packRow)
   bundleOnly: false,
   bundleRows: [],
+  presetProduct: '0',
+  presetOptions: {},
   maxBundles: '', // this product's "Maximum bundles of the same pack per order" ('' = the store setting)
   freeGift: { enabled: false, product: '', minQty: 1, qty: 1 },
   angles: [],
@@ -95,6 +98,7 @@ function toForm(p) {
     price: p.price ?? '',
     bundleOnly: p.bundleOnly === true,
     bundleRows: p.bundleOnly === true ? packsToForm(p.packs) : [],
+    ...presetsToForm(p),
     maxBundles: Number.isInteger(p.maxBundles) ? String(p.maxBundles) : '',
     compareAtPrice: p.compareAtPrice ?? '',
     costPrice: p.costPrice ?? '',
@@ -249,7 +253,7 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
       return
     }
     const opts = grouped ? optionsPayload(f) : null
-    const variants = grouped ? opts.variants : f.variants
+    const variantsRaw = grouped ? opts.variants : f.variants
       .filter((v) => v.name.trim())
       .map((v) => ({
         name: v.name.trim(),
@@ -260,6 +264,11 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
         cost: v.cost === '' || v.cost === undefined || v.cost === null ? undefined : Number(v.cost),
         packs: packsPayload(v.packs, { bundleOnly: f.bundleOnly }), // this option's own bundles (none = not sent)
       }))
+    // bundle-only: each option's preselected bundle (only when set and the option has bundles of its own)
+    const variants = variantsRaw.map((v) => {
+      const pv = f.presetOptions?.[v.name]
+      return f.bundleOnly && pv !== undefined && pv !== '' ? { ...v, presetBundle: Number(pv) } : v // its own bundles or the product's
+    })
     // option bundles: the same check as the server (lib/pricing.js optionPacksProblem; bundle-only: bundleOnlyProblem)
     const productBundles = f.bundleOnly ? packsPayload(f.bundleRows, { bundleOnly: true }) || [] : null
     const badPacks = f.bundleOnly
@@ -292,6 +301,8 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
       price: f.bundleOnly ? cheapestBundle({ bundleOnly: true, packs: productBundles, variants }) : Number(f.price),
       // sent when on, or to switch it off on a product that had it: other products are saved exactly as before
       ...(f.bundleOnly || product?.bundleOnly ? { bundleOnly: f.bundleOnly } : {}),
+      // bundle-only: the preselected bundle (0 = first available); cleared when the product is no longer bundle-only
+      ...(f.bundleOnly ? { presetBundle: Number(f.presetProduct) || 0 } : Number.isInteger(product?.presetBundle) ? { presetBundle: null } : {}),
       // sent only when set (or to clear one that was set): other products are saved exactly as before
       ...(mb !== '' || Number.isInteger(product?.maxBundles) ? { maxBundles: mb === '' ? null : Number(mb) } : {}),
       compareAtPrice: f.compareAtPrice === '' ? null : Number(f.compareAtPrice),
@@ -425,6 +436,12 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
                 <OptionBundles bundleOnly open title="Product bundles" name="Product bundles" cost={f.costPrice} rows={f.bundleRows}
                   onChange={(rows) => set('bundleRows', rows)} />
                 <p className="mt-1 text-xs text-gray-500">Options without bundles of their own use these. "Pieces included" is what leaves the stock and what the cost and the sold counters use ("3 + 1" = pack size 3, 4 pieces included).</p>
+                <BundlePresets productRows={f.bundleRows}
+                  options={f.optionTypes.length
+                    ? Object.entries(f.combos).filter(([, c]) => c.enabled !== false).map(([name, c]) => ({ name, rows: c.packs }))
+                    : f.variants.filter((v) => v.name.trim()).map((v) => ({ name: v.name.trim(), rows: v.packs }))}
+                  presetProduct={f.presetProduct} presetOptions={f.presetOptions}
+                  onProduct={(v) => set('presetProduct', v)} onOption={(name, v) => set('presetOptions', { ...f.presetOptions, [name]: v })} />
               </div>
             )}
           </section>

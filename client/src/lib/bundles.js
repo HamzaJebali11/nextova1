@@ -25,6 +25,19 @@ export function bundleLineText(line, pick, t) {
 // stock that one option (or the product without options) can give
 export const stockOf = (product, variant) => Number(variant ? variant.stock : product.stock) || 0
 
+// PRESELECTED BUNDLE (like "Preselected when a visitor opens the page" of the pack offers). The size wanted: the
+// option's own (when set; 0 = first available), else the product's (0 = first available), else (older products) the
+// pack preselection defaultQty, exactly as before. Display only: the server prices the order from the real bundle.
+export function presetSize(product, variant) {
+  if (variant && Number.isInteger(variant.presetBundle)) return variant.presetBundle
+  if (Number.isInteger(product?.presetBundle)) return product.presetBundle
+  return Number(product?.defaultQty) || 0
+}
+// the bundle shown as chosen: the wanted size when it exists and is in stock, else the first one in stock; never an
+// out-of-stock bundle (none in stock = null: the page shows its sold-out state)
+export const pickBundle = (list, size, stock) =>
+  list.find((b) => b.qty === Number(size) && b.pieces <= stock) || list.find((b) => b.pieces <= stock) || null
+
 // can this option be sold at all: switched on and enough stock for its smallest bundle
 export function optionSellable(product, variant) {
   if (variant && !isOn(variant)) return false

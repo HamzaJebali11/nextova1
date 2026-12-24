@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Pencil, Trash2, X } from 'lucide-react'
 import { api } from '../../lib/api'
 import { money } from '../../lib/constants'
@@ -41,7 +42,16 @@ export default function AdSpend() {
   // Part 1: the shared date range (the old 7 / 30 / 90 days buttons are presets of it)
   const r = useDateRange('ads', { defaultPreset: 'last30' })
   const [report, setReport] = useState(null)
-  const [f, setF] = useState(emptyForm)
+  // "Enter per day instead" (Dashboard › Weekly routine › Ad spend): ?week=YYYY-MM-DD&product=<id> opens the form on
+  // the first day of that week, 1 day, that product
+  const [params] = useSearchParams()
+  const [f, setF] = useState(() => {
+    const week = params.get('week') || ''
+    const product = params.get('product') || ''
+    return /^\d{4}-\d{2}-\d{2}$/.test(week)
+      ? { ...emptyForm(), startDate: week, days: 1, product: /^[a-f0-9]{24}$/i.test(product) ? product : '' }
+      : emptyForm()
+  })
   const [editing, setEditing] = useState(null) // id of the entry being edited
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')

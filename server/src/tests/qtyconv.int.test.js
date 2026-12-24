@@ -34,7 +34,7 @@ async function http(method, path, body, { auth = true, raw = false } = {}) {
   return { status: res.status, data }
 }
 let phoneN = 0
-const customer = () => ({ name: `${T} Customer`, phone: `+9745515${String(1000 + phoneN++).padStart(4, '0')}`, zone: '55', street: '12', building: '7', area: 'Doha' })
+const customer = () => ({ name: `${T} Customer`, phone: `+9745515${String(1000 + phoneN++).padStart(4, '0')}`, zone: '55', street: '12', building: '7', area: 'Doha', areaKey: 'al-sadd' })
 const shop = (items) => http('POST', '/orders', { customer: customer(), items }, { auth: false })
 const manual = (items, extra = {}) => http('POST', '/manual-orders', { customer: customer(), items, ...extra })
 const line = (id, qty, extra = {}) => ({ productId: String(id), qty, ...extra })

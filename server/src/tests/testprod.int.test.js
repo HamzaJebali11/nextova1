@@ -38,7 +38,7 @@ async function http(method, path, body, { auth = true, raw = false, headers = {}
   return { status: res.status, data, headers: res.headers }
 }
 let phoneN = 0
-const customer = () => ({ name: `${T} Customer`, phone: `+9745517${String(1000 + phoneN++).padStart(4, '0')}`, zone: '55', street: '12', building: '7', area: 'Doha' })
+const customer = () => ({ name: `${T} Customer`, phone: `+9745517${String(1000 + phoneN++).padStart(4, '0')}`, zone: '55', street: '12', building: '7', area: 'Doha', areaKey: 'al-sadd' })
 const shop = (items) => http('POST', '/orders', { customer: customer(), items }, { auth: false })
 const line = (id, qty = 1) => ({ productId: String(id), qty })
 const raw = (id) => M.Product.collection.findOne({ _id: new mongoose.Types.ObjectId(String(id)) })
@@ -360,7 +360,9 @@ test('after the window: WITH an order = archived (numbers identical, labelled); 
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.load(xl.buf)
   const cells = []
-  wb.getWorksheet('Orders').eachRow((rw) => cells.push(String(rw.getCell(10).value)))
+  const sheet = wb.getWorksheet('Orders')
+  const itemsCol = sheet.getRow(1).values.indexOf('Items (with options)') // by its header (columns can be added)
+  sheet.eachRow((rw) => cells.push(String(rw.getCell(itemsCol).value)))
   assert.equal(cells.some((c) => c.includes(`${T} Lamp (archived)`)), true)
   // B deleted for good: only its OWN picture removed (the shared one and the foreign video kept); audit entries
   assert.equal(await raw(ids.b), null)
