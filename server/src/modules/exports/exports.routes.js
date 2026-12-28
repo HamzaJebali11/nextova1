@@ -4,13 +4,11 @@ import ExcelJS from 'exceljs'
 import Order from '../orders/order.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
-import { attributionFilter } from '../../utils/attribution.js'
 import { OTHER, MUNICIPALITIES } from '../../config/areas.js'
-import { municipalityName, areaFilter } from '../../utils/areas.js'
+import { municipalityName } from '../../utils/areas.js'
+import { orderListFilter } from '../../utils/orderFilter.js'
 import { routeSort } from '../../utils/deliveryRoute.js'
-import { FAIL_REASONS } from '../orders/order.model.js'
 import { choiceTexts } from '../../utils/addons.js'
-import { FLAGGED } from '../../utils/orderFlags.js'
 import Product from '../products/product.model.js'
 import { ARCHIVED_EN } from '../../utils/visibility.js'
 
@@ -25,49 +23,14 @@ const LABELS = {
 const OFFSET = 3 * 60 * 60 * 1000 // Qatar is UTC+3
 const REASON_LABELS = { refused: 'Refused at the door', no_answer: 'No answer', wrong_address: 'Wrong address or zone', changed_mind: 'Changed mind', other: 'Other' }
 const qDate = (d) => new Date(new Date(d).getTime() + OFFSET).toISOString().slice(0, 10)
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function buildFilter(query) {
-  const { status, search, from, to, zone, source, ids, campaign, ad, angle, event, product, reason, flagged, area } = query
-  const filter = {}
   // export only the orders you ticked in the list
-  if (ids) {
-    filter._id = { $in: String(ids).split(',').filter((id) => mongoose.isValidObjectId(id)).slice(0, 500) }
-    return filter
+  if (query.ids) {
+    return { _id: { $in: String(query.ids).split(',').filter((id) => mongoose.isValidObjectId(id)).slice(0, 500) } }
   }
-  if (status) {
-    const list = String(status).split(',').map((s) => s.trim()).filter(Boolean)
-    if (list.length === 1) filter.status = list[0]
-    else if (list.length > 1) filter.status = { $in: list }
-  }
-  if (zone) {
-    const zones = String(zone).split(',').map((z) => z.trim()).filter(Boolean)
-    filter['customer.zone'] = zones.length > 1 ? { $in: zones } : zones[0]
-  }
-  if (source === 'website') filter.source = 'website'
-  else if (source === 'other') filter.source = { $ne: 'website' }
-  if (search) {
-    const rx = new RegExp(escapeRegex(String(search)), 'i')
-    filter.$or = [{ orderNumber: rx }, { 'customer.phone': rx }, { 'customer.name': rx }]
-  }
-  if (from || to) {
-    filter.createdAt = {}
-    if (from) filter.createdAt.$gte = new Date(from)
-    if (to) filter.createdAt.$lte = new Date(to)
-  }
-  const byAd = attributionFilter({ campaign, ad })
-  if (byAd.length) filter.$and = byAd
-  // same as the Orders list: delivery areas (keys, "other", "none")
-  if (area !== undefined) filter.$and = [...(filter.$and || []), areaFilter(area)]
-  // same as the Orders list: sales event, ad angle and product (any line of the order)
-  if (event && mongoose.isValidObjectId(String(event))) filter['event.id'] = String(event)
-  if (angle === 'none') filter['angle.slug'] = { $exists: false }
-  else if (angle) filter['angle.slug'] = String(angle).toLowerCase()
-  if (product && mongoose.isValidObjectId(String(product))) filter['items.product'] = new mongoose.Types.ObjectId(String(product))
-  if (reason === 'any') filter['failure.reason'] = { $exists: true }
-  else if (FAIL_REASONS.includes(String(reason))) filter['failure.reason'] = String(reason)
-  if (flagged === '1') filter.$and = [...(filter.$and || []), FLAGGED]
-  return filter
+  // Round 16: the SAME filter as the Orders list (utils/orderFilter.js); the text search is called search here
+  return orderListFilter(query, { searchKey: 'search' })
 }
 
 // ---- Excel file: /api/v1/exports/orders.xlsx?status=new,confirmed&zone=55&from=...&to=...&search=... ----

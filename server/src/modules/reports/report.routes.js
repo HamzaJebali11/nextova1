@@ -167,7 +167,7 @@ const r1 = (n) => Math.round(n * 10) / 10
 router.get('/by-area', asyncHandler(async (req, res) => {
   const { group = 'area', ...rest } = req.query
   if (!['area', 'municipality'].includes(group)) throw httpError(400, 'group must be area or municipality')
-  if (Object.keys(rest).some((k) => !['from', 'to', 'compare'].includes(k))) throw httpError(400, 'Invalid request')
+  if (Object.keys(rest).some((k) => !['from', 'to', 'compare', 'all'].includes(k))) throw httpError(400, 'Invalid request') // all=1: All time (utils/dateRange.js)
   const range = parseRange(rest, { fallback: lastDays(undefined, 30) })
   const rows = await Order.aggregate([
     { $match: { createdAt: { $gte: range.start, $lt: range.end } } },

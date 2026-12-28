@@ -8,6 +8,8 @@ import { btn } from '../components/listStyles'
 import { ChartSkeleton } from '../components/ChartKit'
 import { C, axisProps, compact } from '../chartStyle'
 import { MONTHS, WEEKDAYS, shortMonth as short, fmtMoney } from '../lib/periodText'
+import { useFirstDraw } from '../lib/motion'
+import GlideTabs, { TabFade } from '../components/GlideTabs'
 
 // BEST PERIODS: in which month / quarter / week / day did I sell the most and make the most profit?
 // The server does all the counting (GET /reports/best-periods, one aggregation by Qatar day; delivered orders by
@@ -18,9 +20,7 @@ const BLUE = '#2563EB'
 const LIGHT = '#BFD3FB' // the other bars: light blue (box style B2, chartStyle C.bar)
 const METRICS = ['profit', 'revenue', 'orders', 'pieces']
 const qToday = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10)
-const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 // bars grow in once, within the admin motion range (350 ms)
-const draw = () => ({ isAnimationActive: !reduced(), animationDuration: 350, animationEasing: 'ease-out' })
 
 const T = {
   en: {
@@ -185,6 +185,7 @@ function PeriodBars({ title, rows, kind, metric, bestKey, lang, t, height = 'h-5
   const id = useId().replace(/:/g, '')
   const rtl = lang === 'ar'
   const data = rows.map((p) => ({ ...p, name: axisName(kind, p, lang), v: p.status === 'future' ? 0 : p[metric] }))
+  const draw = useFirstDraw(data.length > 0)
   const fill = (p) => (p.status === 'current' ? `url(#h${id})` : p.key === bestKey ? BLUE : p.v < 0 ? '#FCA5A5' : LIGHT)
   const money = metric === 'profit' || metric === 'revenue'
   const hasCurrent = data.some((p) => p.status === 'current')
@@ -218,7 +219,7 @@ function PeriodBars({ title, rows, kind, metric, bestKey, lang, t, height = 'h-5
             <YAxis {...axisProps} axisLine={false} orientation={rtl ? 'right' : 'left'} width={money ? 46 : 32} tickFormatter={compact} allowDecimals={!['orders', 'pieces'].includes(metric)} />
             <ReferenceLine y={0} stroke="#A8A29E" />
             <Tooltip content={<TipBox kind={kind} lang={lang} t={t} />} cursor={{ fill: 'rgba(37,99,235,0.06)' }} />
-            <Bar dataKey="v" name={t.metrics[metric]} maxBarSize={kind === 'day' ? 14 : 40} radius={[3, 3, 0, 0]} {...draw()}>
+            <Bar dataKey="v" name={t.metrics[metric]} maxBarSize={kind === 'day' ? 14 : 40} radius={[3, 3, 0, 0]} {...draw}>
               {data.map((p) => <Cell key={p.key} fill={fill(p)} stroke={p.status === 'current' ? BLUE : undefined} strokeOpacity={0.5} data-best={p.key === bestKey || undefined} />)}
             </Bar>
           </BarChart>
@@ -328,9 +329,7 @@ export default function BestPeriods() {
       {/* view tabs, period picker, metric, hide switch */}
       <div className="nx-card flex flex-col gap-2 p-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-full bg-[#F5F5F4] p-0.5" role="tablist" aria-label={t.title}>
-            {['year', 'month', 'all'].map((v) => <button key={v} type="button" role="tab" aria-selected={s.view === v} onClick={() => s.set({ view: v })} className={seg(s.view === v)} data-bp-view={v}>{t.views[v]}</button>)}
-          </div>
+          <GlideTabs items={['year', 'month', 'all'].map((v) => ({ key: v, label: t.views[v], attrs: { 'data-bp-view': v } }))} value={s.view} onChange={(v) => s.set({ view: v })} idBase="nx-bp" label={t.title} wrap={false} />
           {s.view === 'year' && (
             <div className="flex items-center gap-1">
               <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-[#F5F5F4]" aria-label={t.prevYear} onClick={() => s.set({ year: s.year - 1 })} disabled={s.year <= 2000}>{rtl ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}</button>
@@ -379,9 +378,10 @@ export default function BestPeriods() {
         </div>
       )}
 
+      <TabFade k={s.view} id="nx-bp-panel" role="tabpanel" aria-labelledby={`nx-bp-tab-${s.view}`} className="flex min-w-0 flex-col gap-4">
       {ready && !d.empty && s.view === 'year' && (
         <>
-          <div className="nx-a-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Highlight title={t.cards.bestMonth} h={H.bestMonth} kind="month" metric={s.metric} lang={s.lang} t={t} hero />
             <Highlight title={t.cards.bestQuarter} h={H.bestQuarter} kind="quarter" metric={s.metric} lang={s.lang} t={t} />
             <Highlight title={t.cards.weakestMonth} h={H.weakestMonth} kind="month" metric={s.metric} lang={s.lang} t={t} />
@@ -397,7 +397,7 @@ export default function BestPeriods() {
 
       {ready && !d.empty && s.view === 'month' && (
         <>
-          <div className="nx-a-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Highlight title={t.cards.bestWeek} h={H.bestWeek} kind="week" metric={s.metric} lang={s.lang} t={t} hero />
             <Highlight title={t.cards.bestDay} h={H.bestDay} kind="day" metric={s.metric} lang={s.lang} t={t} />
             <Highlight title={t.cards.weakestWeek} h={H.weakestWeek} kind="week" metric={s.metric} lang={s.lang} t={t} />
@@ -414,7 +414,7 @@ export default function BestPeriods() {
 
       {ready && !d.empty && s.view === 'all' && (
         <>
-          <div className="nx-a-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <Highlight title={t.cards.bestYear} h={H.bestYear} kind="year" metric={s.metric} lang={s.lang} t={t} hero />
             <Highlight title={t.cards.bestMonthEver} h={H.bestMonth} kind="month" metric={s.metric} lang={s.lang} t={t} />
             <Highlight title={t.cards.bestQuarterEver} h={H.bestQuarter} kind="quarter" metric={s.metric} lang={s.lang} t={t} />
@@ -425,6 +425,7 @@ export default function BestPeriods() {
           <PeriodBars title={t.charts.years} rows={d.periods.years} kind="year" metric={s.metric} bestKey={H.bestYear?.period?.key} lang={s.lang} t={t} />
         </>
       )}
+      </TabFade>
     </div>
   )
 }
@@ -433,6 +434,7 @@ export default function BestPeriods() {
 function MonthlyLine({ rows, metric, lang, t }) {
   const rtl = lang === 'ar'
   const data = rows.filter((p) => p.status !== 'future').map((p) => ({ ...p, name: `${short(lang, parts(p.from)[1])} ${String(parts(p.from)[0]).slice(2)}`, v: p[metric] }))
+  const draw = useFirstDraw(data.length > 0)
   return (
     <section className="nx-card min-w-0" data-bp-chart="line">
       <h2 className="mb-2 font-semibold">{t.charts.line} <span className="text-xs font-normal text-gray-500">· {t.metrics[metric]}</span></h2>
@@ -444,7 +446,7 @@ function MonthlyLine({ rows, metric, lang, t }) {
             <YAxis {...axisProps} axisLine={false} orientation={rtl ? 'right' : 'left'} width={46} tickFormatter={compact} />
             <ReferenceLine y={0} stroke="#A8A29E" />
             <Tooltip content={<TipBox kind="month" lang={lang} t={t} />} />
-            <Line type="monotone" dataKey="v" name={t.metrics[metric]} stroke={BLUE} strokeWidth={2.5} dot={data.length < 40 ? { r: 3, fill: BLUE } : false} {...draw()} />
+            <Line type="monotone" dataKey="v" name={t.metrics[metric]} stroke={BLUE} strokeWidth={2.5} dot={data.length < 40 ? { r: 3, fill: BLUE } : false} {...draw} />
           </LineChart>
         </ResponsiveContainer>
       </div>

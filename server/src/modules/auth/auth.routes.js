@@ -55,4 +55,28 @@ router.get('/me', protect, (req, res) => {
   res.json({ id: _id, name, email, role })
 })
 
+// Round 16: this admin's preferences (Dashboard widgets on / off). Read: { widgets: { id: true|false } }.
+// Write: the whole set of choices at once (replaces the previous one). Every key and value is checked: ids are short
+// lower-camel / dash words, values true or false, at most 60. Nothing else is stored.
+const WIDGET_ID = /^[a-z][a-zA-Z0-9-]{0,39}$/
+router.get('/prefs', protect, asyncHandler(async (req, res) => {
+  const a = await Admin.findById(req.admin._id).select('prefs').lean()
+  const widgets = {}
+  for (const w of a?.prefs?.widgets || []) if (WIDGET_ID.test(w.id || '') && typeof w.on === 'boolean') widgets[w.id] = w.on
+  res.json({ widgets, updatedAt: a?.prefs?.updatedAt || null })
+}))
+router.put('/prefs', protect, asyncHandler(async (req, res) => {
+  const w = req.body?.widgets
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return res.status(400).json({ message: 'widgets must be an object of id: true / false' })
+  const entries = Object.entries(w)
+  if (entries.length > 60) return res.status(400).json({ message: 'Too many widgets' })
+  for (const [id, on] of entries) {
+    if (!WIDGET_ID.test(id)) return res.status(400).json({ message: `Unknown widget id: ${String(id).slice(0, 40)}` })
+    if (typeof on !== 'boolean') return res.status(400).json({ message: 'Each widget must be true or false' })
+  }
+  const updatedAt = new Date()
+  await Admin.updateOne({ _id: req.admin._id }, { $set: { 'prefs.widgets': entries.map(([id, on]) => ({ id, on })), 'prefs.updatedAt': updatedAt } })
+  res.json({ widgets: Object.fromEntries(entries), updatedAt })
+}))
+
 export default router

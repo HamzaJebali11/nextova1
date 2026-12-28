@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Plus, Search, X } from 'lucide-react'
 import { api } from '../../lib/api'
+import { toast } from '../lib/toast'
 import { optimizeImg } from '../../lib/image'
 import { testsChanged } from '../lib/testWeek'
 
@@ -88,6 +89,7 @@ export default function AdSpendTab({ state: given, compact = false }) {
       setWarn(null)
       if (r.state) setAfter({ base: given, value: r.state })
       setDone({ label: r.week.label, last: r.week.key === state?.lastWeek?.key, total: r.total, profit: r.profit, noAds })
+      toast('Ad spend saved')
       const next = r.state.pending[0]?.key
       await testsChanged() // the card, the pill and the Due tag follow at once
       if (next && next !== week) setWeek(next)

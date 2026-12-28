@@ -6,3 +6,5 @@ export function useAdminLang() {
   const [sp] = useSearchParams()
   return sp.get('lang') === 'ar' ? 'ar' : 'en'
 }
+// the same switch outside a hook (helpers that format text): ?lang=ar in the current URL
+export const adminLangNow = () => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lang') === 'ar' ? 'ar' : 'en')

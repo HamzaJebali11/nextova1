@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Pencil, Trash2, X } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ChevronRight, Pencil, Trash2, X } from 'lucide-react'
 import { api } from '../../lib/api'
+import { toast } from '../lib/toast'
 import { money } from '../../lib/constants'
 import { RangeHeader } from '../components/DateRange'
 import { useDateRange } from '../useDateRange'
+import { useBatchTrackers, sortByTracker } from '../lib/useBatch'
+import { PerPieceCell, RecoveredCell, SortTh } from '../components/BatchCells'
 
 const inputCls =
   'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
@@ -38,9 +41,12 @@ const emptyForm = () => ({ startDate: qDate(), days: 7, amount: '', platform: 'F
 
 export default function AdSpend() {
   const [list, setList] = useState([])
+  const trackers = useBatchTrackers() // Round 16: Recovered % and Profit per piece purchased (the batch tracker)
+  const [sort, setSort] = useState(null)
+  const navigate = useNavigate()
   const [products, setProducts] = useState([])
   // Part 1: the shared date range (the old 7 / 30 / 90 days buttons are presets of it)
-  const r = useDateRange('ads', { defaultPreset: 'last30' })
+  const r = useDateRange('ads', { defaultPreset: 'last30', since: ['ads', 'orders'] })
   const [report, setReport] = useState(null)
   // "Enter per day instead" (Dashboard › Weekly routine › Ad spend): ?week=YYYY-MM-DD&product=<id> opens the form on
   // the first day of that week, 1 day, that product
@@ -126,11 +132,13 @@ export default function AdSpend() {
       if (editing) {
         await api(`/adspend/${editing}`, { method: 'PUT', body })
         setSaved('Entry updated ✓ Real cost per unit recalculated.')
+        toast('Ad spend saved')
         setEditing(null)
         setF(emptyForm())
       } else {
         await api('/adspend', { method: 'POST', body: { ...body, product: f.product || undefined } })
         setSaved('Ad cost added ✓ Real cost per unit recalculated.')
+        toast('Ad spend saved')
         setF((prev) => ({ ...prev, amount: '', note: '' }))
       }
       await load()
@@ -140,7 +148,7 @@ export default function AdSpend() {
   }
 
   async function remove(id) {
-    if (!window.confirm('Delete this ad cost entry?')) return
+    if (!window.confirm('Delete this ad cost entry? It is kept for 30 days and can be restored from the product costs page (Deleted entries).')) return
     try {
       await api(`/adspend/${id}`, { method: 'DELETE' })
       if (editing === id) cancelEdit()
@@ -242,7 +250,7 @@ export default function AdSpend() {
 
         {ready && report.rows.length > 0 && (
           <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[60rem] text-sm">
+            <table className="w-full min-w-[72rem] text-sm">
               <thead>
                 <tr className="border-b text-xs text-gray-500">
                   <th className="py-2 text-start">Product</th>
@@ -257,11 +265,16 @@ export default function AdSpend() {
                   <th className="text-end">Profit</th>
                   <th className="text-end">Profit / unit</th>
                   {cmp && <th className="text-end">Profit, vs compared</th>}
+                  <SortTh k="recovered" sort={sort} setSort={setSort} />
+                  <SortTh k="perPiece" sort={sort} setSort={setSort} />
+                  <th className="w-10"><span className="sr-only">Open</span></th>
                 </tr>
               </thead>
               <tbody>
-                {report.rows.map((row) => (
-                  <tr key={row.id} className="border-b last:border-0">
+                {sortByTracker(report.rows, sort, trackers).map((row) => (
+                  // the whole row opens the product's costs page (the chevron is the keyboard / screen reader link)
+                  <tr key={row.id} onClick={(e) => { if (trackers?.has(row.id) && !e.target.closest('a,button')) navigate(`/admin/ads-costs/${row.id}`) }}
+                    className={`border-b last:border-0 ${trackers?.has(row.id) ? 'cursor-pointer hover:bg-[#F1F4FA]' : ''}`} data-cost-row={row.id}>
                     <td className="py-2 font-medium">
                       {row.name}
                       {row.needsUnits && <div className="text-xs font-semibold text-red-600">Enter units purchased</div>}
@@ -283,6 +296,16 @@ export default function AdSpend() {
                     <td className={`text-end font-semibold ${row.profit >= 0 ? 'text-ink' : 'text-red-600'}`}>{money(row.profit)}</td>
                     <td className="text-end">{dash(row.profitPerUnit)}</td>
                     {cmp && <td className="text-end text-xs text-gray-600">{prevOf.has(row.id) ? money(prevOf.get(row.id).profit) : 'n/a'}</td>}
+                    <RecoveredCell tr={trackers ? trackers.get(row.id) || { status: 'no-purchase' } : null} />
+                    <PerPieceCell tr={trackers ? trackers.get(row.id) || { status: 'no-purchase' } : null} />
+                    <td className="text-end">
+                      {trackers?.has(row.id) && (
+                        <Link to={`/admin/ads-costs/${row.id}`} aria-label={`Product costs: ${row.name}`}
+                          className="inline-grid h-11 w-11 place-items-center rounded-lg text-gray-500 hover:bg-white hover:text-[#2563EB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+                          <ChevronRight size={18} className="rtl:rotate-180" aria-hidden="true" />
+                        </Link>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

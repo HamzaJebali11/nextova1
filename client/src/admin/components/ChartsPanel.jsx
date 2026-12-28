@@ -4,10 +4,10 @@ import {
 } from 'recharts'
 import { api } from '../../lib/api'
 import { money } from '../../lib/constants'
-import { C, STATUS_COLORS, axisProps, activeDot, compact } from '../chartStyle'
+import { C, STATUS_COLORS, axisProps, activeDot, compact, lastDot } from '../chartStyle'
 import { bucketize, STEP_LABEL } from '../dateRange'
 import { ChartCard, ChartSkeleton, ChartTip, Sparkline } from './ChartKit'
-import { useFirstDraw } from '../motion'
+import { useFirstDraw } from '../lib/motion'
 import { useConvSources, rateLabel } from '../conversion'
 
 // More charts for a date range (Task 5d). Same data and definitions as the tables and exports (server/src/modules/
@@ -64,7 +64,7 @@ export default function ChartsPanel({ range: r }) {
       {err && <p className="text-sm text-red-600">{err}</p>}
       {!ready && !err && <div className="grid gap-4 xl:grid-cols-2"><ChartSkeleton /><ChartSkeleton /></div>}
       {ready && (
-        <div className={`nx-a-stagger grid gap-4 xl:grid-cols-2 transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-50' : 'opacity-100'}`} aria-busy={stale}>
+        <div className={`grid gap-4 xl:grid-cols-2 transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-50' : 'opacity-100'}`} aria-busy={stale}>
           <ChartCard title="Revenue (delivered) and profit" hint="Profit as in the Reports cash view (revenue − product cost − delivery costs − ads)."
             legend={[['revenue', 'Revenue', C.revenue, 'line'], ['profit', 'Profit (dashed)', C.profit, 'dashed'], ...(cmp ? [['prev_revenue', 'Revenue, compared period', C.prevRevenue, 'dashed'], ['prev_profit', 'Profit, compared period', C.prevProfit, 'dashed']] : [])]}
             columns={[['full', 'Date'], ['revenue', 'Revenue', money], ['profit', 'Profit', money], ...(cmp ? [['prev_revenue', 'Revenue (compared)', money], ['prev_profit', 'Profit (compared)', money]] : [])]} rows={series}>
@@ -75,7 +75,7 @@ export default function ChartsPanel({ range: r }) {
                   <XAxis dataKey="name" {...axisProps} interval="preserveStartEnd" minTickGap={28} />
                   <YAxis {...axisProps} axisLine={false} tickFormatter={compact} width={44} tickCount={5} />
                   <Tooltip content={<ChartTip titleFormat={(t) => series.find((x) => x.name === t)?.full || t} />} cursor={{ stroke: '#93C5FD', strokeDasharray: '3 3' }} />
-                  <Area type="monotone" dataKey="revenue" name="Revenue" hide={hidden.has('revenue')} stroke={C.revenue} strokeWidth={2.25} fill="rgba(37,99,235,0.10)" dot={false} activeDot={activeDot(C.revenue)} {...draw} />
+                  <Area type="monotone" dataKey="revenue" name="Revenue" hide={hidden.has('revenue')} stroke={C.revenue} strokeWidth={2.25} fill="rgba(37,99,235,0.10)" dot={lastDot(series.length, C.revenue)} activeDot={activeDot(C.revenue)} {...draw} />
                   <Line type="monotone" dataKey="profit" name="Profit" hide={hidden.has('profit')} stroke={C.profit} strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={activeDot(C.profit)} {...draw} />
                   {cmp && <Line type="monotone" dataKey="prev_revenue" name="Revenue (compared period)" hide={hidden.has('prev_revenue')} stroke={C.prevRevenue} strokeWidth={1.75} strokeDasharray="4 4" dot={false} activeDot={activeDot(C.prevRevenue)} {...draw} />}
                   {cmp && <Line type="monotone" dataKey="prev_profit" name="Profit (compared period)" hide={hidden.has('prev_profit')} stroke={C.prevProfit} strokeWidth={1.5} strokeDasharray="2 3" dot={false} activeDot={activeDot(C.prevProfit)} {...draw} />}

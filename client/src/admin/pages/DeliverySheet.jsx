@@ -17,7 +17,7 @@ import { WhatsAppIcon } from '../../store/components/icons'
 import { FilterChip, PageHeader, SearchBox, SidePanel, Tag, Toolbar } from '../components/ListKit'
 import { btn } from '../components/listStyles'
 import { packLines } from '../../lib/addonChoice'
-import { FilterMenu, ProductPicker } from '../components/FilterMenu'
+import MultiSelect from '../components/MultiSelect'
 
 const OPEN = ['new', 'confirmed', 'processing', 'out_for_delivery']
 const sum = (list) => list.reduce((total, o) => total + (Number(o.total) || 0), 0)
@@ -50,7 +50,8 @@ export default function DeliverySheet() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [q, setQ] = useState('')
-  const [product, setProduct] = useState(null) // { id, name } of the chosen product
+  // products (several, Round 16): an order matches when it contains ANY of them (as the Orders list)
+  const [productIds, setProductIds] = useState([])
   const [failFor, setFailFor] = useState(null) // order waiting for its failed reason
   const [picked, setPicked] = useState(() => new Set()) // ticked orders (print slips / labels)
   const [mode, setMode] = useState('route')    // route | oldest | area (by municipality, then area)
@@ -95,8 +96,8 @@ export default function DeliverySheet() {
 
   const hasProduct = (o, id) => (o.items || []).some((i) => String(i.product?._id || i.product) === id)
   const list = useMemo(
-    () => routeSort(product ? base.filter((o) => hasProduct(o, product.id)) : base, { mode, pinOverdue, now, muniOrder }),
-    [base, product, mode, pinOverdue, now, muniOrder],
+    () => routeSort(productIds.length ? base.filter((o) => productIds.some((id) => hasProduct(o, id))) : base, { mode, pinOverdue, now, muniOrder }),
+    [base, productIds, mode, pinOverdue, now, muniOrder],
   )
 
   // products in the open orders, with how many orders (under the other filters) contain each one
@@ -155,7 +156,7 @@ export default function DeliverySheet() {
       if (from) params.set('from', new Date(startOf(from)).toISOString())
       if (to) params.set('to', new Date(endOf(to)).toISOString())
       if (q.trim()) params.set('search', q.trim())
-      if (product) params.set('product', product.id)
+      if (productIds.length) params.set('product', productIds.join(','))
       await downloadFile(`/exports/orders.xlsx?${params}`, `orders-to-deliver${zones.length ? `-zone${zones.join('-')}` : ''}.xlsx`)
     } catch (err) {
       setError(err.message || 'Failed to export orders.')
@@ -341,12 +342,9 @@ export default function DeliverySheet() {
         <label className="flex items-center gap-1 text-sm text-gray-600">To
           <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="min-h-10 rounded-lg border bg-white px-2 text-sm" />
         </label>
-        <FilterMenu label="Product" value={product?.name} active={!!product} width="w-80">
-          {({ close }) => (
-            <ProductPicker options={productOptions} loading={false} value={product?.id || ''}
-              onPick={(o) => { setProduct(o ? { id: o.id, name: o.name } : null); close() }} />
-          )}
-        </FilterMenu>
+        <MultiSelect label="Product" value={productIds} onChange={setProductIds} searchLabel="Search products" width="w-80"
+          options={[...productOptions].sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name)).map((o) => ({ value: o.id, label: o.name, image: o.image || '', count: o.orders }))}
+          hint="Orders that contain ANY of the chosen products. Number = orders under the other filters." />
         <SearchBox value={q} onChange={setQ} placeholder="Name, phone, order no." className="w-full md:ms-auto md:w-60" />
       </Toolbar>
       {allZones.length > 0 && (
@@ -358,8 +356,8 @@ export default function DeliverySheet() {
               {z}
             </FilterChip>
           ))}
-          {(zones.length > 0 || statuses.length > 0 || from || to || q || product) && (
-            <button onClick={() => { setZones([]); setStatuses([]); setFrom(''); setTo(''); setQ(''); setProduct(null) }} className="text-sm text-gray-600 underline">Clear filters</button>
+          {(zones.length > 0 || statuses.length > 0 || from || to || q || productIds.length > 0) && (
+            <button onClick={() => { setZones([]); setStatuses([]); setFrom(''); setTo(''); setQ(''); setProductIds([]) }} className="text-sm text-gray-600 underline">Clear filters</button>
           )}
         </Toolbar>
       )}

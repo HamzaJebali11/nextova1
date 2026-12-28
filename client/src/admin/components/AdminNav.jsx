@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown } from 'lucide-react'
 import { LiveDot } from './LiveNow'
-import { DUR, EASE } from '../motion'
+import { DUR, EASE } from '../lib/motion'
 import { GROUPS, activeItem } from '../navGroups'
 
 const STORE_KEY = 'nx_admin_nav'

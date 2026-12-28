@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Plus, Trash2, Star, X, Loader2 } from 'lucide-react'
 import { api } from '../../lib/api'
+import { toast } from '../lib/toast'
 import { uploadImage } from '../../lib/upload'
 import { optimizeImg } from '../../lib/image'
 import ProductExtras from './ProductExtras'
@@ -17,7 +18,7 @@ import OptionBundles from './OptionBundles'
 import { bundleOnlyProblem, cheapestBundle, optionPacksProblem } from '../../lib/pricing'
 import ProductAddons from './ProductAddons'
 import PiecesByVariant from './PiecesByVariant'
-import { SPRING } from '../motion'
+import { SPRING } from '../lib/motion'
 import { addonsToForm, addonsPayload, addonsError } from './addonsForm'
 
 const blank = {
@@ -350,6 +351,7 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
     try {
       if (product) await api(`/products/${product._id}`, { method: 'PUT', body: payload })
       else await api('/products', { method: 'POST', body: payload })
+      toast('Product saved')
       onSaved()
     } catch (err) {
       setError(err.message)

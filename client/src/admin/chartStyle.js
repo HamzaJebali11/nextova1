@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+
 // ONE CHART STYLE for the whole admin (Dashboard, Reports, Business health, Insights...).
 // Blues for data (#2563EB and lighter / darker), neutral greys for the frame, red ONLY for losses and failures,
 // mint (#10B981) only for good news (goal reached, best / growth). Colours follow the entity (revenue is always #2563EB).
@@ -32,6 +34,11 @@ export const STATUS_COLORS = {
 }
 export const axisProps = { tick: { fontSize: 11, fill: C.axis }, tickLine: false, axisLine: { stroke: C.grid } }
 export const activeDot = (color) => ({ r: 5, fill: color, stroke: '#FFFFFF', strokeWidth: 2 })
+// the LAST point of a line: a small dot that pops once when the line has drawn itself (index.css .nx-last-dot)
+export const lastDot = (n, color) => function LastDot(p) {
+  if (p.index !== n - 1 || p.cy == null || p.cx == null) return null
+  return createElement('circle', { key: 'last', className: 'nx-last-dot', cx: p.cx, cy: p.cy, r: 4, fill: '#FFFFFF', stroke: color, strokeWidth: 2, 'data-last-dot': true })
+}
 // axis numbers: 1.2k, never long decimals
 export const compact = (v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : Math.round(v * 10) / 10)
 export const pctChange = (now, before) => (before ? Math.round(((now - before) / Math.abs(before)) * 1000) / 10 : null)

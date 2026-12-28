@@ -5,11 +5,15 @@ import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer,
 import { api } from '../../lib/api'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { axisProps } from '../chartStyle'
-import { DUR, EASE } from '../motion'
+import { DUR, EASE, T as MT, useFirstDraw } from '../lib/motion'
+import { toast } from '../lib/toast'
+import GlideTabs, { TabFade } from './GlideTabs'
+import CountUp from './CountUp'
 import { MONTHS, fmtMoney, shortMoney, shortMonth } from '../lib/periodText'
 import { btn } from './listStyles'
 import { useAdminLang } from '../lib/adminLang'
 import { useMedia } from '../../lib/useMedia'
+import { setGoalSet } from '../lib/widgets'
 
 // DASHBOARD GOAL (Part 2): "This month" and "This year". The server does the counting (GET /goals: delivered orders by
 // Qatar day, the Best periods profit) and the alert flags; this card shows it and sets the goal.
@@ -21,7 +25,22 @@ const BLUE = '#2563EB'
 const MINT = '#10B981'
 const FUTURE = '#E7EDF8'
 const LOSS = '#FCA5A5'
-const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+// the goal label: a white pill just outside the plot at the end of the dotted line (the right edge; the left one in
+// Arabic), its bottom on the line, so it can never cover a bar or the axis numbers
+const PILL_W = 64
+function GoalPill({ viewBox, text, rtl }) {
+  if (!viewBox) return null
+  const x = rtl ? viewBox.x - PILL_W - 2 : viewBox.x + viewBox.width + 2
+  const y = viewBox.y - 19
+  return (
+    <g data-goal-label>
+      <rect x={x} y={y} width={PILL_W} height={18} rx={9} fill="#FFFFFF" stroke="#BFD3FB" />
+      <text x={x + PILL_W / 2} y={y + 9} dy="0.35em" textAnchor="middle" fill="#1D4ED8" fontSize={10.5} fontWeight={600} direction="ltr">{text}</text>
+    </g>
+  )
+}
+// "Goal reached" is announced once per goal version in this tab (a toast and the ring around the tick)
+const celebrated = new Set()
 
 const T = {
   en: {
@@ -117,19 +136,20 @@ function GoalChart({ view, lang, t }) {
   const hi = Math.max(goal, ...data.filter((d) => !d.future).map((d) => d.cum))
   const fill = (d) => (d.future ? FUTURE : d.cum < 0 ? LOSS : d.cum >= goal ? MINT : BLUE)
   const label = (d) => (isMonth ? `${d.n} ${MONTHS[lang][view.month - 1]} ${view.year}` : `${MONTHS[lang][d.n - 1]} ${view.year}`)
+  const draw = useFirstDraw(true)
   return (
-    <div className="h-56 md:h-64" data-goal-chart role="img" aria-label={`${t.goalTxt(fmtMoney(goal, lang))}: ${data.filter((d) => !d.future).map((d) => `${d.name} ${fmtMoney(d.cum, lang)}`).join(', ')}`}>
+    <div className="h-48 sm:h-56 md:h-64" data-goal-chart role="img" aria-label={`${t.goalTxt(fmtMoney(goal, lang))}: ${data.filter((d) => !d.future).map((d) => `${d.name} ${fmtMoney(d.cum, lang)}`).join(', ')}`}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 20, right: rtl ? 0 : 8, left: rtl ? 8 : 0, bottom: 0 }} barCategoryGap={isMonth ? 2 : 6}>
+        <BarChart data={data} margin={{ top: 22, right: rtl ? 0 : PILL_W + 4, left: rtl ? PILL_W + 4 : 0, bottom: 0 }} barCategoryGap={isMonth ? 2 : 6}>
           <CartesianGrid stroke="#EEF2FA" vertical={false} />
           <XAxis dataKey="name" {...axisProps} reversed={rtl} interval={isMonth ? 'preserveStartEnd' : 0} minTickGap={isMonth ? 6 : 0}
             angle={!isMonth && rtl && !numbers ? -40 : 0} textAnchor={!isMonth && rtl && !numbers ? 'end' : 'middle'} height={!isMonth && rtl && !numbers ? 52 : 30} />
-          <YAxis {...axisProps} axisLine={false} orientation={rtl ? 'right' : 'left'} tickFormatter={shortMoney} width={44} domain={[Math.min(0, lo * 1.1), hi * 1.08]} />
+          <YAxis {...axisProps} axisLine={false} orientation={rtl ? 'right' : 'left'} tickFormatter={shortMoney} width={40} domain={[Math.min(0, lo * 1.1), hi * 1.08]} />
           <Tooltip content={<GoalTip labelOf={label} lang={lang} t={t} />} cursor={{ fill: 'rgba(37,99,235,0.06)' }} />
           {lo < 0 && <ReferenceLine y={0} stroke="#57534E" strokeWidth={1} />}
           <ReferenceLine y={goal} stroke="#1D4ED8" strokeDasharray="2 4" strokeWidth={1.5} ifOverflow="extendDomain"
-            label={{ value: t.goalLine(shortMoney(goal)), position: 'insideTopLeft', /* away from the axis numbers (on the right in Arabic) */ direction: 'ltr', fill: '#1D4ED8', fontSize: 11, fontWeight: 600, dy: -14 }} data-goal-line />
-          <Bar dataKey="v" radius={[3, 3, 0, 0]} maxBarSize={isMonth ? 18 : 32} isAnimationActive={!reduced()} animationDuration={350} animationEasing="ease-out">
+            className="nx-goal-line" label={<GoalPill text={t.goalLine(shortMoney(goal))} rtl={rtl} />} data-goal-line />
+          <Bar dataKey="v" radius={[3, 3, 0, 0]} maxBarSize={isMonth ? 18 : 32} {...draw}>
             {data.map((d) => <Cell key={d.n} fill={fill(d)} data-goal-bar={d.future ? 'future' : d.cum >= goal ? 'passed' : 'below'} />)}
           </Bar>
         </BarChart>
@@ -237,7 +257,7 @@ export default function GoalCard() {
 
   const load = useCallback(() => {
     api('/goals')
-      .then((x) => { setD(x); setError('') })
+      .then((x) => { setD(x); setError(''); setGoalSet(!!(x?.month?.goal || x?.year?.goal)) }) // Customize dashboard: off only when no goal
       .catch((e) => setError(e.message || 'error'))
       // the server may have just raised a goal alert: the bell looks again (and plays the sound once)
       .finally(() => { try { window.dispatchEvent(new Event('nx:alerts-refresh')) } catch { /* old browser */ } })
@@ -259,13 +279,6 @@ export default function GoalCard() {
     try { await api(`/goals/${tab}`, { method: 'PUT', body: { metric: s.metric, amount: s.amount, alerts: s.alerts } }); load() } catch (e) { setError(e.message || 'error') } finally { setBusy(false) }
   }
   const chooseTab = (k) => { setTab(k); store.set('nx_goal_tab', k) }
-  const onTabKey = (e) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
-    e.preventDefault()
-    const next = tab === 'month' ? 'year' : 'month'
-    chooseTab(e.key === 'Home' ? 'month' : e.key === 'End' ? 'year' : next)
-    requestAnimationFrame(() => document.getElementById(`${tabsId}-${e.key === 'Home' ? 'month' : e.key === 'End' ? 'year' : next}`)?.focus())
-  }
 
   const v = d?.[tab]
   const isMonth = tab === 'month'
@@ -281,6 +294,13 @@ export default function GoalCard() {
   const paceKey = d ? `nx_goal_pace:${d.today}` : ''
   const showPace = isMonth && goal && d?.weekday === 0 && st?.forecast?.kind === 'after-end' && st.projected !== null && store.get(paceKey) !== '1'
   const close = (k) => { store.set(k, '1'); bump((n) => n + 1) }
+  // the first time this tab sees the goal reached (an alert that was sent): one "Goal reached" toast
+  const bannerText = showBanner ? (isMonth ? t.bannerDay(st.reachedOn) : t.bannerMonth(monthName(st.reachedOn))) : ''
+  useEffect(() => {
+    if (!bannerText || celebrated.has(bannerKey)) return
+    celebrated.add(bannerKey)
+    toast(bannerText, { tone: 'good' })
+  }, [bannerText, bannerKey])
 
   const forecastText = () => {
     const f = st?.forecast
@@ -296,18 +316,12 @@ export default function GoalCard() {
     <section className="nx-card" aria-labelledby={`${tabsId}-title`} dir={lang === 'ar' ? 'rtl' : undefined} lang={lang} data-goal-card data-tab={tab}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 id={`${tabsId}-title`} className="flex items-center gap-2 text-base font-semibold"><Target size={18} className="text-[#2563EB]" aria-hidden="true" />{t.title}</h2>
-        <div role="tablist" aria-label={t.title} className="nx-inset flex rounded-xl p-1" onKeyDown={onTabKey}>
-          {['month', 'year'].map((k) => (
-            <button key={k} id={`${tabsId}-${k}`} type="button" role="tab" aria-selected={tab === k} aria-controls={`${tabsId}-panel`} tabIndex={tab === k ? 0 : -1}
-              onClick={() => chooseTab(k)} data-goal-tab={k}
-              className={`min-h-11 rounded-lg px-3 text-sm font-semibold sm:min-h-9 ${tab === k ? 'bg-white text-[#111111] shadow-[0_1px_4px_rgba(30,64,175,0.12)]' : 'text-[#57534E] hover:text-[#111111]'}`}>{t[k]}</button>
-          ))}
-        </div>
+        <GlideTabs items={['month', 'year'].map((k) => ({ key: k, label: t[k], attrs: { 'data-goal-tab': k } }))} value={tab} onChange={chooseTab} idBase={tabsId} label={t.title} wrap={false} />
         {d && goal && <button type="button" onClick={() => setDialog(true)} className={`${btn.ghost} ms-auto min-h-11 sm:min-h-9`} data-goal-set>{t.edit}</button>}
       </div>
 
-      <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`}>
-        {!d && !error && <div className="space-y-3" aria-label={t.loading}><div className="nx-a-skel h-8 w-40 rounded" /><div className="nx-a-skel h-56 rounded-xl" /></div>}
+      <TabFade k={tab} id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-tab-${tab}`} className="min-w-0">
+        {!d && !error && <div className="space-y-3" aria-label={t.loading} aria-busy="true"><div className="nx-a-skel h-9 w-40 rounded-lg" /><div className="nx-a-skel h-1.5 rounded-full" /><div className="nx-a-skel h-48 rounded-xl sm:h-56 md:h-64" /><div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3"><div className="nx-a-skel h-14 rounded-xl" /><div className="nx-a-skel h-14 rounded-xl" /><div className="nx-a-skel h-14 rounded-xl" /></div></div>}
         {error && !d && (
           <div className="flex flex-wrap items-center gap-3 text-sm text-red-700" role="alert">{t.loadError}
             <button type="button" onClick={load} className={`${btn.ghost} min-h-11`}>{t.retry}</button>
@@ -335,15 +349,15 @@ export default function GoalCard() {
           <>
             <AnimatePresence initial={false}>
               {showBanner && (
-                <motion.div key="banner" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25, ease: EASE }}
+                <motion.div key="banner" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={MT.content}
                   className="mb-3 flex items-center gap-2 rounded-xl bg-[#D1FAE5] px-3 py-2 text-sm font-semibold text-[#047857]" role="status" data-goal-banner>
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#10B981] text-white" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>
+                  <span className="nx-ring-once grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#10B981] text-white" aria-hidden="true" data-goal-ring><Check size={14} strokeWidth={3} /></span>
                   <span className="flex-1">{isMonth ? t.bannerDay(st.reachedOn) : t.bannerMonth(monthName(st.reachedOn))}</span>
                   <button type="button" onClick={() => close(bannerKey)} aria-label={t.close} className="grid h-11 w-11 place-items-center rounded-lg hover:bg-white/60 sm:h-8 sm:w-8"><X size={16} /></button>
                 </motion.div>
               )}
               {showPace && (
-                <motion.div key="pace" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25, ease: EASE }}
+                <motion.div key="pace" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={MT.content}
                   className="mb-3 flex items-center gap-2 rounded-xl border border-[#E7EAF3] bg-[#F1F4FA] px-3 py-2 text-sm text-[#1E3A8A]" role="note" data-goal-pace>
                   <Info size={16} className="shrink-0 text-[#2563EB]" aria-hidden="true" />
                   <span className="flex-1">{t.pace(money(st.projected), money(st.needed))}</span>
@@ -353,17 +367,17 @@ export default function GoalCard() {
             </AnimatePresence>
 
             <div className="mb-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-              <div>
-                <div className={`text-3xl font-extrabold tabular-nums tracking-tight ${st.total < 0 ? 'text-red-700' : 'text-[#111111]'}`} data-goal-total>{money(st.total)}</div>
+              <div className="min-w-0 max-w-full">
+                <div className={`break-words text-[clamp(1.5rem,1.15rem+1.6vw,1.875rem)] font-extrabold leading-tight tracking-tight ${st.total < 0 ? 'text-red-700' : 'text-[#111111]'}`} data-goal-total={st.total}><CountUp value={st.total} format={money} /></div>
                 <div className="text-xs text-gray-500">{t.metric[goal.metric]} · {t.soFar[goal.metric]}</div>
               </div>
               <div className="text-start sm:text-end">
-                <div className={`text-lg font-bold tabular-nums ${st.reached ? 'text-[#047857]' : st.pct < 0 ? 'text-red-700' : 'text-[#2563EB]'}`} data-goal-pct>{isMonth ? t.of(st.pct) : t.ofYear(st.pct)}</div>
+                <div className={`text-lg font-bold tabular-nums ${st.reached ? 'text-[#047857]' : st.pct < 0 ? 'text-red-700' : 'text-[#2563EB]'}`} data-goal-pct={st.pct}><CountUp value={st.pct} format={(p) => (isMonth ? t.of : t.ofYear)(Math.round(p * 10) / 10)} /></div>
                 <div className="text-xs text-gray-500">{t.goalTxt(money(goal.amount))}</div>
               </div>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-[#EEF2FA]" role="progressbar" aria-label={isMonth ? t.of(st.pct) : t.ofYear(st.pct)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, Math.round(st.pct)))}>
-              <div className={`h-full rounded-full transition-[width] duration-300 ${st.reached ? 'bg-[#10B981]' : 'bg-[#2563EB]'}`} style={{ width: `${Math.max(0, Math.min(100, st.pct))}%` }} />
+              <div className={`h-full origin-left rounded-full transition-[transform,background-color] duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] rtl:origin-right ${st.reached ? 'bg-[#10B981]' : 'bg-[#2563EB]'}`} style={{ transform: `scaleX(${Math.max(0, Math.min(100, st.pct)) / 100})` }} />
             </div>
 
             <div className="mt-3"><GoalChart view={v} lang={lang} t={t} /></div>
@@ -390,7 +404,7 @@ export default function GoalCard() {
             <p className="mt-3 text-[11px] text-gray-500">{goal.metric === 'profit' ? t.rule : t.emptyHint}</p>
           </>
         )}
-      </div>
+      </TabFade>
 
       <AnimatePresence>
         {dialog && v && (

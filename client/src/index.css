@@ -380,9 +380,6 @@ body:has(.nx-overlay:not([inert])) .nx-toast { visibility: hidden; }
   .nx-store :is(h1, h2, h3, p, li, td, label, dd, dt) { overflow-wrap: anywhere; }
 }
 
-/* ---- Admin motion (Task 5b). Tokens: admin/motion.js (150ms press, 250-350ms entrances, ease (0.22,1,0.36,1)).
-   Only transform and opacity; once on mount (refreshes re-use the DOM, so nothing animates again). ---- */
-.nx-admin { --a-ease: cubic-bezier(0.22, 1, 0.36, 1); }
 /* Part 2: admin menu colours in ONE place. The sidebar is white: blue group titles (5.17:1 on white, 4.70:1 on the
    hover grey, 6.09:1 with the darker hover blue), dark grey links (10.27:1), white on the blue active pill (5.17:1).
    A dark sidebar would need a lighter title blue such as #93C5FD. */
@@ -400,49 +397,103 @@ body:has(.nx-overlay:not([inert])) .nx-toast { visibility: hidden; }
 .nx-admin .nx-nav-link { color: var(--admin-link); font-size: 14px; }
 .nx-admin .nx-nav-link[aria-current='page'] { color: var(--admin-link-active); }
 .nx-admin .nx-nav-pill { background: var(--admin-link-active-bg); }
-@keyframes nx-a-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes nx-a-row { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@keyframes nx-a-fade { from { opacity: 1; } to { opacity: 0; } }
-@keyframes nx-a-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
-@keyframes nx-a-check { from { opacity: 0; transform: scale(0.6); } 30% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } to { opacity: 0; } }
-@keyframes nx-a-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-/* KPI and chart cards: staggered 50 ms */
-.nx-a-stagger > * { animation: nx-a-in 300ms var(--a-ease) both; }
-.nx-a-stagger > :nth-child(2) { animation-delay: 50ms; } .nx-a-stagger > :nth-child(3) { animation-delay: 100ms; }
-.nx-a-stagger > :nth-child(4) { animation-delay: 150ms; } .nx-a-stagger > :nth-child(5) { animation-delay: 200ms; }
-.nx-a-stagger > :nth-child(6) { animation-delay: 250ms; } .nx-a-stagger > :nth-child(n+7) { animation-delay: 300ms; }
-/* table rows: the first 12 rows only, 20 ms apart (huge tables: the rest just appear) */
-.nx-admin tbody.nx-a-rows > tr:nth-child(-n+12) { animation: nx-a-row 250ms var(--a-ease) both; }
-.nx-admin tbody.nx-a-rows > tr:nth-child(2) { animation-delay: 20ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(3) { animation-delay: 40ms; }
-.nx-admin tbody.nx-a-rows > tr:nth-child(4) { animation-delay: 60ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(5) { animation-delay: 80ms; }
-.nx-admin tbody.nx-a-rows > tr:nth-child(6) { animation-delay: 100ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(7) { animation-delay: 120ms; }
-.nx-admin tbody.nx-a-rows > tr:nth-child(8) { animation-delay: 140ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(9) { animation-delay: 160ms; }
-.nx-admin tbody.nx-a-rows > tr:nth-child(10) { animation-delay: 180ms; } .nx-admin tbody.nx-a-rows > tr:nth-child(11) { animation-delay: 200ms; }
-.nx-admin tbody.nx-a-rows > tr:nth-child(12) { animation-delay: 220ms; }
-/* a new order row flashes softly once (a fading overlay, opacity only) */
-.nx-admin tr.nx-a-flash > td { position: relative; }
-.nx-admin tr.nx-a-flash > td::after { content: ''; position: absolute; inset: 0; background: rgba(37, 99, 235, 0.14); pointer-events: none; animation: nx-a-fade 1.6s var(--a-ease) forwards; }
-/* the live visitors number: a gentle pulse when it changes */
-.nx-a-pulse { display: inline-block; animation: nx-a-pulse 450ms var(--a-ease); }
-/* the bell on a new order: a short, small swing (Part 5) */
-@keyframes nx-a-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 40% { transform: rotate(-11deg); } 60% { transform: rotate(7deg); } 80% { transform: rotate(-4deg); } }
-.nx-a-ring { display: inline-flex; transform-origin: 50% 10%; animation: nx-a-ring 700ms var(--a-ease); }
-/* a short check mark after a status change */
-.nx-a-check { display: inline-grid; animation: nx-a-check 1.4s var(--a-ease) forwards; }
-/* skeletons: a soft shimmer, same size as the content */
-.nx-admin .nx-a-skel { position: relative; overflow: hidden; background: #F1F0EE; }
-.nx-admin .nx-a-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent); animation: nx-a-shimmer 1.3s linear infinite; }
-/* buttons: subtle press and hover */
-.nx-admin :is(button, a) { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: 150ms; transition-timing-function: var(--a-ease); }
-.nx-admin button:active:not(:disabled) { transform: scale(0.98); }
-@media (prefers-reduced-motion: reduce) {
-  .nx-a-stagger > *, .nx-admin tbody.nx-a-rows > tr { animation-name: nx-a-in-fade; }
-  .nx-a-pulse { animation: none; }
-  .nx-a-ring { animation: none; }
-  .nx-admin button:active:not(:disabled) { transform: none; }
-  .nx-admin .nx-a-skel::after { animation: none; }
+/* ---- ADMIN MOTION (one module: admin/lib/motion.js; its tokens arrive here as --m-* on .nx-admin, the fallbacks
+   below are the "calm" values). Only transform and opacity move (plus clip-path / stroke-dashoffset for the goal line
+   and the line charts, the bar colour, and the routine bar's grid rows). Off with html.nx-reduce (the system "reduce
+   motion" or the admin switch). Loops (ping, shimmer) pause while the tab is hidden (html.nx-hidden). ---- */
+:root {
+  --m-ease: cubic-bezier(0.22, 1, 0.36, 1); --m-dist: 10px; --m-rise: 500ms; --m-stagger: 45ms; --m-bars: 500ms;
+  --m-bar-stagger: 22ms; --m-goal-wipe: 900ms; --m-goal-delay: 300ms; --m-line: 1100ms; --m-hover: 200ms; --m-press: 120ms;
+  --m-row-in: 500ms; --m-flash: 1600ms; --m-bell: 800ms; --m-badge: 500ms; --m-ring: 900ms; --m-ping: 1800ms;
+  --m-shimmer: 1200ms; --m-fade: 400ms; --m-bar-color: 400ms; --m-routine: 320ms; --m-tab: 300ms;
 }
-@keyframes nx-a-in-fade { from { opacity: 0; } to { opacity: 1; } }
+.nx-admin { --a-ease: var(--m-ease); }
+@keyframes nx-m-rise { from { opacity: 0; transform: translate3d(0, var(--m-dist), 0); } to { opacity: 1; transform: none; } }
+@keyframes nx-m-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nx-m-grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes nx-m-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes nx-m-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes nx-m-wipe { from { clip-path: inset(-20px 100% -20px 0); } to { clip-path: inset(-20px 0 -20px 0); } }
+@keyframes nx-m-wipe-rtl { from { clip-path: inset(-20px 0 -20px 100%); } to { clip-path: inset(-20px 0 -20px 0); } }
+@keyframes nx-m-row-in { from { opacity: 0; transform: translate3d(0, -10px, 0); } to { opacity: 1; transform: none; } }
+@keyframes nx-m-row { from { opacity: 0; transform: translate3d(0, 4px, 0); } to { opacity: 1; transform: none; } }
+@keyframes nx-m-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes nx-m-bell { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }
+@keyframes nx-m-pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes nx-m-ring { from { transform: scale(1); opacity: 0.55; } to { transform: scale(2.2); opacity: 0; } }
+@keyframes nx-m-ping { 0% { transform: scale(1); opacity: 0.55; } 75%, 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes nx-m-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes nx-a-check { from { opacity: 0; transform: scale(0.6); } 30% { opacity: 1; transform: scale(1); } 80% { opacity: 1; } to { opacity: 0; } }
+/* 1. boxes rise in one by one on page open (classes added by useEntrances, removed when done) */
+.nx-rise { animation: nx-m-rise var(--m-rise) var(--m-ease) both; animation-delay: calc(var(--m-i, 0) * var(--m-stagger)); }
+.nx-fade-in { animation: nx-m-fade var(--m-fade) var(--m-ease) both; }
+/* 3. bars grow from the bottom (horizontal bars from the start side), 22 ms apart; the goal line wipes in;
+   a bar that changes colour (blue -> mint past the goal) blends */
+/* a chart below the screen: its marks wait (hidden, axes shown) until it scrolls into view and plays */
+.nx-await :is(.recharts-bar-rectangle, .recharts-line-curve, .recharts-area-curve, .recharts-area-area, .nx-goal-line, .nx-last-dot) { opacity: 0; }
+html.nx-reduce .nx-await :is(.recharts-bar-rectangle, .recharts-line-curve, .recharts-area-curve, .recharts-area-area, .nx-goal-line, .nx-last-dot) { opacity: 1; }
+.nx-bar-in { transform-box: fill-box; transform-origin: 50% 100%; animation: nx-m-grow-y var(--m-bars) var(--m-ease) both; animation-delay: calc(var(--m-i, 0) * var(--m-bar-stagger)); }
+.nx-bar-in-x { transform-box: fill-box; transform-origin: 0 50%; animation: nx-m-grow-x var(--m-bars) var(--m-ease) both; animation-delay: calc(var(--m-i, 0) * var(--m-bar-stagger)); }
+.nx-wipe { animation: nx-m-wipe var(--m-goal-wipe) var(--m-ease) var(--m-goal-delay) both; }
+[dir='rtl'] .nx-wipe { animation-name: nx-m-wipe-rtl; }
+.nx-admin .recharts-bar-rectangle path { transition: fill var(--m-bar-color) var(--m-ease); }
+/* 4. lines draw themselves (pathLength=1 while drawing), the area fades in after, the last point pops */
+.nx-line-in { stroke-dasharray: 1 1 !important; stroke-dashoffset: 1; animation: nx-m-draw var(--m-line) var(--m-ease) forwards; }
+.nx-area-in { animation: nx-m-fade var(--m-fade) var(--m-ease) both; animation-delay: calc(var(--m-line) * 0.55); }
+.nx-last-dot { transform-box: fill-box; transform-origin: center; animation: nx-m-pop var(--m-badge) var(--m-ease) both; animation-delay: calc(var(--m-line) * 0.9); }
+/* 5. hover lift on clickable cards (mouse only: no sticky hover on phones); the deeper shadow is a pseudo-element
+   whose OPACITY changes (no box-shadow animation); buttons press to 0.96 */
+.nx-admin :is(button, a) { transition-property: color, background-color, border-color, transform, opacity; transition-duration: var(--m-hover); transition-timing-function: var(--m-ease); }
+.nx-admin button:active:not(:disabled):not([data-no-press]) { transform: scale(0.96); transition-duration: var(--m-press); }
+@media (hover: hover) {
+  .nx-admin :is(a.nx-card, button.nx-card, a.nx-card-hero, [data-lift]) { position: relative; isolation: isolate; transition: transform var(--m-hover) var(--m-ease), border-color var(--m-hover) var(--m-ease); }
+  .nx-admin :is(a.nx-card, button.nx-card, a.nx-card-hero, [data-lift])::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; box-shadow: 0 18px 40px rgba(30, 64, 175, 0.18); opacity: 0; transition: opacity var(--m-hover) var(--m-ease); pointer-events: none; }
+  .nx-admin :is(a.nx-card, button.nx-card, a.nx-card-hero, [data-lift]):hover { transform: translate3d(0, -4px, 0); }
+  .nx-admin :is(a.nx-card, button.nx-card, a.nx-card-hero, [data-lift]):hover::after { opacity: 1; }
+}
+/* 6. a new order: the row slides in at the top with a soft blue flash (under the text), once per order id */
+.nx-admin tbody.nx-a-rows > tr:nth-child(-n+12) { animation: nx-m-row 250ms var(--m-ease) both; animation-delay: calc((var(--nx-row, 1) - 1) * 20ms); }
+.nx-admin tbody.nx-a-rows > tr:nth-child(2) { --nx-row: 2; } .nx-admin tbody.nx-a-rows > tr:nth-child(3) { --nx-row: 3; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(4) { --nx-row: 4; } .nx-admin tbody.nx-a-rows > tr:nth-child(5) { --nx-row: 5; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(6) { --nx-row: 6; } .nx-admin tbody.nx-a-rows > tr:nth-child(7) { --nx-row: 7; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(8) { --nx-row: 8; } .nx-admin tbody.nx-a-rows > tr:nth-child(9) { --nx-row: 9; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(10) { --nx-row: 10; } .nx-admin tbody.nx-a-rows > tr:nth-child(11) { --nx-row: 11; }
+.nx-admin tbody.nx-a-rows > tr:nth-child(12) { --nx-row: 12; }
+.nx-admin tbody > tr.nx-row-new, .nx-admin tbody.nx-a-rows > tr.nx-row-new { animation: nx-m-row-in var(--m-row-in) var(--m-ease) both; }
+.nx-admin tr.nx-row-new > td { position: relative; isolation: isolate; }
+.nx-admin tr.nx-row-new > td::after { content: ''; position: absolute; inset: 0; z-index: -1; background: #DBEAFE; pointer-events: none; animation: nx-m-out var(--m-flash) var(--m-ease) forwards; }
+.nx-admin tr.nx-row-push { transition: transform var(--m-row-in) var(--m-ease); }
+/* the bell swings once, the red badge pops once */
+.nx-a-ring { display: inline-flex; transform-origin: 50% 10%; animation: nx-m-bell var(--m-bell) var(--m-ease); }
+.nx-a-pulse { display: inline-grid; animation: nx-m-pop var(--m-badge) var(--m-ease); }
+/* a short check mark after a status change */
+.nx-a-check { display: inline-grid; animation: nx-a-check 1.4s var(--m-ease) forwards; }
+/* the "goal reached" tick: ONE soft ring */
+.nx-ring-once { position: relative; }
+.nx-ring-once::after { content: ''; position: absolute; inset: 0; border-radius: 9999px; border: 2px solid #10B981; pointer-events: none; animation: nx-m-ring var(--m-ring) var(--m-ease) 1 forwards; }
+/* 7. live visitors: the only endless animation, a soft mint ping */
+.nx-ping { position: absolute; inset: 0; border-radius: 9999px; background: #10B981; animation: nx-m-ping var(--m-ping) var(--m-ease) infinite; }
+/* 8. skeletons: a soft shimmer at the final size; the real content fades in over it */
+.nx-admin .nx-a-skel, .nx-a-skel { position: relative; overflow: hidden; background: #E7EAF3; }
+.nx-a-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); animation: nx-m-shimmer var(--m-shimmer) linear infinite; }
+/* the older "pulse" placeholders of the admin become the same shimmer skeletons (same sizes, no blinking) */
+.nx-admin .animate-pulse { animation: none; }
+.nx-admin :is(.animate-pulse :is(.bg-gray-100, .bg-gray-200), :is(.bg-gray-100, .bg-gray-200, .bg-\[\#F5F5F4\]).animate-pulse) { position: relative; overflow: hidden; background: #E7EAF3; }
+.nx-admin :is(.animate-pulse :is(.bg-gray-100, .bg-gray-200), :is(.bg-gray-100, .bg-gray-200, .bg-\[\#F5F5F4\]).animate-pulse)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); animation: nx-m-shimmer var(--m-shimmer) linear infinite; }
+html.nx-hidden .nx-admin .animate-pulse *::after, html.nx-hidden .nx-admin .animate-pulse::after { animation-play-state: paused; }
+html.nx-hidden :is(.nx-ping, .nx-a-skel::after) { animation-play-state: paused; }
+/* 10. the routine bar: the panel opens with grid rows 0fr -> 1fr (no measuring, it can grow) */
+.nx-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--m-routine) var(--m-ease); }
+.nx-collapse[data-open='true'] { grid-template-rows: 1fr; }
+.nx-collapse > * { min-height: 0; overflow: hidden; }
+.nx-collapse[data-open='true'][data-settled='true'] > * { overflow: visible; }
+/* reduce motion (system or the admin switch): everything instant, nothing loops */
+html.nx-reduce *, html.nx-reduce *::before, html.nx-reduce *::after {
+  animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important; transition-delay: 0ms !important;
+}
+html.nx-reduce .nx-admin button:active:not(:disabled) { transform: none; }
+html.nx-reduce :is(.nx-ping, .nx-a-skel::after) { animation: none !important; opacity: 0; }
 
 /* ---- BOX STYLE "B2" for the whole admin (Round 14, Part 1): every block is a white box with a soft blue shadow on a
    grey-blue page, so each chart and component stands apart. ONE place: these tokens and classes. The storefront is not
@@ -453,8 +504,10 @@ body:has(.nx-overlay:not([inert])) .nx-toast { visibility: hidden; }
      .nx-pop         dropdowns, chart tooltips, small pop-ups: same radius, stronger shadow (z-index unchanged)
      .nx-modal       dialogs: radius 20px, the strongest shadow (z-index unchanged)
    A card inside a card loses its shadow and gets the soft page colour (no "cards in cards").
-   Third colour (good news only: growth, goal reached, "Ads running" tick, positive changes): mint. ---- */
-.nx-admin {
+   Third colour (good news only: growth, goal reached, "Ads running" tick, positive changes): mint.
+   The tokens are on :root too: panels, dialogs and toasts drawn in document.body (portals, outside .nx-admin) use
+   them (without them the "Tests" panel had no background, border or shadow: see-through). ---- */
+:root, .nx-admin {
   --a-page: #F1F4FA;
   --a-card: #FFFFFF;
   --a-card-border: #E7EAF3;

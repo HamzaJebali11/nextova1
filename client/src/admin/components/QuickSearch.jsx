@@ -5,7 +5,7 @@ import { Search, ShoppingBag, User, Package, LayoutGrid } from 'lucide-react'
 import { api } from '../../lib/api'
 import { money } from '../../lib/constants'
 import { GROUPS } from '../navGroups'
-import { DUR, EASE, SPRING } from '../motion'
+import { DUR, EASE, SPRING } from '../lib/motion'
 
 // Ctrl+K (Cmd+K on Mac): one input finds orders (number, phone, name), customers, products and admin pages.
 // 8 results per type, 250 ms debounce, arrow keys + Enter, Esc closes, focus stays inside while open.

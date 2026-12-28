@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Ban, Copy, Download, MapPin, Pencil, Phone, Printer, Search, SlidersHorizontal, Truck, X } from 'lucide-react'
@@ -11,7 +11,8 @@ import ReceiptPanel from '../components/ReceiptPanel'
 import CostsPanel from '../components/CostsPanel'
 import { WhatsAppState, LocationState } from '../components/OrderBadges'
 import { WhatsAppIcon } from '../../store/components/icons'
-import { FilterMenu, MenuOption, ProductPicker, ActiveChip } from '../components/FilterMenu'
+import { FilterMenu, MenuOption, ActiveChip } from '../components/FilterMenu'
+import MultiSelect, { MultiSelectList } from '../components/MultiSelect'
 import AreaFilter from '../components/AreaFilter'
 import { areaFilterLabel, loadAdminAreas, adminAreasNow } from '../../lib/areas'
 import { useDialogFocus } from '../../lib/useDialogFocus'
@@ -20,6 +21,7 @@ import { FlagChips, FailureChip, FailedDialog, ManualPriceChip, EditedChip, Reco
 import { bundleText, choiceLines } from '../../lib/addonChoice'
 import { waLink as baseWaLink } from '../whatsapp'
 import { openPrint } from '../../lib/print'
+import { claimNew, reduced } from '../lib/motion'
 
 // a delivered order may pass a Dashboard goal (50 / 80 / 100 %): the server checks about 1.5 s later, then the bell
 // looks again (and plays the goal sound once)
@@ -490,39 +492,66 @@ function Drawer({ order, onClose, onChanged }) {
 
 // ---------------- list ----------------
 
+// Round 16: the filters (several values each) live in the page URL, so a reload, a shared link or coming back from an
+// order keeps them. Every value is checked again by the server (utils/orderFilter.js).
+const csv = (v) => (v || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 100)
+const isId = (v) => /^[a-f0-9]{24}$/i.test(v)
+const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '')
+// order sources (the real list): website, the manual ones, a recovered unfinished checkout. other = older links
+// (everything that is not the website), accepted but not offered.
+const SOURCE_OPTS = [['website', 'Website'], ['manual', 'Manual (all)'], ['whatsapp', 'WhatsApp'], ['messenger', 'Messenger'], ['instagram', 'Instagram'], ['phone', 'Phone'], ['recovered', 'Recovered checkout']]
+// the last filters of the list (this tab only). Coming back from an order (Edit > Back / Cancel link to ?open=<id>)
+// the URL has no filters: they are taken from here, so the list is the same as when you left it.
+const LAST_KEY = 'nx_orders_filters'
+function startParams() {
+  const now = new URLSearchParams(window.location.search)
+  const keys = [...now.keys()].filter((k) => k !== 'open')
+  if (keys.length || !now.has('open')) return now
+  try {
+    const saved = new URLSearchParams(sessionStorage.getItem(LAST_KEY) || '')
+    if (now.get('open')) saved.set('open', now.get('open'))
+    return saved
+  } catch { return now }
+}
+const sourceName = (v) => (v === 'other' ? 'Not the website' : SOURCE_OPTS.find(([k]) => k === v)?.[1] || v)
+
+
 export default function Orders() {
   // filters that can come from the URL (Today panel on the Dashboard): ?status=a,b&overdue=1&failedFrom=YYYY-MM-DD
-  const urlStart = new URLSearchParams(window.location.search)
-  const [status, setStatus] = useState(() => urlStart.get('status') || '')
+  const [urlStart] = useState(startParams)
+  const [statuses, setStatuses] = useState(() => csv(urlStart.get('status')).filter((x) => STATUSES.some((st) => st.value === x)))
   const [special, setSpecial] = useState(() => ({ overdue: urlStart.get('overdue') === '1', failedFrom: /^\d{4}-\d{2}-\d{2}$/.test(urlStart.get('failedFrom') || '') ? urlStart.get('failedFrom') : '' }))
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '') // ?q= from the quick search / Today panel
-  const [zone, setZone] = useState('')
+  const [zone, setZone] = useState(() => (urlStart.get('zone') || '').slice(0, 40))
   // delivery areas (several): keys of the list, "other", "none"; ?area=a,b from the URL; sort by area (A-Z / Z-A)
   const [areas, setAreas] = useState(() => (urlStart.get('area') || '').split(',').filter((k) => /^[a-z0-9-]{1,60}$/.test(k)).slice(0, 100))
   const [sort, setSort] = useState(() => (['area', '-area'].includes(urlStart.get('sort')) ? urlStart.get('sort') : ''))
-  const [source, setSource] = useState('')
-  const [adFilter, setAdFilter] = useState('') // "c:<campaign>" or "a:<ad>"
+  const [sources, setSources] = useState(() => csv(urlStart.get('source')).filter((x) => x === 'other' || SOURCE_OPTS.some(([k]) => k === x)))
+  const [adFilter, setAdFilter] = useState(() => (urlStart.get('campaign') ? `c:${urlStart.get('campaign')}` : urlStart.get('ad') ? `a:${urlStart.get('ad')}` : '')) // "c:<campaign>" or "a:<ad>"
   const [adOptions, setAdOptions] = useState({ campaigns: [], ads: [] })
-  const [angleFilter, setAngleFilter] = useState('')
-  const [eventFilter, setEventFilter] = useState(() => new URLSearchParams(window.location.search).get('event') || '')
+  const [angles, setAngles] = useState(() => csv(urlStart.get('angle')).map((x) => x.toLowerCase()))
+  const [eventIds, setEventIds] = useState(() => csv(urlStart.get('event')).filter(isId))
   const [events, setEvents] = useState([])
   const [angleOptions, setAngleOptions] = useState([])
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [product, setProduct] = useState(null) // { id, name, image } of the chosen product
-  const [reasonFilter, setReasonFilter] = useState('') // failed reason ('any' = every failed order with a reason)
-  const [flaggedOnly, setFlaggedOnly] = useState(false)
+  const [from, setFrom] = useState(() => (isDay(urlStart.get('from')) ? urlStart.get('from') : ''))
+  const [to, setTo] = useState(() => (isDay(urlStart.get('to')) ? urlStart.get('to') : ''))
+  // products (several): an order matches when it contains ANY of them, or ALL of them with the switch on
+  const [productIds, setProductIds] = useState(() => csv(urlStart.get('product')).filter(isId))
+  const [productAll, setProductAll] = useState(() => urlStart.get('productMode') === 'all')
+  const [reasons, setReasons] = useState(() => csv(urlStart.get('reason')).filter((x) => x === 'any' || FAIL_REASONS.some((f) => f.value === x))) // failed reasons ('any' = every failed order with a reason)
+  const [flaggedOnly, setFlaggedOnly] = useState(() => urlStart.get('flagged') === '1')
   const [bulkFail, setBulkFail] = useState(false)
   const [prodOpts, setProdOpts] = useState({ key: null, list: [] })
-  const [needOpts, setNeedOpts] = useState(false) // the product list is only loaded once the filter is opened
+  const [needOpts, setNeedOpts] = useState(() => csv(urlStart.get('product')).length > 0) // the product list is only loaded once the filter is opened (or a product is chosen)
   const [panelOpen, setPanelOpen] = useState(false) // "Filters" panel on narrow screens
   const panelRef = useRef(null)
   useDialogFocus(panelRef, panelOpen)
   const [page, setPage] = useState(1)
   const [data, setData] = useState({ items: [], pages: 1, total: 0 })
-  const [fresh, setFresh] = useState(() => new Set()) // orders new since the previous load
-  const shownIds = useRef([])
-  useEffect(() => { shownIds.current = data.items.map((o) => o._id) }, [data])
+  // new orders announced while this page is open (event nx:new-order from OrderToasts): their row slides in at the
+  // top with a soft blue flash, ONCE per order id in this tab (lib/motion.js claimNew); the rows below move down smoothly
+  const [fresh, setFresh] = useState(() => new Set())
+  const announced = useRef(new Set())
   const [counts, setCounts] = useState({})
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState(null)
@@ -538,24 +567,27 @@ export default function Orders() {
   // the filters as URL parameters (shared by the list, the product counts and the Excel export)
   const filterParams = useCallback(({ searchKey = 'q', skipProduct = false } = {}) => {
     const params = new URLSearchParams()
-    if (status) params.set('status', status)
+    if (statuses.length) params.set('status', statuses.join(','))
     if (q.trim()) params.set(searchKey, q.trim())
     if (zone.trim()) params.set('zone', zone.trim())
     if (areas.length) params.set('area', areas.join(','))
-    if (source) params.set('source', source)
+    if (sources.length) params.set('source', sources.join(','))
     if (adFilter.startsWith('c:')) params.set('campaign', adFilter.slice(2))
     if (adFilter.startsWith('a:')) params.set('ad', adFilter.slice(2))
-    if (angleFilter) params.set('angle', angleFilter)
-    if (eventFilter) params.set('event', eventFilter)
+    if (angles.length) params.set('angle', angles.join(','))
+    if (eventIds.length) params.set('event', eventIds.join(','))
     if (fromIso) params.set('from', fromIso)
     if (toIso) params.set('to', toIso)
-    if (product && !skipProduct) params.set('product', product.id)
-    if (reasonFilter) params.set('reason', reasonFilter)
+    if (productIds.length && !skipProduct) {
+      params.set('product', productIds.join(','))
+      if (productAll && productIds.length > 1) params.set('productMode', 'all')
+    }
+    if (reasons.length) params.set('reason', reasons.join(','))
     if (flaggedOnly) params.set('flagged', '1')
     if (special.overdue) params.set('overdue', '1')
     if (special.failedFrom) params.set('failedFrom', special.failedFrom)
     return params
-  }, [status, q, zone, areas, source, adFilter, angleFilter, eventFilter, fromIso, toIso, product, reasonFilter, flaggedOnly, special])
+  }, [statuses, q, zone, areas, sources, adFilter, angles, eventIds, fromIso, toIso, productIds, productAll, reasons, flaggedOnly, special])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -565,9 +597,9 @@ export default function Orders() {
     if (sort) params.set('sort', sort)
     try {
       const next = await api(`/orders?${params}`)
-      // orders that were not on screen at the previous load get a soft one-time flash (none on the first load)
-      const before = new Set(shownIds.current)
-      setFresh(before.size ? new Set(next.items.map((o) => o._id).filter((id) => !before.has(id))) : new Set())
+      const arrived = claimNew(next.items.map((o) => String(o._id)).filter((id) => announced.current.has(id)))
+      arrived.forEach((id) => announced.current.delete(id))
+      setFresh(new Set(arrived))
       setData(next)
     } finally {
       setLoading(false)
@@ -630,6 +662,39 @@ export default function Orders() {
 
   useEffect(() => { loadCounts() }, [loadCounts])
 
+  // a new website order: the list and the counts load again at once
+  useEffect(() => {
+    const on = (e) => {
+      for (const id of e.detail?.ids || []) announced.current.add(String(id))
+      load()
+      loadCounts()
+    }
+    window.addEventListener('nx:new-order', on)
+    return () => window.removeEventListener('nx:new-order', on)
+  }, [load, loadCounts])
+  // the smooth push: rows already on screen start where they were and slide to their new place (transform only)
+  const tbody = useRef(null)
+  const rowTops = useRef(new Map())
+  useLayoutEffect(() => {
+    const tb = tbody.current
+    if (!tb) return
+    const base = tb.getBoundingClientRect().top
+    const now = new Map([...tb.querySelectorAll('tr[data-row-id]')].map((tr) => [tr.dataset.rowId, { tr, top: tr.getBoundingClientRect().top - base }]))
+    if (fresh.size && !reduced()) {
+      for (const [id, { tr, top }] of now) {
+        const old = rowTops.current.get(id)
+        if (old === undefined || Math.abs(old - top) < 1 || fresh.has(id)) continue
+        tr.classList.remove('nx-row-push')
+        tr.style.transform = `translateY(${old - top}px)`
+        void tr.offsetHeight // start from the old place
+        tr.classList.add('nx-row-push')
+        tr.style.transform = ''
+        tr.addEventListener('transitionend', () => tr.classList.remove('nx-row-push'), { once: true })
+      }
+    }
+    rowTops.current = new Map([...now].map(([id, r]) => [id, r.top]))
+  }, [data, fresh])
+
   // opened from a "new order" notification: /admin/orders?open=<id>
   const [params, setParams] = useSearchParams()
   const openId = params.get('open')
@@ -643,12 +708,44 @@ export default function Orders() {
       .catch(() => {})
       .finally(() => {
         if (!live) return
-        const next = new URLSearchParams(params)
+        // from the URL as it is NOW (the filters may have been written into it meanwhile)
+        // React Router hands the function the params of an older render: read the live address bar instead
+        const next = new URLSearchParams(window.location.search)
         next.delete('open')
         setParams(next, { replace: true })
       })
     return () => { live = false }
   }, [openId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the filters in the page URL (replace: no extra history step per click); ?open= is left as it is
+  const pageQuery = (() => {
+    const n = new URLSearchParams()
+    if (statuses.length) n.set('status', statuses.join(','))
+    if (q.trim()) n.set('q', q.trim())
+    if (zone.trim()) n.set('zone', zone.trim())
+    if (areas.length) n.set('area', areas.join(','))
+    if (sources.length) n.set('source', sources.join(','))
+    if (adFilter.startsWith('c:')) n.set('campaign', adFilter.slice(2))
+    if (adFilter.startsWith('a:')) n.set('ad', adFilter.slice(2))
+    if (angles.length) n.set('angle', angles.join(','))
+    if (eventIds.length) n.set('event', eventIds.join(','))
+    if (from) n.set('from', from)
+    if (to) n.set('to', to)
+    if (productIds.length) n.set('product', productIds.join(','))
+    if (productAll && productIds.length > 1) n.set('productMode', 'all')
+    if (reasons.length) n.set('reason', reasons.join(','))
+    if (flaggedOnly) n.set('flagged', '1')
+    if (special.overdue) n.set('overdue', '1')
+    if (special.failedFrom) n.set('failedFrom', special.failedFrom)
+    if (sort) n.set('sort', sort)
+    return n.toString()
+  })()
+  useEffect(() => {
+    const next = new URLSearchParams(pageQuery)
+    if (params.get('open')) next.set('open', params.get('open'))
+    try { sessionStorage.setItem(LAST_KEY, pageQuery) } catch { /* private mode: the URL still keeps them */ }
+    if (next.toString() !== params.toString()) setParams(next, { replace: true })
+  }, [pageQuery]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function onChanged(updated) {
     setSelected(updated)
@@ -708,7 +805,7 @@ export default function Orders() {
       const params = onlyPicked ? new URLSearchParams({ ids: [...picked].join(',') }) : filterParams({ searchKey: 'search' })
       const name = onlyPicked
         ? `orders-selected-${qToday()}.xlsx`
-        : `orders-${status || 'all'}${zone.trim() ? `-zone${zone.trim()}` : ''}${product ? '-product' : ''}-${qToday()}.xlsx`
+        : `orders-${statuses.length ? statuses.join('-') : 'all'}${zone.trim() ? `-zone${zone.trim()}` : ''}${productIds.length ? '-product' : ''}-${qToday()}.xlsx`
       await downloadFile(`/exports/orders.xlsx?${params}`, name)
     } catch (e) {
       alert(e.message)
@@ -718,53 +815,62 @@ export default function Orders() {
   }
 
   const box = 'h-10 rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-gray-900'
-  const allCount = Object.values(counts).reduce((a, b) => a + b, 0)
   const pickF = (fn) => (v) => { fn(v); setPage(1); setPicked(new Set()) }
   const noop = () => {}
 
-  const statusLabel = STATUSES.find((s) => s.value === status)?.label
-  const sourceLabel = { website: 'Website', other: 'WhatsApp / manual' }[source]
   const rangeLabel = range === 'all' ? '' : range === 'today' ? 'Today' : range === 'week' ? 'This week' : `${from || '…'} → ${to || '…'}`
   const adLabel = adFilter && (adOptions.campaigns.concat(adOptions.ads).find(([v]) => v === adFilter.slice(2))?.[1] || adFilter.slice(2))
-  const eventLabel = eventFilter && (events.find((e) => e._id === eventFilter)?.name?.en || 'Sales event')
-  const hasMore = true // the failed reason and "Flagged" filters are always there
-  const moreCount = [adFilter, angleFilter, eventFilter, reasonFilter, flaggedOnly].filter(Boolean).length
+  const eventName = (id) => events.find((e) => e._id === id)?.name?.en || 'Sales event'
+  const prodName = (id) => prodOpts.list.find((x) => x.id === id)?.name || 'Product'
+  const statusName = (v) => STATUSES.find((st) => st.value === v)?.label || v
+  const reasonName = (v) => (v === 'any' ? 'Failed, any reason' : `Failed: ${reasonLabel(v)}`)
+  const hasMore = true // the Flagged and campaign filters are always there
+  const moreCount = [adFilter, flaggedOnly].filter(Boolean).length
+  // the options of the multi-select filters (inside one filter: OR; between filters: AND)
+  const statusOpts = STATUSES.map((st) => ({ value: st.value, label: st.label, count: counts[st.value] || 0 }))
+  const productOpts = [...prodOpts.list].sort((a, b) => (b.orders || 0) - (a.orders || 0) || a.name.localeCompare(b.name))
+    .map((x) => ({ value: x.id, label: x.name, search: x.nameAr, image: x.image || '', count: x.orders || 0, sub: x.active === false ? 'hidden in store' : undefined }))
+  // a product chosen from a link but not in the list yet (still loading) stays choosable
+  for (const id of productIds) if (!productOpts.some((o) => o.value === id)) productOpts.unshift({ value: id, label: prodName(id), image: '' })
+  const sourceOpts = [...SOURCE_OPTS, ...(sources.includes('other') ? [['other', 'Not the website (older link)']] : [])].map(([v, l]) => ({ value: v, label: l }))
+  const reasonOpts = [{ value: 'any', label: 'Failed, any reason' }, ...FAIL_REASONS.map((f) => ({ value: f.value, label: `Failed: ${f.label}` }))]
+  const angleOpts = [{ value: 'none', label: 'No angle' }, ...[...new Set([...angleOptions, ...angles.filter((x) => x !== 'none')])].map((x) => ({ value: x, label: `angle: ${x}` }))]
+  const eventOpts = [...events.map((e) => ({ value: e._id, label: e.name?.en || 'Sales event', sub: e.startDate })), ...eventIds.filter((id) => !events.some((e) => e._id === id)).map((id) => ({ value: id, label: 'Sales event' }))]
+  const allProductsSwitch = productIds.length > 1 && (
+    <label className="flex min-h-11 items-center gap-2 px-1 text-sm">
+      <input type="checkbox" checked={productAll} onChange={(e) => pickF(setProductAll)(e.target.checked)} className="h-4 w-4 accent-[#2563EB]" data-product-all />
+      Order must contain all selected products
+    </label>
+  )
+  const productHint = productIds.length > 1 ? (productAll ? 'Orders that contain ALL the chosen products.' : 'Orders that contain ANY of the chosen products.') : 'Number = orders with this product under the other filters.'
 
-  // active filters, shown as removable chips under the bar
+  // active filters, shown as removable chips under the bar (one chip per value)
+  const drop = (list, set, v) => () => pickF(set)(list.filter((x) => x !== v))
   const active = [
     q.trim() && { key: 'q', label: `Search: ${q.trim()}`, clear: () => pickF(setQ)('') },
-    status && !status.includes(',') && { key: 'status', label: `Status: ${statusLabel}`, clear: () => pickF(setStatus)('') },
+    ...statuses.map((v) => ({ key: `status-${v}`, label: `Status: ${statusName(v)}`, clear: drop(statuses, setStatuses, v) })),
     zone.trim() && { key: 'zone', label: `Zone ${zone.trim()}`, clear: () => pickF(setZone)('') },
-    ...areas.map((k) => ({ key: `area-${k}`, label: `Area: ${areaFilterLabel(k)}`, clear: () => pickF(setAreas)(areas.filter((x) => x !== k)) })),
-    product && { key: 'product', label: `Product: ${product.name}`, clear: () => pickF(setProduct)(null) },
-    source && { key: 'source', label: `Source: ${sourceLabel}`, clear: () => pickF(setSource)('') },
+    ...areas.map((k) => ({ key: `area-${k}`, label: `Area: ${areaFilterLabel(k)}`, clear: drop(areas, setAreas, k) })),
+    ...productIds.map((id) => ({ key: `product-${id}`, label: `Product: ${prodName(id)}`, clear: drop(productIds, setProductIds, id) })),
+    productAll && productIds.length > 1 && { key: 'productAll', label: 'Must contain all products', clear: () => pickF(setProductAll)(false) },
+    ...sources.map((v) => ({ key: `source-${v}`, label: `Source: ${sourceName(v)}`, clear: drop(sources, setSources, v) })),
     range !== 'all' && { key: 'date', label: `Date: ${rangeLabel}`, clear: () => quickRange('all') },
     adFilter && { key: 'ad', label: `${adFilter.startsWith('c:') ? 'Campaign' : 'Ad'}: ${adLabel}`, clear: () => pickF(setAdFilter)('') },
-    angleFilter && { key: 'angle', label: angleFilter === 'none' ? 'No angle' : `Angle: ${angleFilter}`, clear: () => pickF(setAngleFilter)('') },
-    eventFilter && { key: 'event', label: `Event: ${eventLabel}`, clear: () => pickF(setEventFilter)('') },
-    reasonFilter && { key: 'reason', label: reasonFilter === 'any' ? 'Failed: any reason' : `Failed: ${reasonLabel(reasonFilter)}`, clear: () => pickF(setReasonFilter)('') },
+    ...angles.map((v) => ({ key: `angle-${v}`, label: v === 'none' ? 'No angle' : `Angle: ${v}`, clear: drop(angles, setAngles, v) })),
+    ...eventIds.map((id) => ({ key: `event-${id}`, label: `Event: ${eventName(id)}`, clear: drop(eventIds, setEventIds, id) })),
+    ...reasons.map((v) => ({ key: `reason-${v}`, label: reasonName(v), clear: drop(reasons, setReasons, v) })),
     flaggedOnly && { key: 'flagged', label: 'Flagged only', clear: () => pickF(setFlaggedOnly)(false) },
-    status.includes(',') && { key: 'statuses', label: `Status: ${status.split(',').map((x) => STATUSES.find((st) => st.value === x)?.label || x).join(' or ')}`, clear: () => pickF(setStatus)('') },
     special.overdue && { key: 'overdue', label: 'Overdue (older than 2 days, not delivered)', clear: () => pickF(setSpecial)((x) => ({ ...x, overdue: false })) },
     special.failedFrom && { key: 'failedFrom', label: `Failed since ${special.failedFrom}`, clear: () => pickF(setSpecial)((x) => ({ ...x, failedFrom: '' })) },
   ].filter(Boolean)
   const filterCount = active.filter((f) => f.key !== 'q').length
 
   function clearAll() {
-    setFrom(''); setTo(''); setZone(''); setAreas([]); setSource(''); setAdFilter(''); setAngleFilter(''); setEventFilter('')
-    setQ(''); setStatus(''); setProduct(null); setReasonFilter(''); setFlaggedOnly(false); setSpecial({ overdue: false, failedFrom: '' }); setPage(1); setPicked(new Set())
+    setFrom(''); setTo(''); setZone(''); setAreas([]); setSources([]); setAdFilter(''); setAngles([]); setEventIds([])
+    setQ(''); setStatuses([]); setProductIds([]); setProductAll(false); setReasons([]); setFlaggedOnly(false); setSpecial({ overdue: false, failedFrom: '' }); setPage(1); setPicked(new Set())
   }
 
-  // the content of each filter (used in the dropdowns, and in the "Filters" panel on narrow screens)
-  const statusBody = (close) => (
-    <div>
-      <MenuOption selected={!status} count={allCount} onClick={() => { pickF(setStatus)(''); close() }}>All statuses</MenuOption>
-      {STATUSES.map((s) => (
-        <MenuOption key={s.value} selected={status === s.value} count={counts[s.value]} alert={s.value === 'new'}
-          onClick={() => { pickF(setStatus)(s.value); close() }}>{s.label}</MenuOption>
-      ))}
-    </div>
-  )
+  // the content of the filters that are not multi-select (dropdowns, and the "Filters" panel on narrow screens)
   const zoneBody = (close, autoFocus = true) => (
     <form onSubmit={(e) => { e.preventDefault(); close() }} className="p-1">
       <input autoFocus={autoFocus} value={zone} onChange={reset(setZone)} placeholder="Zone no., e.g. 55" inputMode="numeric"
@@ -773,17 +879,6 @@ export default function Orders() {
     </form>
   )
   const areaBody = (autoFocus = true) => <AreaFilter value={areas} onChange={pickF(setAreas)} autoFocus={autoFocus} />
-  const productBody = (close, autoFocus = true) => (
-    <ProductPicker options={prodOpts.list} loading={optsLoading} value={product?.id || ''} autoFocus={autoFocus}
-      onPick={(o) => { pickF(setProduct)(o ? { id: o.id, name: o.name, image: o.image } : null); close() }} />
-  )
-  const sourceBody = (close) => (
-    <div>
-      {[['', 'All sources'], ['website', 'Website'], ['other', 'WhatsApp / manual']].map(([v, l]) => (
-        <MenuOption key={v || 'all'} selected={source === v} onClick={() => { pickF(setSource)(v); close() }}>{l}</MenuOption>
-      ))}
-    </div>
-  )
   const dateBody = (close) => (
     <div>
       {[['all', 'All time'], ['today', 'Today'], ['week', 'This week']].map(([k, l]) => (
@@ -801,19 +896,12 @@ export default function Orders() {
   )
   const moreBody = () => (
     <div className="space-y-3 p-1">
-      <label className="flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm">
+      <label className="flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm">
         <input type="checkbox" checked={flaggedOnly} onChange={(e) => pickF(setFlaggedOnly)(e.target.checked)} />
         Flagged only <span className="text-xs text-gray-500">(failed before, duplicate, blocked)</span>
       </label>
-      <label className="block text-xs text-gray-600">Failed delivery reason
-        <select value={reasonFilter} onChange={reset(setReasonFilter)} className={`${box} mt-1 w-full`}>
-          <option value="">Any order</option>
-          <option value="any">Failed, any reason</option>
-          {FAIL_REASONS.map((r) => <option key={r.value} value={r.value}>Failed: {r.label}</option>)}
-        </select>
-      </label>
       {(adOptions.campaigns.length > 0 || adOptions.ads.length > 0 || adFilter) && (
-        <label className="block text-xs text-gray-600">Campaign or ad
+        <label className="block text-xs text-gray-600">Campaign or ad (one)
           <select value={adFilter} onChange={reset(setAdFilter)} className={`${box} mt-1 w-full`}>
             <option value="">All campaigns and ads</option>
             {adOptions.campaigns.length > 0 && (
@@ -829,25 +917,17 @@ export default function Orders() {
           </select>
         </label>
       )}
-      {(angleOptions.length > 0 || angleFilter) && (
-        <label className="block text-xs text-gray-600">Ad angle
-          <select value={angleFilter} onChange={reset(setAngleFilter)} className={`${box} mt-1 w-full`}>
-            <option value="">All angles</option>
-            <option value="none">No angle</option>
-            {angleOptions.map((s) => <option key={s} value={s}>angle: {s}</option>)}
-          </select>
-        </label>
-      )}
-      {(events.length > 0 || eventFilter) && (
-        <label className="block text-xs text-gray-600">Sales event
-          <select value={eventFilter} onChange={reset(setEventFilter)} className={`${box} mt-1 w-full`}>
-            <option value="">All sales events</option>
-            {events.map((e) => <option key={e._id} value={e._id}>{e.name?.en} ({e.startDate})</option>)}
-          </select>
-        </label>
-      )}
     </div>
   )
+  // the multi-select filters: [label, options, value, setter, extra props]
+  const multis = [
+    ['Status', statusOpts, statuses, setStatuses, { badge: statuses.length ? 0 : counts.new, width: 'w-72' }],
+    ['Product', productOpts, productIds, setProductIds, { loading: optsLoading, onOpen: () => setNeedOpts(true), searchLabel: 'Search products', extra: allProductsSwitch, hint: productHint, width: 'w-80' }],
+    ['Source', sourceOpts, sources, setSources, { width: 'w-64' }],
+    ['Failed reason', reasonOpts, reasons, setReasons, { width: 'w-72' }],
+    ...(angleOptions.length || angles.length ? [['Angle', angleOpts, angles, setAngles, { width: 'w-64' }]] : []),
+    ...(events.length || eventIds.length ? [['Sales event', eventOpts, eventIds, setEventIds, { width: 'w-72', align: 'end' }]] : []),
+  ]
 
   return (
     <div>
@@ -868,28 +948,21 @@ export default function Orders() {
       </div>
 
       {/* Filter bar: search, then the filters as compact dropdowns (one "Filters" button on narrow screens) */}
-      <div className="flex items-center gap-2">
-        <label className="relative min-w-0 flex-1 xl:max-w-xs">
+      <div className="flex items-start gap-2">
+        <label className="relative min-w-0 flex-1 xl:w-64 xl:flex-none">
           <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
           <input value={q} onChange={reset(setQ)} placeholder="Name, phone or order no." aria-label="Search orders"
             className={`${box} w-full ps-9`} />
         </label>
-        <div className="hidden items-center gap-2 xl:flex">
-          <FilterMenu label="Status" value={statusLabel} active={!!status} badge={status ? 0 : counts.new} width="w-60">
-            {({ close }) => statusBody(close)}
-          </FilterMenu>
+        <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-2 xl:flex">
+          {multis.slice(0, 1).map(([label, opts, value, set, extra]) => <MultiSelect key={label} label={label} options={opts} value={value} onChange={pickF(set)} {...extra} />)}
           <FilterMenu label="Zone" value={zone.trim()} active={!!zone.trim()} width="w-56">
             {({ close }) => zoneBody(close)}
           </FilterMenu>
           <FilterMenu label="Area" value={areas.length ? (areas.length === 1 ? areaFilterLabel(areas[0]) : `${areas.length} areas`) : ''} active={areas.length > 0} width="w-72">
             {() => areaBody()}
           </FilterMenu>
-          <FilterMenu label="Product" value={product?.name} active={!!product} width="w-80" onOpen={() => setNeedOpts(true)}>
-            {({ close }) => productBody(close)}
-          </FilterMenu>
-          <FilterMenu label="Source" value={sourceLabel} active={!!source} width="w-56">
-            {({ close }) => sourceBody(close)}
-          </FilterMenu>
+          {multis.slice(1).map(([label, opts, value, set, extra]) => <MultiSelect key={label} label={label} options={opts} value={value} onChange={pickF(set)} {...extra} />)}
           <FilterMenu label="Date" value={rangeLabel} active={range !== 'all'} width="w-72" align={hasMore ? 'start' : 'end'}>
             {({ close }) => dateBody(close)}
           </FilterMenu>
@@ -912,7 +985,7 @@ export default function Orders() {
         <span className="nx-card-hero me-1 inline-flex min-h-8 items-baseline gap-1 rounded-xl px-3 py-1 text-sm" data-hero data-total-orders><b className="text-lg font-extrabold tabular-nums">{data.total}</b> order{data.total === 1 ? '' : 's'}</span>
         {active.map((f) => <ActiveChip key={f.key} onRemove={f.clear}>{f.label}</ActiveChip>)}
         {active.length > 1 && (
-          <button type="button" onClick={clearAll} className="min-h-8 px-1 text-sm text-gray-600 underline hover:text-ink">Clear all</button>
+          <button type="button" onClick={clearAll} className="min-h-11 px-1 text-sm font-semibold text-gray-600 underline hover:text-ink" data-clear-all>Clear all filters</button>
         )}
       </div>
 
@@ -930,16 +1003,18 @@ export default function Orders() {
                 <button onClick={() => setPanelOpen(false)} aria-label="Close filters" className="grid h-10 w-10 place-items-center rounded-lg hover:bg-gray-100"><X size={18} /></button>
               </div>
               <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-                <section><h3 className="mb-1 text-sm font-semibold">Status</h3>{statusBody(noop)}</section>
+                {multis.map(([label, opts, value, set, extra]) => (
+                  <section key={label}><h3 className="mb-1 text-sm font-semibold">{label}</h3>
+                    <MultiSelectList options={opts} value={value} onChange={pickF(set)} loading={extra.loading} searchLabel={extra.searchLabel} extra={extra.extra} hint={extra.hint} autoFocus={false} />
+                  </section>
+                ))}
                 <section><h3 className="mb-1 text-sm font-semibold">Zone</h3>{zoneBody(noop, false)}</section>
                 <section><h3 className="mb-1 text-sm font-semibold">Area</h3>{areaBody(false)}</section>
-                <section><h3 className="mb-1 text-sm font-semibold">Product</h3>{productBody(noop, false)}</section>
-                <section><h3 className="mb-1 text-sm font-semibold">Source</h3>{sourceBody(noop)}</section>
                 <section><h3 className="mb-1 text-sm font-semibold">Date</h3>{dateBody(noop)}</section>
                 {hasMore && <section><h3 className="mb-1 text-sm font-semibold">More</h3>{moreBody()}</section>}
               </div>
               <div className="flex items-center gap-3 border-t px-4 py-3">
-                {active.length > 0 && <button type="button" onClick={clearAll} className="min-h-11 text-sm underline">Clear all</button>}
+                {active.length > 0 && <button type="button" onClick={clearAll} className="min-h-11 text-sm underline">Clear all filters</button>}
                 <button type="button" onClick={() => setPanelOpen(false)}
                   className="ms-auto h-11 rounded-lg px-5 text-sm font-semibold nx-btn-primary">
                   Show {data.total} order{data.total === 1 ? '' : 's'}
@@ -1005,7 +1080,7 @@ export default function Orders() {
               <th className="p-3 text-end"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
-          <tbody className="nx-a-rows divide-y">
+          <tbody ref={tbody} className="nx-a-rows divide-y">
             {loading && data.items.length === 0 && [0, 1, 2, 3, 4].map((i) => (
               <tr key={i} className="animate-pulse">
                 <td colSpan={9} className="p-3"><div className="h-10 rounded bg-gray-100" /></td>
@@ -1015,8 +1090,8 @@ export default function Orders() {
               <tr><td colSpan={9} className="p-6 text-center text-gray-500">No orders found.</td></tr>
             )}
             {data.items.map((o) => (
-              <tr key={o._id} onClick={() => setSelected(o)}
-                className={`cursor-pointer align-top transition hover:bg-gray-50 ${picked.has(o._id) ? 'bg-gray-100' : ''} ${fresh.has(o._id) ? 'nx-a-flash' : ''}`}>
+              <tr key={o._id} onClick={() => setSelected(o)} data-row-id={o._id} data-new={fresh.has(String(o._id)) ? '1' : undefined}
+                className={`cursor-pointer align-top transition-colors hover:bg-gray-50 ${picked.has(o._id) ? 'bg-gray-100' : ''} ${fresh.has(String(o._id)) ? 'nx-row-new' : ''}`}>
                 <td className="p-3" onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" checked={picked.has(o._id)} onChange={() => toggle(o._id)} aria-label={`Select ${o.orderNumber}`} />
                 </td>

@@ -7,6 +7,7 @@ import { RangeHeader } from '../components/DateRange'
 import { useDateRange } from '../useDateRange'
 import ConversionCard from '../components/ConversionCard'
 import { rateLabel } from '../conversion'
+import { useFirstDraw } from '../lib/motion'
 
 // Part 1: the shared date range. Everything on this page is by ORDER date (orders placed in the range and what happened
 // to them, a cohort view); visitors by visit day. "Running out soon" is always right now.
@@ -28,6 +29,7 @@ function Card({ title, value, hint, cmp }) {
 }
 
 function Chart({ title, data }) {
+  const draw = useFirstDraw(data?.length > 0)
   return (
     <section className="nx-card">
       <h2 className="mb-3 font-semibold">{title}</h2>
@@ -38,7 +40,7 @@ function Chart({ title, data }) {
             <XAxis dataKey="name" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
             <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
             <Tooltip />
-            <Bar dataKey="orders" name="Orders" fill="#6366f1" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="orders" name="Orders" fill="#2563EB" radius={[4, 4, 0, 0]} {...draw} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -116,7 +118,7 @@ export default function Business() {
       <RangeHeader title="Business health" subtitle="What really happens to your orders, and where you lose customers." r={r} basis={BASIS} note={NOTE} quick={['week', 'month', 'last30']} />
 
       {error && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</div>}
-      {!ready && !error && <div className="nx-card p-10 text-center text-gray-500">Loading…</div>}
+      {!ready && !error && <div className="space-y-4" aria-busy="true" aria-label="Loading"><div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="nx-a-skel h-24 rounded-2xl" />)}</div><div className="nx-a-skel h-64 rounded-2xl" /></div>}
 
       {empty && <p className="nx-card p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed and no visitors in these dates.</p>}
       {ready && !empty && (

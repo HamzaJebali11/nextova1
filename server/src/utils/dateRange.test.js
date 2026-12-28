@@ -54,8 +54,9 @@ test('presets and validation: strict, no strings / arrays / objects, From <= To,
 })
 
 test('chart step: daily up to 31 days, weekly up to 180, monthly after', () => {
-  assert.equal(granularity(1), 'day'); assert.equal(granularity(31), 'day'); assert.equal(granularity(32), 'week')
-  assert.equal(granularity(180), 'week'); assert.equal(granularity(181), 'month')
+  // Round 16: up to 62 days daily, up to 730 days weekly, longer monthly
+  assert.equal(granularity(1), 'day'); assert.equal(granularity(62), 'day'); assert.equal(granularity(63), 'week')
+  assert.equal(granularity(730), 'week'); assert.equal(granularity(731), 'month')
   assert.equal(daysIn('2025-12-31', '2026-01-01'), 2)
 })
 
@@ -68,4 +69,16 @@ test('labels and % change (n/a instead of infinity)', () => {
   assert.equal(pctChange(0, 0), null)
   assert.equal(pctChange(150, 100), 50)
   assert.equal(pctChange(-50, -100), 50)
+})
+
+test('Round 16: all=1 (All time) lifts the 366-day limit, turns compare off and labels the range', () => {
+  const now = Date.parse('2026-12-28T09:00:00Z')
+  const r = parseRange({ from: '2024-10-12', to: '2026-12-28', all: '1', compare: 'previous' }, { now })
+  assert.equal(r.all, true); assert.equal(r.compare, 'none'); assert.equal(r.prev, null)
+  assert.equal(r.days, 808); assert.equal(r.granularity, 'month')
+  assert.match(rangeLabel(r), /^All time \(since 12 Oct 2024\)/)
+  assert.throws(() => parseRange({ from: '2024-10-12', to: '2026-12-28' }, { now }), /at most 366/) // without all=1: the old limit
+  assert.throws(() => parseRange({ from: '2026-01-01', to: '2026-01-02', all: 'yes' }, { now }), /all must be/)
+  assert.throws(() => parseRange({ from: '2026-01-01', to: '2026-01-02', all: ['1'] }, { now }), /single value/)
+  assert.throws(() => parseRange({ from: '2026-01-01', to: '2027-01-02', all: '1' }, { now }), /future/)
 })

@@ -1,21 +1,23 @@
 import { Link } from 'react-router-dom'
 import { useLive } from '../useLive'
 import { optimizeImg } from '../../lib/image'
+import CountUp from './CountUp'
 
 // Live visitors (Step 42): the sidebar dot + number, the dashboard chip and the Visitors page card.
 // "Live" = anonymous visitors whose heartbeat arrived in the last 5 minutes. No personal data.
 
-// green pulsing dot when someone is on the site, grey when nobody is
+// mint dot with a soft ping (the only endless admin animation; paused while the tab is hidden) when someone is on
+// the site, grey when nobody is
 export function LiveDot({ className = '' }) {
   const live = useLive()
   const n = live?.total || 0
   return (
     <span className={`inline-flex items-center gap-1.5 ${className}`} title={`${n} live now`} aria-label={`${n} visitors live now`}>
       <span className="relative flex h-2.5 w-2.5">
-        {n > 0 && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-500 opacity-60 motion-reduce:animate-none" />}
-        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${n > 0 ? 'bg-green-500' : 'bg-gray-300'}`} />
+        {n > 0 && <span className="nx-ping" aria-hidden="true" data-live-ping />}
+        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${n > 0 ? 'bg-[#10B981]' : 'bg-gray-300'}`} />
       </span>
-      {n > 0 && <span key={n} className="nx-a-pulse text-xs font-semibold tabular-nums">{n}</span>}
+      {n > 0 && <CountUp value={n} className="text-xs font-semibold tabular-nums" />}
     </span>
   )
 }
@@ -25,7 +27,7 @@ export function LiveChip() {
   const live = useLive()
   return (
     <Link to="/admin/visitors" className="inline-flex items-center gap-2 rounded-full border bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">
-      <LiveDot /> Live: <span key={live?.total ?? -1} className="nx-a-pulse font-bold tabular-nums">{live?.total ?? '–'}</span>
+      <LiveDot /> Live: {live ? <CountUp value={live.total} className="font-bold tabular-nums" /> : <span className="font-bold">–</span>}
     </Link>
   )
 }

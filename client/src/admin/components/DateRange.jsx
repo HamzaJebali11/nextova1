@@ -71,6 +71,19 @@ export function DateRangeControl({ r, quick = ['today', 'week', 'month'], compar
             aria-invalid={!!problem} aria-describedby={problem ? `${id}-err` : undefined} className={field} data-range-to />
         </span>
       )}
+      {!compareOff && r.preset === 'all' && (
+        // All time has no earlier period to compare with: the switch stays visible but off, with the reason
+        <span className="flex min-h-9 cursor-not-allowed items-center gap-2 rounded-full px-1 text-sm font-medium text-gray-400" title="No earlier period" data-range-compare-off>
+          <button type="button" role="switch" aria-checked="false" aria-disabled="true" disabled aria-describedby={`${id}-nc`}
+            className="flex items-center gap-2 disabled:cursor-not-allowed">
+            <span aria-hidden="true" className="relative h-5 w-9 shrink-0 rounded-full bg-gray-200">
+              <span className="absolute start-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow" />
+            </span>
+            Compare
+          </button>
+          <span id={`${id}-nc`} className="sr-only">No earlier period</span>
+        </span>
+      )}
       {!compareOff && r.preset !== 'all' && (
         <span className="flex items-center gap-2">
           <button type="button" role="switch" aria-checked={r.compare !== 'none'} onClick={() => r.set({ compare: r.compare === 'none' ? 'previous' : 'none' })}
@@ -100,7 +113,7 @@ export function RangeLabel({ r, basis, note }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   return (
-    <div className="sticky top-[61px] z-20 -mx-4 border-b border-[#E7E5E4] bg-white/95 px-4 py-2 backdrop-blur md:top-0 md:-mx-8 md:px-8" data-range-label>
+    <div className="sticky top-[57px] z-20 -mx-[var(--nx-main-pad)] border-b border-[#E7EAF3] bg-white/95 px-[var(--nx-main-pad)] py-2 backdrop-blur lg:top-0" data-range-label>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <CalendarRange size={15} className="shrink-0 text-[#2563EB]" aria-hidden="true" />
         <span className="font-semibold text-ink" aria-live="polite" data-range-text>{rangeLabelText(r, basis)}</span>

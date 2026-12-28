@@ -4,7 +4,9 @@ import mongoose from 'mongoose'
 // and every weekly ad spend save (Dashboard › Weekly routine › Ad spend: the week, the amounts, who). Kept 2 years. The week and whether its ads ran are kept, so the Dashboard history still counts a week whose product
 // is gone or has moved to a later week.
 const auditSchema = new mongoose.Schema({
-  action: { type: String, required: true, enum: ['product.deleted', 'product.archived', 'product.retested', 'adspend.weekly'] },
+  action: { type: String, required: true, enum: ['product.deleted', 'product.archived', 'product.retested', 'adspend.weekly',
+    // Round 16 (Ads and costs > product): every cost edit with the old and new values in details
+    'cost.purchase', 'adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'adspend.manualTotal'] },
   by: { type: String, maxlength: 120 },   // the admin who pressed "Not winning" (name or e-mail), or "cleanup"
   confirmedBy: { type: String, maxlength: 120 },
   product: { type: mongoose.Schema.Types.ObjectId, index: true },

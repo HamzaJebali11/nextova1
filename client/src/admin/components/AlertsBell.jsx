@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, CircleCheck } from 'lucide-react'
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/constants'
-import { DUR, EASE } from '../motion'
+import { DUR, EASE } from '../lib/motion'
 import { announceGoal } from '../lib/orderSound'
 
 // a goal alert (50 / 80 / 100 %) of the last 6 hours, not looked at yet: the sound plays once (lib/orderSound.js)

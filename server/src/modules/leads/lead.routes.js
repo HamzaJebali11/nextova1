@@ -6,6 +6,7 @@ import Lead, { CONTACT_OUTCOMES } from './lead.model.js'
 import Product from '../products/product.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { httpError } from '../../utils/httpError.js'
+import { multi } from '../../utils/orderFilter.js'
 import { protect } from '../../middleware/auth.js'
 
 const router = Router()
@@ -92,11 +93,17 @@ const isId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v) && mongoo
 const LIST_STATUSES = ['new', 'contacted', 'ordered', 'ignored', 'converted']
 
 router.get('/', protect, asyncHandler(async (req, res) => {
-  const { status = 'new', q, outcome, page = 1, limit = 20 } = req.query
+  const { status = 'new', q, page = 1, limit = 20 } = req.query
   // "new" (To follow up) = the active list: converted ones leave it (the "Converted" filter keeps them visible)
   const filter = status === 'all' ? {} : LIST_STATUSES.includes(String(status)) ? { status: String(status) } : { status: 'new' }
-  if (CONTACT_OUTCOMES.includes(String(outcome))) filter['contact.outcome'] = String(outcome)
-  else if (outcome === 'none') filter['contact.outcome'] = { $exists: false }
+  // contact outcomes (Round 16: several, comma separated or repeated; 'none' = not contacted yet). Unknown value: 400.
+  const outcomes = multi(req.query, 'outcome', 20)
+  if (outcomes.some((o) => o !== 'none' && !CONTACT_OUTCOMES.includes(o))) throw httpError(400, 'outcome: unknown value')
+  if (outcomes.length) {
+    const named = outcomes.filter((o) => o !== 'none')
+    const or = [...(named.length ? [{ 'contact.outcome': { $in: named } }] : []), ...(outcomes.includes('none') ? [{ 'contact.outcome': { $exists: false } }] : [])]
+    filter.$and = [or.length === 1 ? or[0] : { $or: or }] // $and: the name / phone search below uses $or
+  }
   if (q && String(q).trim()) {
     const rx = new RegExp(String(q).trim().slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
     filter.$or = [{ name: rx }, { phone: rx }]

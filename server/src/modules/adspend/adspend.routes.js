@@ -13,6 +13,9 @@ import { archivedLabels } from '../../utils/visibility.js'
 import { z } from 'zod'
 import rateLimit from 'express-rate-limit'
 import { weeklyState, weekRows, saveWeek, snooze, searchProducts, MAX_ROWS } from './weekly.js'
+import costsRouter, { trashEntry } from './costs.routes.js'
+import AuditLog from '../system/audit.model.js'
+import { clearChartsCache } from '../analytics/charts.js'
 
 const router = Router()
 router.use(protect)
@@ -60,6 +63,9 @@ router.post('/weekly/snooze', weeklyLimiter, asyncHandler(async (req, res) => {
   if (req.body && Object.keys(req.body).length) throw httpError(400, 'Invalid request')
   res.json({ state: await snooze() })
 }))
+
+// Round 16: one product's costs page (purchase, ad spend entries, manual totals, tracker): modules/adspend/costs.routes.js
+router.use('/product/:pid', costsRouter)
 
 router.get('/', asyncHandler(async (req, res) => {
   res.json(await AdSpend.find().sort({ startDate: -1 }).limit(200).populate('product', 'name').lean())
@@ -185,6 +191,9 @@ router.post('/', asyncHandler(async (req, res) => {
     startDate: new Date(`${startDate}T00:00:00+03:00`), // Qatar midnight
     days: d, amount: amt, platform, note, product: product || undefined,
   })
+  // Round 16: every ad spend change is logged (who, when, the values)
+  await AuditLog.create({ action: 'adspend.create', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120), product: doc.product, details: { new: { date: startDate, days: d, amount: amt, platform: doc.platform } } })
+  clearChartsCache()
   res.status(201).json(doc)
 }))
 
@@ -215,18 +224,23 @@ router.put('/:id', asyncHandler(async (req, res) => {
     if (product) update.product = product
     else unset.product = 1
   }
+  const before = await AdSpend.findById(req.params.id).lean()
   const doc = await AdSpend.findByIdAndUpdate(
     req.params.id,
     { $set: update, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
     { returnDocument: 'after', runValidators: true },
   ).populate('product', 'name')
   if (!doc) return res.status(404).json({ message: 'Entry not found' })
+  const pick = (a) => ({ date: a.startDate, days: a.days, amount: a.amount, platform: a.platform || '', note: a.note || '', product: a.product?._id || a.product || null })
+  await AuditLog.create({ action: 'adspend.edit', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120), product: doc.product?._id || doc.product, details: { entry: req.params.id, old: before ? pick(before) : null, new: pick(doc) } })
+  clearChartsCache()
   res.json(doc)
 }))
 
+// Round 16: delete = moved to the trash (restorable for 30 days on the product's costs page) and logged
 router.delete('/:id', asyncHandler(async (req, res) => {
-  const doc = await AdSpend.findByIdAndDelete(req.params.id)
-  if (!doc) return res.status(404).json({ message: 'Entry not found' })
+  if (!mongoose.isValidObjectId(req.params.id)) throw httpError(400, 'Invalid entry')
+  await trashEntry(req, null, String(req.params.id), '')
   res.json({ message: 'Deleted' })
 }))
 

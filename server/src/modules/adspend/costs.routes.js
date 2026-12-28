@@ -1,0 +1,389 @@
+// PRODUCT COSTS (Round 16): Ads and costs > a product > "Product costs" (/admin/ads-costs/<productId>).
+// Every number is read from the EXISTING functions, never calculated a second way:
+//   - the batch (all time) and its tracker: batchReport([id]) -> batchOf + trackerOf (utils/batch.js)
+//   - the summary of the chosen range: profitReport (utils/reportData.js), the same function as Reports
+// Changes are reversible or logged (AuditLog: old and new values, who, when, note):
+//   - purchase (the product's ONE batch: unit cost, units purchased, purchase date): edited in place, logged
+//   - ad spend entries: add (one day, or a range split evenly to the cent), edit, delete = moved to the trash
+//     collection (restorable for 30 days), restore
+//   - "Set total manually": ONE adjustment entry (source 'manual-total') = the total you set - the calculated total,
+//     dated at the end of the period. A new total for the same product + type + period replaces it (atomic upsert).
+//     Undo = delete it (to the trash). The original entries are never touched.
+import { Router } from 'express'
+import mongoose from 'mongoose'
+import AdSpend from './adspend.model.js'
+import AdSpendTrash from './adspendTrash.model.js'
+import Order from '../orders/order.model.js'
+import Product from '../products/product.model.js'
+import AuditLog from '../system/audit.model.js'
+import { asyncHandler } from '../../utils/asyncHandler.js'
+import { httpError } from '../../utils/httpError.js'
+import { batchReport } from '../../utils/batch.js'
+import { profitReport } from '../../utils/reportData.js'
+import { parseRange, rangeInfo, qToday, qDayOf, addDays, daysIn, isDayKey, startOf } from '../../utils/dateRange.js'
+import { clearChartsCache } from '../analytics/charts.js'
+
+const router = Router({ mergeParams: true })
+const DAY = 86400000
+const TRASH_DAYS = 30
+const MAX_MONEY = 1000000   // one entry / one total: at most QAR 1,000,000
+const MAX_UNITS = 1000000
+const MAX_UNIT_COST = 100000
+const r2 = (n) => Math.round(n * 100) / 100 + 0
+const who = (req) => String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120)
+const bad = (m) => httpError(400, m)
+const isId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v)
+const text = (v, max, name) => {
+  if (v === undefined || v === null || v === '') return ''
+  if (typeof v !== 'string') throw bad(`${name} must be text`)
+  if (v.trim().length > max) throw bad(`${name}: at most ${max} characters`)
+  return v.trim()
+}
+// money: a number or numeric text with at most 2 decimals, within [min, MAX_MONEY]
+function money(v, name, { min = 0, max = MAX_MONEY } = {}) {
+  const s = typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : ''
+  if (!/^-?\d+(\.\d{1,2})?$/.test(s)) throw bad(`${name}: a number with at most 2 decimals`)
+  const n = Number(s)
+  if (n < min) throw bad(min === 0 ? `${name} must not be negative` : `${name} is too low`)
+  if (n > max) throw bad(`${name}: at most ${max.toLocaleString('en')}`)
+  return n
+}
+function day(v, name) {
+  if (!isDayKey(v)) throw bad(`${name} must be a real date written YYYY-MM-DD`)
+  if (v > qToday()) throw bad(`${name} cannot be in the future`)
+  return v
+}
+// only these keys may be sent (anything else: 400, never written)
+const only = (body, keys) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw bad('Invalid request')
+  for (const k of Object.keys(body)) if (!keys.includes(k)) throw bad(`Unknown field: ${k}`)
+  return body
+}
+
+// double submit: the same change from the same admin within 4 s is refused (a double click, a retried tap)
+const recent = new Map()
+function once(req, key) {
+  const k = `${who(req)}|${key}`
+  const now = Date.now()
+  for (const [x, at] of recent) if (now - at > 4000) recent.delete(x)
+  if (recent.has(k)) throw httpError(409, 'This change was just saved. Wait a moment before sending it again.')
+  recent.set(k, now)
+}
+const audit = (req, action, pid, name, details) => AuditLog.create({ action, by: who(req), product: pid, name: String(name || '').slice(0, 300), details })
+// every page reads the new numbers at once (the analytics answers are cached for 45 s)
+const changed = () => clearChartsCache()
+
+async function productOf(pid) {
+  if (!isId(pid) || !mongoose.isValidObjectId(pid)) throw bad('Invalid product')
+  const p = await Product.findById(pid).select('+costPrice +unitsPurchased +batchPurchasedOn name images price stock soldCount isActive lifecycle bundleOnly').lean()
+  if (!p) throw httpError(404, 'Product not found')
+  return p
+}
+const SOURCE = (a) => (a.source === 'weekly' ? 'weekly' : a.source === 'manual-total' ? 'manual-total' : 'manual')
+const entryOut = (a) => ({
+  id: String(a._id), date: qDayOf(a.startDate), days: a.days || 1, amount: r2(a.amount || 0), platform: a.platform || '', note: a.note || '',
+  source: SOURCE(a), ...(a.source === 'manual-total' ? { costType: a.costType || 'ads', periodFrom: a.periodFrom, periodTo: a.periodTo, reason: a.reason || '', by: a.by || '', calculated: a.calculated, total: a.total, at: a.updatedAt } : {}),
+  createdAt: a.createdAt, updatedAt: a.updatedAt,
+})
+
+// the calculated total of one cost type over a period, without the manual total being replaced (key)
+async function calculatedTotal(pid, type, from, to, batch) {
+  const others = { product: new mongoose.Types.ObjectId(pid), source: 'manual-total', costType: type, $nor: [{ periodFrom: from, periodTo: to }] }
+  if (type === 'base') {
+    // base cost = unit cost x units purchased (the batch) + the other base corrections already made
+    const adj = await AdSpend.find(others).lean()
+    return r2(batch.baseCostTotal + adj.reduce((s, a) => s + (a.amount || 0), 0))
+  }
+  // ad spend entries of the product dated in the period (every source, the other manual totals included)
+  const rows = await AdSpend.find({
+    product: new mongoose.Types.ObjectId(pid), startDate: { $gte: startOf(from), $lt: startOf(addDays(to, 1)) },
+    $nor: [{ source: 'manual-total', costType: 'base' }, { source: 'manual-total', costType: 'ads', periodFrom: from, periodTo: to }],
+  }).lean()
+  return r2(rows.reduce((s, a) => s + (a.amount || 0), 0))
+}
+// the period of a manual total: from / to (default: the whole history = the first order or entry of the product -> today)
+async function periodOf(pid, from, to) {
+  if (from || to) {
+    const f = day(from, 'From'), t = day(to, 'To')
+    if (f > t) throw bad('From must not be after To')
+    return { from: f, to: t }
+  }
+  const oid = new mongoose.Types.ObjectId(pid)
+  const [o, a] = await Promise.all([
+    Order.findOne({ 'items.product': oid }, { createdAt: 1 }).sort({ createdAt: 1 }).lean(),
+    AdSpend.findOne({ product: oid }, { startDate: 1 }).sort({ startDate: 1 }).lean(),
+  ])
+  const firsts = [o && qDayOf(o.createdAt), a && qDayOf(a.startDate)].filter(Boolean).sort()
+  const today = qToday()
+  return { from: firsts[0] && firsts[0] < today ? firsts[0] : today, to: today }
+}
+
+// ---------------------------------------------------------------- the page
+router.get('/', asyncHandler(async (req, res) => {
+  const { pid } = req.params
+  const p = await productOf(pid)
+  const oid = new mongoose.Types.ObjectId(pid)
+  // the summary range (default All time = the product's first record -> today)
+  const def = await periodOf(pid)
+  const r = parseRange(req.query, { fallback: () => def }) || def
+  const all = r.all || (req.query.from === undefined && req.query.to === undefined)
+  const showDeleted = req.query.deleted === '1'
+  const [batch, report, entries, trash, log] = await Promise.all([
+    batchReport([pid]),
+    profitReport({ from: r.from, to: r.to }),
+    AdSpend.find({ product: oid }).sort({ startDate: -1, _id: -1 }).limit(1000).lean(),
+    showDeleted ? AdSpendTrash.find({ product: oid, restoredAt: null, deletedAt: { $gte: new Date(Date.now() - TRASH_DAYS * DAY) } }).sort({ deletedAt: -1 }).limit(200).lean() : [],
+    AuditLog.find({ product: oid, action: { $in: ['cost.purchase', 'adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'adspend.manualTotal'] } }).sort({ at: -1 }).limit(100).lean(),
+  ])
+  const b = batch.rows[0]
+  const row = report.products.find((x) => x.id === pid) || { units: 0, revenue: 0, baseCost: 0, adSpend: 0, deliveredOrders: 0, profit: 0 }
+  const fullCost = r2(row.baseCost + row.adSpend)
+  // the base corrections are summed with the ad spend by the cost functions: shown apart here
+  const baseAdj = r2(entries.filter((a) => a.source === 'manual-total' && a.costType === 'base').reduce((s, a) => s + (a.amount || 0), 0))
+  res.set('Cache-Control', 'no-store')
+  res.json({
+    product: { id: pid, name: p.name?.en || '', nameAr: p.name?.ar || '', image: p.images?.[0]?.url || '', price: p.price, stock: p.stock || 0, active: p.isActive !== false },
+    purchase: { unitCost: r2(Number(p.costPrice) || 0), units: Number(p.unitsPurchased) || 0, unitsIsDefault: b.unitsPurchasedIsDefault, effectiveUnits: b.unitsPurchased, purchasedOn: p.batchPurchasedOn || '', baseCost: b.baseCostTotal, estimated: b.estimated },
+    batch: { ...b, baseAdjustments: baseAdj, adsOnly: r2(b.adSpendTotal - baseAdj), baseWithAdjustments: r2(b.baseCostTotal + baseAdj) },
+    // Reports' numbers for this product in the range (delivered pieces at their saved base cost + the range's ads)
+    summary: {
+      unitsPurchased: b.unitsPurchased, unitsDelivered: row.units, deliveredOrders: row.deliveredOrders,
+      baseCost: row.baseCost, adSpend: row.adSpend, fullCost, revenue: row.revenue, profit: row.profit,
+      costPerPiece: row.units ? r2(fullCost / row.units) : null, adPerOrder: row.deliveredOrders ? r2(row.adSpend / row.deliveredOrders) : null,
+    },
+    range: { ...rangeInfo(r, 'revenue and base cost by delivery date, ad spend by entry date'), all, firstDay: def.from },
+    entries: entries.map(entryOut),
+    deleted: trash.map((t) => ({ ...entryOut(t.entry), trashId: String(t._id), deletedAt: t.deletedAt, deletedBy: t.by || '', restoreUntil: new Date(new Date(t.deletedAt).getTime() + TRASH_DAYS * DAY) })),
+    log: log.map((l) => ({ id: String(l._id), action: l.action, by: l.by || '', at: l.at, details: l.details || {} })),
+  })
+}))
+
+// "Profit since the batch started": the batch profit day by day (delivered revenue so far - everything spent so far),
+// aggregated in the database; the last point is the batch profit of the tracker.
+router.get('/history', asyncHandler(async (req, res) => {
+  const { pid } = req.params
+  const p = await productOf(pid)
+  const oid = new mongoose.Types.ObjectId(pid)
+  const batch = (await batchReport([pid])).rows[0]
+  const addon = (f) => ({ $reduce: { input: { $ifNull: ['$items.addons', []] }, initialValue: 0, in: { $add: ['$$value', { $multiply: [{ $ifNull: [`$$this.${f}`, 0] }, { $ifNull: ['$$this.qty', 0] }] }] } } })
+  const [sales, ads] = await Promise.all([
+    // the same lines as batchOf: delivered, this product, paid lines; by delivery day (Qatar)
+    Order.aggregate([
+      { $match: { status: 'delivered', 'items.product': oid } },
+      { $unwind: '$items' },
+      { $match: { 'items.product': oid, 'items.price': { $gt: 0 } } },
+      { $group: {
+        _id: { $dateToString: { date: { $ifNull: ['$deliveredAt', '$updatedAt'] }, format: '%Y-%m-%d', timezone: 'Asia/Qatar' } },
+        revenue: { $sum: { $add: [{ $multiply: ['$items.price', '$items.qty'] }, addon('price')] } },
+        addonCost: { $sum: addon('cost') }, pieces: { $sum: '$items.qty' },
+      } },
+    ]),
+    AdSpend.aggregate([
+      { $match: { product: oid } },
+      { $group: { _id: { $dateToString: { date: '$startDate', format: '%Y-%m-%d', timezone: 'Asia/Qatar' } }, amount: { $sum: '$amount' } } },
+    ]),
+  ])
+  const today = qToday()
+  const days = new Map()
+  const at = (k) => { const key = k > today ? today : k; if (!days.has(key)) days.set(key, { revenue: 0, cost: 0, pieces: 0 }); return days.get(key) }
+  for (const s of sales) { const d = at(s._id); d.revenue += s.revenue; d.cost += s.addonCost; d.pieces += s.pieces }
+  for (const a of ads) at(a._id).cost += a.amount
+  const keys = [...days.keys()].sort()
+  // the batch starts on its purchase date, else on its first sale or ad entry
+  const start = [isDayKey(p.batchPurchasedOn) && p.batchPurchasedOn <= today ? p.batchPurchasedOn : null, keys[0]].filter(Boolean).sort()[0] || today
+  // one point per day up to 62 days, else per week (7-day blocks from the start), else per month: a few hundred at most
+  const n = daysIn(start, today)
+  const step = n <= 62 ? 1 : n <= 730 ? 7 : 30
+  let revenue = 0, cost = batch.baseCostTotal, pieces = 0
+  const before = keys.filter((k) => k < start)
+  for (const k of before) { const d = days.get(k); revenue += d.revenue; cost += d.cost; pieces += d.pieces }
+  const points = []
+  let i = 0
+  const inRange = keys.filter((k) => k >= start)
+  for (let k = start, idx = 0; k <= today; k = addDays(k, step), idx++) {
+    const end = addDays(k, step - 1) < today ? addDays(k, step - 1) : today
+    while (i < inRange.length && inRange[i] <= end) { const d = days.get(inRange[i]); revenue += d.revenue; cost += d.cost; pieces += d.pieces; i++ }
+    points.push({ day: k, end, profit: r2(revenue - cost), revenue: r2(revenue), cost: r2(cost), pieces })
+    if (idx > 2000) break
+  }
+  res.set('Cache-Control', 'no-store')
+  res.json({ start, step: step === 1 ? 'day' : step === 7 ? 'week' : 'month', points, profit: batch.fullProfit, matches: points.length ? points.at(-1).profit === batch.fullProfit : true })
+}))
+
+// ---------------------------------------------------------------- purchase (the product's batch)
+router.patch('/purchase', asyncHandler(async (req, res) => {
+  const { pid } = req.params
+  const body = only(req.body, ['unitCost', 'units', 'purchasedOn', 'note'])
+  const set = {}
+  if (body.unitCost !== undefined) set.costPrice = money(body.unitCost, 'Unit cost', { max: MAX_UNIT_COST })
+  if (body.units !== undefined) {
+    const u = Number(body.units)
+    if (!(typeof body.units === 'number' || (typeof body.units === 'string' && /^\d+$/.test(body.units.trim()))) || !Number.isInteger(u)) throw bad('Units purchased: a whole number')
+    if (u < 0) throw bad('Units purchased must not be negative')
+    if (u > MAX_UNITS) throw bad(`Units purchased: at most ${MAX_UNITS.toLocaleString('en')}`)
+    set.unitsPurchased = u
+  }
+  if (body.purchasedOn !== undefined) set.batchPurchasedOn = body.purchasedOn === '' ? '' : day(body.purchasedOn, 'Purchase date')
+  const note = text(body.note, 300, 'Note')
+  if (!Object.keys(set).length) throw bad('Nothing to change')
+  if (!isId(pid)) throw bad('Invalid product')
+  once(req, `purchase:${pid}:${JSON.stringify(set)}`)
+  // one atomic write; the values before it come back from the same operation (for the log)
+  const unset = set.batchPurchasedOn === '' ? { batchPurchasedOn: 1 } : null
+  if (unset) delete set.batchPurchasedOn
+  const old = await Product.findOneAndUpdate({ _id: pid }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(unset ? { $unset: unset } : {}) },
+    { returnDocument: 'before', runValidators: true, projection: { costPrice: 1, unitsPurchased: 1, batchPurchasedOn: 1, name: 1 } }).lean()
+  if (!old) throw httpError(404, 'Product not found')
+  const before = { unitCost: old.costPrice ?? 0, units: old.unitsPurchased ?? null, purchasedOn: old.batchPurchasedOn || '' }
+  const after = { ...before, ...(set.costPrice !== undefined ? { unitCost: set.costPrice } : {}), ...(set.unitsPurchased !== undefined ? { units: set.unitsPurchased } : {}), ...(body.purchasedOn !== undefined ? { purchasedOn: body.purchasedOn } : {}) }
+  await audit(req, 'cost.purchase', old._id, old.name?.en, { old: before, new: after, note })
+  changed()
+  res.json({ ok: true, old: before, new: after })
+}))
+
+// ---------------------------------------------------------------- ad spend entries
+// add: one day (from = to) or a range split evenly per day; the cents are shared so the parts add up EXACTLY
+router.post('/ads', asyncHandler(async (req, res) => {
+  const { pid } = req.params
+  const body = only(req.body, ['from', 'to', 'amount', 'platform', 'note'])
+  const p = await productOf(pid)
+  const from = day(body.from, 'From')
+  const to = body.to === undefined || body.to === '' ? from : day(body.to, 'To')
+  if (from > to) throw bad('From must not be after To')
+  const n = daysIn(from, to)
+  if (n > 366) throw bad('At most 366 days at once')
+  const amount = money(body.amount, 'Amount')
+  if (amount <= 0) throw bad('Amount must be more than 0')
+  const platform = text(body.platform, 40, 'Platform') || 'Facebook'
+  const note = text(body.note, 200, 'Note')
+  once(req, `ads:${pid}:${from}:${to}:${amount}`)
+  const cents = Math.round(amount * 100)
+  const each = Math.floor(cents / n)
+  const extra = cents - each * n // the first `extra` days get one cent more
+  const docs = Array.from({ length: n }, (_, i) => ({
+    startDate: startOf(addDays(from, i)), days: 1, amount: (each + (i < extra ? 1 : 0)) / 100, platform, product: p._id,
+    note: n > 1 ? `${note ? `${note} · ` : ''}split of ${amount.toFixed(2)} over ${n} days` : note || undefined,
+  })).filter((d) => d.amount > 0)
+  const made = await AdSpend.insertMany(docs, { ordered: true })
+  await audit(req, 'adspend.create', p._id, p.name?.en, { new: { from, to, amount, days: n, entries: made.length, platform }, note })
+  changed()
+  res.status(201).json({ ok: true, entries: made.map((d) => entryOut(d.toObject())) })
+}))
+
+router.put('/ads/:id', asyncHandler(async (req, res) => {
+  const { pid, id } = req.params
+  if (!isId(id)) throw bad('Invalid entry')
+  const body = only(req.body, ['date', 'amount', 'platform', 'note', 'editNote'])
+  const cur = await AdSpend.findOne({ _id: id, product: pid }).lean()
+  if (!cur) throw httpError(404, 'Entry not found')
+  if (cur.source === 'manual-total') throw bad('A manual total is changed with "Set total manually" (or undone)')
+  const set = {}
+  if (body.date !== undefined) set.startDate = startOf(day(body.date, 'Date'))
+  if (body.amount !== undefined) set.amount = money(body.amount, 'Amount')
+  if (body.platform !== undefined) set.platform = text(body.platform, 40, 'Platform') || 'Facebook'
+  if (body.note !== undefined) set.note = text(body.note, 200, 'Note')
+  const editNote = text(body.editNote, 300, 'Note')
+  if (!Object.keys(set).length) throw bad('Nothing to change')
+  once(req, `edit:${id}:${JSON.stringify(set)}`)
+  // atomic: only the version that was read is changed (a change made meanwhile by someone else is not overwritten)
+  const old = await AdSpend.findOneAndUpdate({ _id: id, product: pid, updatedAt: cur.updatedAt }, { $set: set }, { returnDocument: 'before', runValidators: true }).lean()
+  if (!old) throw httpError(409, 'This entry was changed meanwhile. Reload and try again.')
+  const pick = (a) => ({ date: qDayOf(a.startDate), amount: r2(a.amount), platform: a.platform || '', note: a.note || '' })
+  const after = { ...pick(old), ...(set.startDate ? { date: body.date } : {}), ...(set.amount !== undefined ? { amount: set.amount } : {}), ...(set.platform !== undefined ? { platform: set.platform } : {}), ...(set.note !== undefined ? { note: set.note } : {}) }
+  await audit(req, 'adspend.edit', old.product, '', { entry: id, source: SOURCE(old), old: pick(old), new: after, note: editNote })
+  changed()
+  res.json({ ok: true })
+}))
+
+// delete = moved to the trash collection (restorable for 30 days); the audit log keeps what it was
+async function trashEntry(req, pid, id, note, action = 'adspend.delete') {
+  if (!isId(id)) throw bad('Invalid entry')
+  const doc = await AdSpend.findOneAndDelete({ _id: id, ...(pid ? { product: pid } : {}) }).lean()
+  if (!doc) throw httpError(404, 'Entry not found')
+  try {
+    await AdSpendTrash.create({ entry: doc, product: doc.product, by: who(req), note })
+  } catch (e) {
+    await AdSpend.collection.insertOne(doc).catch(() => {}) // the trash copy failed: put the entry back as it was
+    throw e
+  }
+  await audit(req, action, doc.product, '', { entry: id, source: SOURCE(doc), old: entryOut(doc), note })
+  changed()
+  return doc
+}
+router.delete('/ads/:id', asyncHandler(async (req, res) => {
+  const note = text(req.body?.note ?? req.query.note, 300, 'Note')
+  once(req, `delete:${req.params.id}`)
+  await trashEntry(req, req.params.pid, req.params.id, note)
+  res.json({ ok: true })
+}))
+router.post('/ads/:id/restore', asyncHandler(async (req, res) => {
+  const { pid, id } = req.params
+  if (!isId(id)) throw bad('Invalid entry')
+  const t = await AdSpendTrash.findOne({ product: new mongoose.Types.ObjectId(pid), 'entry._id': new mongoose.Types.ObjectId(id), restoredAt: null }).sort({ deletedAt: -1 })
+  if (!t) throw httpError(404, 'Deleted entry not found')
+  once(req, `restore:${t._id}`) // per deleted copy: a second click on the same one is refused
+  if (Date.now() - new Date(t.deletedAt).getTime() > TRASH_DAYS * DAY) throw bad(`Deleted more than ${TRASH_DAYS} days ago: it can no longer be restored`)
+  const doc = t.entry
+  if (doc.source === 'manual-total') {
+    const clash = await AdSpend.findOne({ product: doc.product, source: 'manual-total', costType: doc.costType, periodFrom: doc.periodFrom, periodTo: doc.periodTo }).lean()
+    if (clash) throw httpError(409, 'A newer manual total exists for this period: undo it first')
+  }
+  await AdSpend.collection.insertOne(doc) // the same document, same _id
+  await AdSpendTrash.updateOne({ _id: t._id }, { $set: { restoredAt: new Date() } })
+  await audit(req, 'adspend.restore', doc.product, '', { entry: id, source: SOURCE(doc), new: entryOut(doc) })
+  changed()
+  res.json({ ok: true })
+}))
+
+// ---------------------------------------------------------------- set total manually
+// preview: what is calculated for the type and period, and the adjustment the total would make
+router.get('/manual-total', asyncHandler(async (req, res) => {
+  const { pid } = req.params
+  await productOf(pid)
+  const type = req.query.type === 'base' ? 'base' : req.query.type === 'ads' || req.query.type === undefined ? 'ads' : null
+  if (!type) throw bad('type must be ads or base')
+  const per = await periodOf(pid, req.query.from, req.query.to)
+  const batch = (await batchReport([pid])).rows[0]
+  const calculated = await calculatedTotal(pid, type, per.from, per.to, batch)
+  const existing = await AdSpend.findOne({ product: pid, source: 'manual-total', costType: type, periodFrom: per.from, periodTo: per.to }).lean()
+  res.set('Cache-Control', 'no-store')
+  res.json({ type, ...per, calculated, existing: existing ? entryOut(existing) : null })
+}))
+router.post('/manual-total', asyncHandler(async (req, res) => {
+  const { pid } = req.params
+  const body = only(req.body, ['type', 'from', 'to', 'total', 'reason'])
+  const p = await productOf(pid)
+  if (!['ads', 'base'].includes(body.type)) throw bad('Type: ads or base')
+  const per = await periodOf(pid, body.from, body.to)
+  const total = money(body.total, 'The real total') // >= 0: the period's cost can never become negative
+  const reason = text(body.reason, 300, 'Reason')
+  if (reason.length < 3) throw bad('Write the reason (at least 3 characters)')
+  once(req, `manual:${pid}:${body.type}:${per.from}:${per.to}:${total}`)
+  const batch = (await batchReport([pid])).rows[0]
+  const calculated = await calculatedTotal(pid, body.type, per.from, per.to, batch)
+  const adjustment = r2(total - calculated)
+  const key = { product: p._id, source: 'manual-total', costType: body.type, periodFrom: per.from, periodTo: per.to }
+  // ONE entry per product + type + period: an atomic upsert replaces the previous one (its values come back for the log)
+  const old = await AdSpend.findOneAndUpdate(key, {
+    $set: { source: 'manual-total', amount: adjustment, startDate: startOf(per.to), days: 1, platform: 'Manual total', reason, by: who(req), calculated, total, note: `Manual total (${body.type === 'base' ? 'base cost' : 'ad spend'}): ${reason}` },
+  }, { upsert: true, returnDocument: 'before', runValidators: true, setDefaultsOnInsert: true }).lean()
+  await audit(req, 'adspend.manualTotal', p._id, p.name?.en, {
+    type: body.type, from: per.from, to: per.to, calculated, total, adjustment, reason,
+    old: old ? { total: old.total, adjustment: old.amount, reason: old.reason, by: old.by } : null, replaced: !!old,
+  })
+  changed()
+  res.json({ ok: true, ...per, type: body.type, calculated, total, adjustment, replaced: !!old })
+}))
+// undo = the adjustment goes to the trash (restorable); the original entries were never changed
+router.delete('/manual-total/:id', asyncHandler(async (req, res) => {
+  const { pid, id } = req.params
+  if (!isId(id)) throw bad('Invalid entry')
+  const cur = await AdSpend.findOne({ _id: id, product: pid, source: 'manual-total' }).lean()
+  if (!cur) throw httpError(404, 'Manual total not found')
+  once(req, `undo:${id}`)
+  await trashEntry(req, pid, id, 'Undo manual total')
+  res.json({ ok: true })
+}))
+
+export { trashEntry }
+export default router

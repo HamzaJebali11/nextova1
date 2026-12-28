@@ -7,6 +7,7 @@ import { money, fmtDate } from '../../lib/constants'
 import { WhatsAppIcon } from '../../store/components/icons'
 import { FilterChip, ListTable, PageHeader, Pager, SearchBox, SidePanel, Tag, Th, Toolbar } from '../components/ListKit'
 import { btn } from '../components/listStyles'
+import MultiSelect from '../components/MultiSelect'
 
 const TABS = [
   ['new', 'To follow up'],
@@ -84,7 +85,7 @@ function message(lead, lang, store) {
 
 export default function Leads() {
   const [tab, setTab] = useState('new')
-  const [outcome, setOutcome] = useState('') // filter by the contact outcome
+  const [outcomes, setOutcomes] = useState([]) // filter by the contact outcome (several: any of them)
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
   const [data, setData] = useState({ items: [], pages: 1, total: 0, newCount: 0 })
@@ -95,7 +96,7 @@ export default function Leads() {
   const load = useCallback(async () => {
     const params = new URLSearchParams({ status: tab, page })
     if (q.trim()) params.set('q', q.trim())
-    if (outcome) params.set('outcome', outcome)
+    if (outcomes.length) params.set('outcome', outcomes.join(','))
     setLoading(true)
     try {
       setData(await api(`/leads?${params}`))
@@ -104,7 +105,7 @@ export default function Leads() {
     } finally {
       setLoading(false)
     }
-  }, [tab, page, q, outcome])
+  }, [tab, page, q, outcomes])
 
   useEffect(() => {
     const t = setTimeout(load, 250)
@@ -185,15 +186,10 @@ export default function Leads() {
             {label}
           </FilterChip>
         ))}
-        <label className="w-full sm:w-auto md:ms-auto">
-          <span className="sr-only">Contact outcome</span>
-          <select value={outcome} onChange={(e) => { setOutcome(e.target.value); setPage(1) }} data-outcome-filter
-            className="h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-gray-900 sm:w-auto">
-            <option value="">Any contact result</option>
-            <option value="none">Not contacted yet</option>
-            {OUTCOMES.map(([v, l]) => <option key={v} value={v}>Contacted: {l}</option>)}
-          </select>
-        </label>
+        <div className="md:ms-auto" data-outcome-filter>
+          <MultiSelect label="Contact result" value={outcomes} onChange={(v) => { setOutcomes(v); setPage(1) }} align="end" width="w-72"
+            options={[{ value: 'none', label: 'Not contacted yet' }, ...OUTCOMES.map(([v, l]) => ({ value: v, label: `Contacted: ${l}` }))]} />
+        </div>
         <SearchBox value={q} onChange={(v) => { setQ(v); setPage(1) }} placeholder="Name or phone" className="w-full md:w-64" />
       </Toolbar>
 

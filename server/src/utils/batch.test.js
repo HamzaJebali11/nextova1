@@ -1,7 +1,7 @@
 // Unit tests: batch profit per product (Task 2 definitions). Run: cd server && npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { batchOf } from './batch.js'
+import { batchOf, trackerOf, currentPiecePrice } from './batch.js'
 
 test('the example: 10 bought at QAR 1, 3 delivered at QAR 2 -> full profit 6 - 10 = -4', () => {
   const b = batchOf({ price: 2, costPrice: 1, unitsPurchased: 10, stock: 7 }, 0, { units: 3, revenue: 6 })
@@ -38,4 +38,51 @@ test('variant costs with one "units purchased": split by stock + units ordered, 
   const plain = batchOf({ price: 10, costPrice: 4, unitsPurchased: 5, variants: [{ name: 'Red', stock: 2 }] }, 0, {})
   assert.equal(plain.estimated, false) // variants without their own cost: the product cost, nothing estimated
   assert.equal(plain.fullCost, 20)
+})
+
+// ---- Round 16: the batch tracker (the worked example of the request) ----
+const P = { price: 20, costPrice: 10, unitsPurchased: 10, stock: 0 }
+const track = (delivered, ads = 0) => {
+  const b = batchOf(P, ads, { units: delivered, revenue: delivered * 20 })
+  return { b, t: trackerOf(b, { price: currentPiecePrice(P) }) }
+}
+
+test('tracker: 5 delivered, no ads -> profit 0, recovered 100%, break-even reached', () => {
+  const { b, t } = track(5)
+  assert.equal(b.baseCostTotal, 100)
+  assert.equal(t.profit, 0); assert.ok(Object.is(t.profitPerPiece, 0)) // never -0
+  assert.equal(t.recoveredPct, 100); assert.equal(t.status, 'reached'); assert.equal(t.piecesToBreakEven, 0)
+})
+test('tracker: 6 delivered -> +20, +2.00 per piece purchased', () => {
+  const { t } = track(6)
+  assert.equal(t.profit, 20); assert.equal(t.profitPerPiece, 2); assert.equal(t.status, 'reached')
+})
+test('tracker: ads 30, 6 delivered -> -10, -1.00, 92.3%, sell 1 more piece', () => {
+  const { b, t } = track(6, 30)
+  assert.equal(b.fullCost, 130); assert.equal(t.profit, b.fullProfit); assert.equal(t.profit, -10)
+  assert.equal(t.profitPerPiece, -1); assert.equal(t.recoveredPct, 92.3); assert.equal(t.stillToRecover, 10)
+  assert.equal(t.piecesToBreakEven, 1); assert.equal(t.status, 'recovering')
+  assert.equal(t.allInCostPerPiece, 13); assert.equal(t.avgPrice, 20); assert.equal(t.breakEvenPieces, 6.5)
+  assert.equal(t.projectedProfit, 70) // 20 x 10 - 130
+})
+test('tracker: ads 30, 7 delivered -> +10, +1.00, break-even reached at piece 7', () => {
+  const { t } = track(7, 30)
+  assert.equal(t.profit, 10); assert.equal(t.profitPerPiece, 1); assert.equal(t.status, 'reached'); assert.equal(t.breakEvenPiece, 7)
+})
+test('tracker edge cases: no purchase, nothing delivered, no cost, a return lowers revenue', () => {
+  const none = trackerOf(batchOf({ price: 20, costPrice: 10, unitsPurchased: 0, stock: 0 }, 0, {}), { price: 20 })
+  assert.equal(none.status, 'no-purchase'); assert.equal(none.profitPerPiece, undefined)
+  for (const v of Object.values(none)) if (typeof v === 'number') assert.ok(Number.isFinite(v))
+  const fresh = trackerOf(batchOf(P, 0, {}), { price: 20 })
+  assert.equal(fresh.priceIsCurrent, true); assert.equal(fresh.avgPrice, 20); assert.equal(fresh.piecesToBreakEven, 5)
+  const free = trackerOf(batchOf({ price: 20, costPrice: 0, unitsPurchased: 10, stock: 10 }, 0, {}), { price: 20 })
+  assert.equal(free.recoveredPct, null) // C = 0: n/a
+  // a delivered order returned later leaves the delivered revenue: 7 -> 6 delivered
+  assert.equal(track(7, 30).t.profit - track(6, 30).t.profit, 20)
+})
+test('tracker: bundle-only products use the preselected bundle price per piece', () => {
+  const p = { bundleOnly: true, price: 30, presetBundle: 3, packs: [{ qty: 1, price: 30 }, { qty: 3, price: 75 }] }
+  assert.equal(currentPiecePrice(p), 25)
+  assert.equal(currentPiecePrice({ ...p, presetBundle: 0 }), 30) // 0 = first available
+  assert.equal(currentPiecePrice({ price: 12 }), 12)
 })

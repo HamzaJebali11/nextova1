@@ -13,6 +13,8 @@ import { bucketize, daysIn, rangeText } from '../dateRange'
 import BatchSection from '../components/BatchSection'
 import AreaReport from '../components/AreaReport'
 import { btn } from '../components/listStyles'
+import { useBatchTrackers, sortByTracker } from '../lib/useBatch'
+import { PerPieceCell, RecoveredCell, SortTh } from '../components/BatchCells'
 
 // Qatar calendar helpers
 const qToday = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10)
@@ -102,6 +104,8 @@ function ProfitChart({ days, cmp }) {
 const PROFIT_BASIS = 'by delivery date'
 function ProfitTab({ r }) {
   const [data, setData] = useState(null)
+  const trackers = useBatchTrackers() // Round 16: the batch tracker columns (all time, not money of this period)
+  const [sort, setSort] = useState(null)
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
@@ -204,25 +208,28 @@ function ProfitTab({ r }) {
           )}
 
           <section className="nx-card p-0 mt-4 overflow-x-auto">
-            <table className="w-full min-w-[46rem] text-sm">
+            <table className="w-full min-w-[60rem] text-sm">
               <thead><tr className="border-b text-xs text-gray-500">
                 <th className="p-3 text-start">Product</th><th className="p-3 text-end">Units delivered</th><th className="p-3 text-end">Revenue</th>
                 <th className="p-3 text-end">Base cost</th><th className="p-3 text-end">Ad spend</th><th className="p-3 text-end">Profit</th>{on && <th className="p-3 text-end">vs previous</th>}<th className="p-3 text-end">Failed rate</th>
+                <SortTh k="recovered" sort={sort} setSort={setSort} className="p-3 text-end" /><SortTh k="perPiece" sort={sort} setSort={setSort} className="p-3 text-end" />
               </tr></thead>
               <tbody className="divide-y">
-                {rep.products.map((p) => (
+                {sortByTracker(rep.products, sort, trackers).map((p) => (
                   <tr key={p.id}>
                     <td className="p-3">{p.name}</td><td className="p-3 text-end">{p.units}</td><td className="p-3 text-end">{money(p.revenue)}</td>
                     <td className="p-3 text-end">{money(p.baseCost)}</td><td className="p-3 text-end">{money(p.adSpend)}</td>
                     <td className={`p-3 text-end font-semibold ${p.profit < 0 ? 'text-red-700' : ''}`}>{money(p.profit)}</td>
                     {on && <td className="p-3 text-end text-xs text-gray-600">{prevProduct.has(p.id) ? `${money(prevProduct.get(p.id).profit)} (${pctTxt(pctOf(p.profit, prevProduct.get(p.id).profit))})` : 'n/a'}</td>}
                     <td className="p-3 text-end">{p.deliveredOrders + p.failedOrders ? `${p.failedRate}%` : '–'}</td>
+                    <RecoveredCell tr={trackers ? trackers.get(p.id) || { status: 'no-purchase' } : null} className="p-3 text-end" />
+                    <PerPieceCell tr={trackers ? trackers.get(p.id) || { status: 'no-purchase' } : null} className="p-3 text-end" />
                   </tr>
                 ))}
                 {T.adUnassigned > 0 && (
-                  <tr className="text-gray-600"><td className="p-3">Ad spend not assigned to a product</td><td /><td /><td /><td className="p-3 text-end">{money(T.adUnassigned)}</td><td className="p-3 text-end">{money(-T.adUnassigned)}</td>{on && <td />}<td /></tr>
+                  <tr className="text-gray-600"><td className="p-3">Ad spend not assigned to a product</td><td /><td /><td /><td className="p-3 text-end">{money(T.adUnassigned)}</td><td className="p-3 text-end">{money(-T.adUnassigned)}</td>{on && <td />}<td /><td /><td /></tr>
                 )}
-                {rep.products.length === 0 && <tr><td colSpan={on ? 8 : 7} className="p-6 text-center text-gray-500">No delivered or failed orders in this period.</td></tr>}
+                {rep.products.length === 0 && <tr><td colSpan={on ? 10 : 9} className="p-6 text-center text-gray-500">No delivered or failed orders in this period.</td></tr>}
               </tbody>
             </table>
             <p className="p-3 text-[11px] text-gray-500">Product profit = revenue − base cost − ad spend for that product (delivery costs are counted only in the total above). Failed rate = failed / (delivered + failed) orders with this product, by the day they were delivered or failed.</p>

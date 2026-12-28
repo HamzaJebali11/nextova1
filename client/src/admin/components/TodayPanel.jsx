@@ -26,15 +26,16 @@ export default function TodayPanel() {
   return (
     <section aria-label="Today" data-today>
       <h2 className="mb-2 text-sm font-semibold text-gray-600">Today</h2>
-      <div className="nx-a-stagger grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      {/* one column under 480 px (each card a slim row: label, number), 2 columns, then 3 from 768 px; nothing cropped */}
+      <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 md:grid-cols-3 md:gap-3">
         {items.map(([k, label, Icon, to, hint]) => {
           const n = d ? d[k] : null
           const warn = n > 0 && ['overdue', 'failedToday', 'lowStock'].includes(k)
           return (
             <Link key={k} to={to} data-today-item={k} title={hint}
-              className="nx-card group p-3 transition hover:border-[#BFD3FB] focus-visible:ring-2 focus-visible:ring-[#2563EB]">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500"><Icon size={14} aria-hidden="true" className={warn ? 'text-red-600' : ''} />{label}</div>
-              <div className={`mt-1 text-2xl font-extrabold ${warn ? 'text-red-700' : ''}`}>{n === null ? <span className="nx-a-skel inline-block h-7 w-10 rounded" /> : <CountUp value={n} />}</div>
+              className="nx-card group flex min-h-11 min-w-0 items-center justify-between gap-3 p-3 hover:border-[#BFD3FB] focus-visible:ring-2 focus-visible:ring-[#2563EB] min-[480px]:block">
+              <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-gray-500"><Icon size={14} aria-hidden="true" className={`shrink-0 ${warn ? 'text-red-600' : ''}`} /><span className="truncate">{label}</span></div>
+              <div className={`shrink-0 text-xl font-extrabold leading-tight min-[480px]:mt-1 min-[480px]:text-2xl ${warn ? 'text-red-700' : ''}`}>{n === null ? <span className="nx-a-skel inline-block h-7 w-10 rounded" /> : <CountUp value={n} />}</div>
             </Link>
           )
         })}

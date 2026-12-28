@@ -7,6 +7,8 @@ const DAY = 86400000
 const OFFSET = 3 * 3600000
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 export const MAX_DAYS = 366
+// 'All time' (Round 16, all=1): from the page's first record to today. No 366-day limit then, but still a sane cap.
+export const MAX_ALL_DAYS = 36600
 export const COMPARE = ['none', 'previous', 'lastMonth']
 
 const keyToMs = (k) => Date.parse(`${k}T00:00:00Z`)
@@ -34,8 +36,9 @@ export function compareRange(from, to, mode) {
   return null
 }
 
-// chart step: up to 31 days daily, up to 180 days weekly, longer monthly
-export const granularity = (days) => (days <= 31 ? 'day' : days <= 180 ? 'week' : 'month')
+// chart step (Round 16): up to 62 days daily, up to about 2 years (730 days) weekly, longer monthly
+// (at most ~105 weekly points; monthly keeps even many years to a few hundred points)
+export const granularity = (days) => (days <= 62 ? 'day' : days <= 730 ? 'week' : 'month')
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const fmt = (k, year = true) => { const [y, m, d] = k.split('-').map(Number); return `${d} ${MONTHS[m - 1]}${year ? ` ${y}` : ''}` }
@@ -48,7 +51,7 @@ export function rangeText(from, to, withDays = true) {
 }
 export const BASIS = { delivered: 'by delivery date', placed: 'by order date', mixed: 'revenue by delivery date, orders by order date', ads: 'by ad entry date' }
 export function rangeLabel(r, basis) {
-  const parts = [rangeText(r.from, r.to)]
+  const parts = [r.all ? `All time (since ${fmt(r.from)})` : rangeText(r.from, r.to)]
   if (basis) parts.push(BASIS[basis] || basis)
   if (r.prev) parts.push(`compared with ${rangeText(r.prev.from, r.prev.to, false)}`)
   return parts.join(' | ')
@@ -60,11 +63,13 @@ const bad = (msg) => httpError(400, msg)
 // refused (arrays, objects, numbers, "2026-02-30", injection-style values...). Old parameters keep working: when
 // neither from nor to is given, `fallback(today)` gives the range (or null = "use the old parameters").
 export function parseRange(query = {}, { fallback = null, maxDays = MAX_DAYS, now = Date.now() } = {}) {
-  const { from: f, to: t, compare: c } = query
-  for (const [name, v] of [['from', f], ['to', t], ['compare', c]]) {
+  const { from: f, to: t, compare: c, all: a } = query
+  for (const [name, v] of [['from', f], ['to', t], ['compare', c], ['all', a]]) {
     if (v !== undefined && typeof v !== 'string') throw bad(`${name} must be a single value`)
   }
   if (c !== undefined && c !== '' && !COMPARE.includes(c)) throw bad('compare must be none, previous or lastMonth')
+  if (a !== undefined && a !== '' && a !== '1' && a !== '0') throw bad('all must be 1 or 0')
+  const all = a === '1' && f !== undefined
   const today = qToday(now)
   let from, to
   if (f === undefined && t === undefined) {
@@ -80,10 +85,11 @@ export function parseRange(query = {}, { fallback = null, maxDays = MAX_DAYS, no
   if (from > to) throw bad('From must not be after To')
   if (to > today) throw bad('To cannot be in the future')
   const days = daysIn(from, to)
-  if (days > maxDays) throw bad(`Choose at most ${maxDays} days`)
-  const compare = c && c !== 'none' ? c : 'none'
+  if (days > (all ? MAX_ALL_DAYS : maxDays)) throw bad(`Choose at most ${all ? MAX_ALL_DAYS : maxDays} days`)
+  // All time has no earlier period: compare is always off
+  const compare = !all && c && c !== 'none' ? c : 'none'
   const prev = compareRange(from, to, compare)
-  return { from, to, days, start: startOf(from), end: startOf(addDays(to, 1)), compare, prev, granularity: granularity(days) }
+  return { from, to, days, start: startOf(from), end: startOf(addDays(to, 1)), compare, prev, granularity: granularity(days), all }
 }
 
 // the old "days=N" parameter (the last N days, today included) as a fallback range
@@ -93,7 +99,7 @@ export const lastDays = (raw, def = 30, max = 365, min = 1) => (t) => {
 }
 
 // the public part of a range for the JSON answers (the client shows it and checks it matches what it asked for)
-export const rangeInfo = (r, basis) => ({ from: r.from, to: r.to, days: r.days, compare: r.compare, prev: r.prev, granularity: r.granularity, basis: basis || null, label: rangeLabel(r, basis) })
+export const rangeInfo = (r, basis) => ({ from: r.from, to: r.to, days: r.days, compare: r.compare, prev: r.prev, granularity: r.granularity, all: !!r.all, basis: basis || null, label: rangeLabel(r, basis) })
 
 // runs fn(from, to) for the range and, when compare is on, for the comparison period
 export async function withCompare(r, fn) {

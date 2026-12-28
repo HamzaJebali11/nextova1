@@ -21,7 +21,8 @@ export function compareRange(from, to, mode) {
   if (mode === 'lastMonth') return { from: addMonths(from, -1), to: addMonths(to, -1) }
   return null
 }
-export const granularity = (days) => (days <= 31 ? 'day' : days <= 180 ? 'week' : 'month')
+// chart step (Round 16, the same as the server): up to 62 days daily, up to ~2 years weekly, longer monthly
+export const granularity = (days) => (days <= 62 ? 'day' : days <= 730 ? 'week' : 'month')
 
 // [key, label, short label for the quick buttons]
 export const PRESETS = [

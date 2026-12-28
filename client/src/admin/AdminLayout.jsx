@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { LogOut, Menu, X } from 'lucide-react'
@@ -8,12 +8,16 @@ import OrderToasts from './components/OrderToasts'
 import { LiveDot } from './components/LiveNow'
 import AdminNav from './components/AdminNav'
 import QuickSearch from './components/QuickSearch'
-import { pageIn, SPRING, DUR, EASE } from './motion'
+import { SPRING, DUR, EASE, motionVars, useEntrances, useReducedMotion } from './lib/motion'
 import AlertsBell from './components/AlertsBell'
 import TestsPill from './components/TestsPill'
 import { usePageMeta } from '../lib/seo'
 import SoundBanner from './components/SoundBanner'
+import Toasts from './components/Toasts'
 import { refreshPush, setIconBadge } from './lib/push'
+
+// the page direction (the admin is English; an Arabic page sets dir on <html>)
+const rtlPage = () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl'
 
 export default function AdminLayout() {
   const { admin, logout } = useAuth()
@@ -21,6 +25,28 @@ export default function AdminLayout() {
   const { pathname } = useLocation()
   const [counts, setCounts] = useState({})
   const [drawer, setDrawer] = useState(false)
+  const main = useRef(null)
+  const reduce = useReducedMotion()
+  // the motion tokens (lib/motion.js) as CSS variables, "reduce motion" and "tab hidden" as classes on <html>, so the
+  // pop-ups drawn in document.body follow them too; all taken away when the admin closes (the store is not touched)
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    for (const [k, v] of Object.entries(motionVars)) root.style.setProperty(k, v)
+    const hidden = () => root.classList.toggle('nx-hidden', document.visibilityState === 'hidden')
+    hidden()
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      for (const k of Object.keys(motionVars)) root.style.removeProperty(k)
+      root.classList.remove('nx-hidden')
+      document.removeEventListener('visibilitychange', hidden)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('nx-reduce', reduce)
+    return () => document.documentElement.classList.remove('nx-reduce')
+  }, [reduce])
+  // cards rise in and charts draw once per page open (never again on a refresh)
+  useEntrances(main, pathname)
 
   // the red circles; the Home Screen icon badge shows the SAME number as "Orders" (one server count)
   const loadCounts = useCallback(() => {
@@ -96,12 +122,13 @@ export default function AdminLayout() {
   }, [drawer])
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="nx-admin min-h-screen md:flex print:bg-white">
+    <MotionConfig reducedMotion={reduce ? 'always' : 'never'} transition={SPRING}>
+      <div className="nx-admin min-h-screen lg:flex print:bg-white">
         <OrderToasts onNew={onNewOrders} />
         <QuickSearch />
-        {/* Desktop sidebar: the menu in groups */}
-        <aside className="sticky top-0 z-[2] hidden h-screen w-60 shrink-0 flex-col border-e border-[#E7EAF3] bg-white p-3 shadow-[6px_0_24px_rgba(30,64,175,0.06)] md:flex print:hidden rtl:shadow-[-6px_0_24px_rgba(30,64,175,0.06)]">
+        <Toasts />
+        {/* Desktop sidebar (from 1024 px): the menu in groups. Narrower: the same menu in a drawer (never beside the page) */}
+        <aside className="sticky top-0 z-[2] hidden h-screen w-60 shrink-0 flex-col border-e border-[#E7EAF3] bg-white p-3 shadow-[6px_0_24px_rgba(30,64,175,0.06)] lg:flex print:hidden rtl:shadow-[-6px_0_24px_rgba(30,64,175,0.06)]">
           <div className="mb-4 flex items-center justify-between gap-2 ps-3 pt-1">
             <span className="text-xl font-bold tracking-tight">Nextova <span className="text-xs font-normal text-gray-400">admin</span></span>
             {/* B1: the weekly tests pill, left of the bell */}
@@ -124,30 +151,30 @@ export default function AdminLayout() {
 
         <div className="min-w-0 flex-1">
           <SoundBanner />
-          {/* Phones: top bar with the menu button (the same grouped menu in a drawer) */}
-          <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[#E7EAF3] bg-white px-3 py-2 shadow-[0_4px_16px_rgba(30,64,175,0.06)] md:hidden print:hidden">
+          {/* Under 1024 px: top bar with the menu button (the same grouped menu in a drawer) */}
+          <header className="sticky top-0 z-[var(--z-header)] flex min-w-0 items-center gap-1 border-b border-[#E7EAF3] bg-white px-2 py-1.5 shadow-[0_4px_16px_rgba(30,64,175,0.06)] sm:gap-2 sm:px-3 lg:hidden print:hidden">
             <button ref={burger} type="button" onClick={() => { setDrawerFor(pathname); setDrawer(true) }} aria-label="Open the menu" aria-expanded={drawer} aria-controls="nx-admin-drawer"
-              className="relative grid h-11 w-11 place-items-center rounded-lg hover:bg-gray-100">
+              className="relative grid h-11 w-11 shrink-0 place-items-center rounded-lg hover:bg-gray-100">
               <Menu size={20} />
               {total > 0 && <span className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-hidden="true" />}
             </button>
-            <span className="flex items-center gap-2 font-bold">Nextova <LiveDot /></span>
+            <span className="flex min-w-0 items-center gap-2 truncate font-bold">Nextova <LiveDot /></span>
             {/* B1: the weekly tests pill ("1/3" on the phone), left of the bell and logout */}
-            <span className="ms-auto"><TestsPill compact align="end" /></span>
+            <span className="ms-auto shrink-0"><TestsPill compact /></span>
             <AlertsBell />
-            <button onClick={logout} aria-label="Log out" className="grid h-11 w-11 place-items-center rounded-lg text-gray-600 hover:bg-gray-100">
+            <button onClick={logout} aria-label="Log out" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-gray-100">
               <LogOut size={18} />
             </button>
           </header>
 
           <AnimatePresence>
             {drawer && (
-              <div className="fixed inset-0 z-50 md:hidden">
+              <div className="fixed inset-0 z-[var(--z-drawer)] lg:hidden">
                 <motion.div className="absolute inset-0 bg-black/40" aria-hidden="true" onClick={() => setDrawer(false)}
                   initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.enter, ease: EASE }} />
                 <motion.div ref={panel} id="nx-admin-drawer" role="dialog" aria-modal="true" aria-label="Admin menu"
                   className="absolute inset-y-0 start-0 flex w-[min(19rem,85vw)] flex-col bg-white p-3 shadow-[var(--a-modal-shadow)]"
-                  initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={SPRING}>
+                  initial={{ x: rtlPage() ? '100%' : '-100%' }} animate={{ x: 0 }} exit={{ x: rtlPage() ? '100%' : '-100%' }} transition={SPRING}>
                   <div className="mb-3 flex items-center justify-between px-2">
                     <span className="text-lg font-bold">Nextova <span className="text-xs font-normal text-gray-400">admin</span></span>
                     <button type="button" onClick={() => setDrawer(false)} aria-label="Close the menu" className="grid h-11 w-11 place-items-center rounded-lg hover:bg-gray-100"><X size={20} /></button>
@@ -160,12 +187,13 @@ export default function AdminLayout() {
             )}
           </AnimatePresence>
 
-          <main className="p-4 md:p-8 print:p-0">
-            <motion.div key={pathname} {...pageIn}>
-              <Suspense fallback={<div className="animate-pulse space-y-4"><div className="h-8 w-48 rounded bg-gray-200" /><div className="nx-card h-64" /></div>}>
+          {/* the page padding as a variable: the sticky date bar (DateRange) bleeds to the edges with the same value */}
+          <main ref={main} className="min-w-0 p-[var(--nx-main-pad)] [--nx-main-pad:12px] sm:[--nx-main-pad:16px] md:[--nx-main-pad:24px] xl:[--nx-main-pad:32px] print:p-0">
+            <div key={pathname} className="min-w-0">
+              <Suspense fallback={<div className="space-y-4" aria-busy="true"><div className="nx-a-skel h-8 w-48 rounded-lg" /><div className="nx-card h-64 p-0"><div className="nx-a-skel h-full w-full rounded-[inherit]" /></div></div>}>
                 <Outlet />
               </Suspense>
-            </motion.div>
+            </div>
           </main>
         </div>
       </div>

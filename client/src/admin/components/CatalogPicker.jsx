@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import { Search, X } from 'lucide-react'
 import { optimizeImg } from '../../lib/image'
 import { useDialogFocus } from '../../lib/useDialogFocus'
-import { DUR, EASE, SPRING } from '../motion'
+import { DUR, EASE, SPRING } from '../lib/motion'
 import { actions, loadCatalog, run, testedText } from '../lib/testWeek'
 
 // "CHOOSE FROM CATALOG": opened from an empty slot of the weekly card or of the "Tests 1/3" panel. A panel under the

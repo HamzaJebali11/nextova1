@@ -2,6 +2,7 @@ import { Router } from 'express'
 import Order from '../orders/order.model.js'
 import Product from '../products/product.model.js'
 import AdSpend from '../adspend/adspend.model.js'
+import Visit from '../stats/stats.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
 import { realCostMap, lineCostParts } from '../../utils/realCost.js'
@@ -279,6 +280,20 @@ router.get('/charts', protect, asyncHandler(async (req, res) => {
 }))
 
 // ---- batch profit (all time) per product + totals + pending orders (Task 2 definitions, utils/batch.js) ----
+// 'All time' (Round 16): the Qatar day of the first record of each kind, so a page can ask for
+// first day -> today. null = no record yet (the page shows its empty state). Each lookup is one indexed read
+// (orders: createdAt; visits: day + visitorId; ad spend: a small collection).
+router.get('/first-day', protect, asyncHandler(async (req, res) => {
+  const [o, v, a] = await Promise.all([
+    Order.findOne({}, { createdAt: 1 }).sort({ createdAt: 1 }).lean(),
+    Visit.findOne({}, { day: 1 }).sort({ day: 1 }).lean(),
+    AdSpend.findOne({}, { startDate: 1 }).sort({ startDate: 1 }).lean(),
+  ])
+  const today = todayKey()
+  const cap = (k) => (k && k > today ? today : k || null) // a record dated in the future never moves 'to' past today
+  res.json({ orders: cap(o && dayKey(o.createdAt)), visits: cap(v?.day), ads: cap(a && dayKey(a.startDate)), today })
+}))
+
 router.get('/batch', protect, asyncHandler(async (req, res) => {
   res.json(await batchReport())
 }))

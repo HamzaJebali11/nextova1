@@ -9,11 +9,13 @@ import { ChartCard, ChartTip, Delta } from '../components/ChartKit'
 import { RangeHeader } from '../components/DateRange'
 import { useDateRange } from '../useDateRange'
 import CountUp from '../components/CountUp'
-import { DUR, EASE, useFirstDraw } from '../motion'
+import { DUR, EASE, useFirstDraw } from '../lib/motion'
 import { optimizeImg } from '../../lib/image'
 import PiecesByVariant from '../components/PiecesByVariant'
 import ConversionCard from '../components/ConversionCard'
 import { rateLabel } from '../conversion'
+import { useBatchTrackers, sortByTracker } from '../lib/useBatch'
+import { PerPieceCell, SortTh } from '../components/BatchCells'
 
 // INSIGHTS (Task 6b): four simple tabs. Delivered-only revenue, Qatar time, the same data as the tables and exports.
 // Part 1: one date range for the four tabs (components/DateRange.jsx), kept in the URL when you switch tabs.
@@ -71,7 +73,7 @@ function Delivery({ range }) {
   return (
     <div className="space-y-4">
       <p className="text-sm"><Link to={`?tab=stock&${range.query}#pieces-by-variant`} className="font-semibold text-[#1D4ED8] underline" data-pieces-link>Pieces sold by variant →</Link> <span className="text-xs text-gray-500">(Stock and batches tab, same dates)</span></p>
-      <div className="nx-a-stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat hero label="Delivery success rate" cmp={c('successRate', true, (v) => `${v} pts`)} value={pc(d.successRate)} hint={`${d.delivered} delivered / ${d.delivered + d.failed} finished (orders that reached shipping)`} />
         <Stat label="Average delivery time" cmp={c('avgHours', false, (v) => `${Math.round(v * 10) / 10} h`)} value={hours(d.avgHours)} hint={`Confirmed → delivered · median ${hours(d.medianHours)} · ${d.timedOrders} orders with times`} />
         <Stat label="Delivered within the promise" cmp={c('withinPromise', true, (v) => `${v} pts`)} value={pc(d.withinPromise)} hint="Within 48 h of the order (the delivery-sheet rule; no working-day calendar exists)" />
@@ -127,7 +129,7 @@ function Funnel({ range }) {
     <div className="space-y-4">
       <ConversionCard r={range} />
       {rc && (
-        <div className="nx-a-stagger grid grid-cols-1 gap-4 sm:grid-cols-3" data-recovery>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3" data-recovery>
           <Stat label="Recovered orders" value={rc.recovered} cmp={rp ? [rc.recovered, rp.recovered, true, (v) => v] : null}
             hint={`Unfinished checkouts you converted to an order (${rc.delivered} delivered)`} />
           <Stat label="Recovery rate" value={pc(rc.rate)} cmp={rp && rc.rate !== null ? [rc.rate, rp.rate, true, (v) => `${v}%`] : null}
@@ -198,7 +200,7 @@ function Customers({ range }) {
   const c = (k, up = true, fmt = (v) => v) => (p ? [d[k], p[k], up, fmt] : null)
   return (
     <div className="space-y-4">
-      <div className="nx-a-stagger grid grid-cols-2 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         <Stat label="Repeat customer rate (all time)" value={pc(d.repeatRate)} hint={`${d.repeatCustomers} of ${d.customers} customers with a delivered order came back`} />
         <Stat label="Average order value" cmp={c('aov', true, money)} value={d.aov === null ? NED : money(d.aov)} hint="Delivered orders of the range" />
         <Stat label="Orders per customer" cmp={c('ordersPerCustomer')} value={d.ordersPerCustomer ?? NED} hint="Delivered orders of the range ÷ customers" />
@@ -221,6 +223,8 @@ function Customers({ range }) {
 }
 
 function Stock({ range }) {
+  const trackers = useBatchTrackers() // Round 16: Recovered % and Profit per piece purchased (the batch tracker)
+  const [sort, setSort] = useState(null)
   const { d, err } = useTab('stock', range, range.preset === 'restock' ? '&restock=product' : '')
   const cmp = !!range.prev
   if (err) return <p className="text-sm text-red-600">{err}</p>
@@ -232,10 +236,10 @@ function Stock({ range }) {
         <h2 className="font-semibold">Stock and batches</h2>
         <p className="text-xs text-gray-500">Low stock = fewer than {d.settings.lowStockDays} days left or fewer than {d.settings.lowStockUnits} units (<Link to="/admin/settings" className="underline">Settings</Link>). Days left = stock ÷ average daily units of the last 14 days (else 30 days).</p>
       </div>
-      <table className="w-full min-w-[44rem] text-sm" data-stock-table>
-        <thead><tr className="border-b text-xs text-gray-500"><th className="py-2 text-start">Product</th><th className="text-end">Stock</th><th className="text-end">Units / day</th><th className="text-end">Days left</th><th className="text-end">Sold in range</th>{cmp && <th className="text-end">vs compared</th>}<th className="w-56 text-start ps-4">Batch recovery (delivered revenue ÷ full cost)</th><th className="text-end">Recovered by</th></tr></thead>
+      <table className="w-full min-w-[52rem] text-sm" data-stock-table>
+        <thead><tr className="border-b text-xs text-gray-500"><th className="py-2 text-start">Product</th><th className="text-end">Stock</th><th className="text-end">Units / day</th><th className="text-end">Days left</th><th className="text-end">Sold in range</th>{cmp && <th className="text-end">vs compared</th>}<SortTh k="recovered" sort={sort} setSort={setSort} className="w-56 text-start ps-4" /><th className="text-end">Recovered by</th><SortTh k="perPiece" sort={sort} setSort={setSort} className="ps-3 text-end" /></tr></thead>
         <tbody className="nx-a-rows divide-y">
-          {d.rows.map((r) => (
+          {sortByTracker(d.rows, sort, trackers).map((r) => (
             <tr key={r.id} data-stock-row={r.id} className={r.low ? 'bg-red-50/40' : ''}>
               <td className="py-2"><span className="flex items-center gap-2">{r.image ? <img src={optimizeImg(r.image, 80)} alt="" width={32} height={32} className="h-8 w-8 rounded-lg object-cover" /> : <span className="h-8 w-8 rounded-lg bg-gray-100" />}<span className="min-w-0 font-medium">{r.name}</span>{r.low && <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">LOW</span>}</span></td>
               <td className="text-end">{r.stock}</td>
@@ -252,6 +256,7 @@ function Stock({ range }) {
                 )}
               </td>
               <td className="whitespace-nowrap ps-2 text-end text-xs">{r.recovery !== null && r.recovery >= 100 ? 'recovered' : r.recoveredBy ? dayLabel(r.recoveredBy) : <span className="text-gray-400">{NED}</span>}</td>
+              <PerPieceCell tr={trackers ? trackers.get(r.id) || { status: 'no-purchase' } : null} className="ps-3 text-end" />
             </tr>
           ))}
         </tbody>

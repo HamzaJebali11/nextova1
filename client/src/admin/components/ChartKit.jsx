@@ -3,6 +3,7 @@ import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import { money } from '../../lib/constants'
 import { pctChange } from '../chartStyle'
 import CountUp from './CountUp'
+import NearScreen from './NearScreen'
 
 // change versus the comparison period: arrow + % (mint = better, red = worse, grey = equal; goodWhenUp=false for
 // costs, failures and refusals). With `format`: also the previous value and the difference. A previous value of 0
@@ -144,7 +145,8 @@ export function ChartCard({ title, hint, legend, columns, rows, children, height
           </table>
         </div>
       ) : (
-        <div className={height}>{typeof children === 'function' ? children(hidden) : children}</div>
+        // the chart is built when it comes near the screen (same height before: no jump)
+        <NearScreen className={height}>{typeof children === 'function' ? children(hidden) : children}</NearScreen>
       )}
     </section>
   )

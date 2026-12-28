@@ -21,6 +21,7 @@ import Product from '../modules/products/product.model.js'
 import { adTotalsByProduct, effectiveUnits, r2 } from './realCost.js'
 import { ownCost } from './options.js'
 import { archivedLabels } from './visibility.js'
+import { bundleFor, bundlesFor, isBundleOnly } from './pricing.js'
 
 const OPEN = ['new', 'on_hold', 'confirmed', 'processing', 'out_for_delivery']
 const addonSum = (field) => ({
@@ -68,12 +69,60 @@ export function batchOf(p, adTotal = 0, sale = {}, variantUnits = {}) {
   }
 }
 
+// ---------------------------------------------------------------- BATCH TRACKER (Round 16)
+// Built ONLY from the numbers of batchOf above (never a second profit formula), so it always agrees with them:
+//   U = units purchased, C = full cost (base cost x U + ad spend [weekly + manual-total entries included]
+//   + delivered add-on cost), R = delivered revenue, d = pieces delivered, profit = R - C (= fullProfit)
+//   profit per piece purchased = profit / U          all-in cost per piece = C / U
+//   recovered % = R / C x 100                         still to recover = max(0, C - R)
+//   average selling price = R / d (no piece delivered yet: the current price, marked priceIsCurrent)
+//   pieces to break even = ceil(still / avg)          break-even point = C / avg pieces
+//   projected final profit = avg x U - C              pending orders: shown apart, never counted
+// Money 2 decimals, % 1 decimal, pieces whole; never -0. U = 0: status 'no-purchase'; C = 0: recovered % null (n/a).
+const m2 = (n) => Math.round(n * 100) / 100 + 0 // + 0 turns -0 into 0
+const p1 = (n) => Math.round(n * 10) / 10 + 0
+const EPS = 1e-9 // 0.1 + 0.2: a piece count must not round up because of float noise
+
+// the price of one piece today: the product price, or (bundle-only) the preselected bundle's price per piece
+export function currentPiecePrice(p) {
+  if (!isBundleOnly(p)) return Number(p?.price) || 0
+  const list = bundlesFor(p, null)
+  const b = (Number(p?.presetBundle) > 0 && bundleFor(p, null, p.presetBundle)) || list[0]
+  return b ? b.price / b.pieces : Number(p?.price) || 0
+}
+
+export function trackerOf(b, { price = 0, pendingValue = 0 } = {}) {
+  const U = Number(b.unitsPurchased) || 0
+  const C = Number(b.fullCost) || 0
+  const R = Number(b.revenue) || 0
+  const d = Number(b.unitsDelivered) || 0
+  const profit = Number(b.fullProfit) || 0
+  const priceIsCurrent = d === 0
+  const avg = d > 0 ? R / d : Number(price) || 0
+  const still = Math.max(0, C - R)
+  const base = { pendingValue: m2(pendingValue), avgPrice: m2(avg), priceIsCurrent, profit: m2(profit) }
+  if (U <= 0) return { ...base, status: 'no-purchase', recoveredPct: C > 0 ? p1((R / C) * 100) : null }
+  const reached = C - R <= EPS
+  return {
+    ...base,
+    status: reached ? 'reached' : 'recovering',
+    profitPerPiece: m2(profit / U),
+    allInCostPerPiece: m2(C / U),
+    recoveredPct: C > 0 ? p1((R / C) * 100) : null,
+    stillToRecover: m2(still),
+    piecesToBreakEven: reached ? 0 : avg > 0 ? Math.ceil(still / avg - EPS) : null,
+    breakEvenPieces: avg > 0 ? m2(C / avg) : null,
+    breakEvenPiece: avg > 0 ? Math.max(1, Math.ceil(C / avg - EPS)) : null, // the piece that reaches it (shown once reached)
+    projectedProfit: avg > 0 ? m2(avg * U - C) : null,
+  }
+}
+
 // every product (or the given ids): rows + totals; plus the order-level numbers that are not product revenue
 export async function batchReport(ids) {
   const valid = ids ? [...new Set(ids.map(String))].filter((id) => mongoose.isValidObjectId(id)).map((id) => new mongoose.Types.ObjectId(id)) : null
   const match = valid ? { 'items.product': { $in: valid } } : {}
-  const [products, ads, sales, variantRows, orderLevel, pending] = await Promise.all([
-    Product.find(valid ? { _id: { $in: valid } } : {}).select('+costPrice +unitsPurchased +variants.cost name lifecycle price stock soldCount images isActive variants.name variants.stock').lean().then(archivedLabels),
+  const [products, ads, sales, variantRows, orderLevel, pending, openRows] = await Promise.all([
+    Product.find(valid ? { _id: { $in: valid } } : {}).select('+costPrice +unitsPurchased +variants.cost name lifecycle price stock soldCount images isActive variants.name variants.stock bundleOnly packs presetBundle').lean().then(archivedLabels),
     adTotalsByProduct(),
     Order.aggregate([
       { $match: { status: 'delivered', ...match } },
@@ -89,14 +138,26 @@ export async function batchReport(ids) {
     ]),
     valid ? [] : Order.aggregate([{ $match: { status: 'delivered' } }, { $group: { _id: null, deliveryFees: { $sum: { $ifNull: ['$deliveryFee', 0] } }, discounts: { $sum: { $ifNull: ['$discount', 0] } }, orders: { $sum: 1 }, totals: { $sum: '$total' } } }]),
     valid ? [] : Order.aggregate([{ $match: { status: { $in: OPEN } } }, { $group: { _id: null, count: { $sum: 1 }, value: { $sum: '$total' } } }]),
+    // Round 16 tracker: what the open (not delivered yet) orders would add per product, shown apart and never counted
+    Order.aggregate([
+      { $match: { status: { $in: OPEN }, ...match } },
+      { $unwind: '$items' },
+      { $match: { 'items.price': { $gt: 0 }, ...(valid ? { 'items.product': { $in: valid } } : {}) } },
+      { $group: { _id: '$items.product', value: { $sum: { $add: [{ $multiply: ['$items.price', '$items.qty'] }, addonSum('price')] } } } },
+    ]),
   ])
+  const openOf = new Map(openRows.map((x) => [String(x._id), x.value]))
   const saleOf = new Map(sales.map((s) => [String(s._id), s]))
   const variantsOf = {}
   for (const r of variantRows) (variantsOf[String(r._id.p)] ||= {})[r._id.v] = r.units
-  const rows = products.map((p) => ({
-    id: String(p._id), name: p.name?.en || '', image: p.images?.[0]?.url || '', price: p.price, active: p.isActive !== false,
-    ...batchOf(p, ads[String(p._id)] || 0, saleOf.get(String(p._id)) || {}, variantsOf[String(p._id)] || {}),
-  }))
+  const rows = products.map((p) => {
+    const b = batchOf(p, ads[String(p._id)] || 0, saleOf.get(String(p._id)) || {}, variantsOf[String(p._id)] || {})
+    return {
+      id: String(p._id), name: p.name?.en || '', image: p.images?.[0]?.url || '', price: p.price, active: p.isActive !== false,
+      ...b,
+      tracker: trackerOf(b, { price: currentPiecePrice(p), pendingValue: openOf.get(String(p._id)) || 0 }),
+    }
+  })
   const sum = (k) => r2(rows.reduce((s, r) => s + (r[k] || 0), 0))
   const ol = orderLevel[0] || {}
   return {

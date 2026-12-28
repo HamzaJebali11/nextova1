@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ShoppingBag, X } from 'lucide-react'
 import { api } from '../../lib/api'
-import { SPRING } from '../motion'
+import { T } from '../lib/motion'
 import { FlagChips } from './OrderFlags'
 import { announceOrders } from '../lib/orderSound'
 import { pushOnHere } from '../lib/push'
@@ -21,8 +21,7 @@ function Toast({ t, onClose, onOpen }) {
     return () => clearTimeout(id)
   }, [])
   return (
-    <motion.div layout initial={{ opacity: 0, y: -24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -24 }}
-      transition={SPRING}
+    <motion.div layout="position" initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0, transition: T.toastIn }} exit={{ opacity: 0, transition: T.toastOut }}
       className="pointer-events-auto flex w-[min(92vw,26rem)] items-start gap-3 rounded-[20px] bg-ink p-3 pe-2 text-white shadow-[var(--a-modal-shadow)]">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-start gap-3 text-start">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10" aria-hidden="true"><ShoppingBag size={18} /></span>
@@ -70,7 +69,8 @@ export default function OrderToasts({ onNew }) {
           // quiet while the page is hidden when this device gets push notifications (the push makes its own sound)
           announceOrders(d.items.map((x) => x.id), { quietWhenHidden: await pushOnHere() })
           // the bell and the Orders badge give a short pulse
-          try { window.dispatchEvent(new CustomEvent('nx:new-order', { detail: { n: d.items.length } })) } catch { /* old browser */ }
+          // (ids: the Orders page slides the new rows in, once per order id)
+          try { window.dispatchEvent(new CustomEvent('nx:new-order', { detail: { n: d.items.length, ids: d.items.map((x) => String(x.id)) } })) } catch { /* old browser */ }
         }
       } catch {
         // try again at the next tick
@@ -86,7 +86,7 @@ export default function OrderToasts({ onNew }) {
   const close = (key) => setToasts((list) => list.filter((x) => x.key !== key))
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex flex-col items-center gap-2 print:hidden" role="status" aria-live="polite">
+    <div className="pointer-events-none fixed inset-x-0 top-3 z-[var(--z-toast)] flex flex-col items-center gap-2 print:hidden" role="status" aria-live="polite">
       <AnimatePresence>
         {toasts.map((t) => (
           <Toast key={t.key} t={t} onClose={() => close(t.key)}

@@ -8,6 +8,7 @@ import { useDateRange } from '../useDateRange'
 import { bucketize, qToday } from '../dateRange'
 import { LiveNowCard } from '../components/LiveNow'
 import ConversionCard from '../components/ConversionCard'
+import { useFirstDraw } from '../lib/motion'
 
 // Part 1: the shared date range (visits by visit day, orders by order date); the old 7 / 30 / 90 days are presets
 const BASIS = 'visits by visit day, orders by order date'
@@ -28,6 +29,7 @@ function Tip({ active, payload, label: title }) {
 }
 
 function DayChart({ title, rows, dataKey, name, color, cmp }) {
+  const draw = useFirstDraw(rows?.length > 0)
   return (
     <section className="nx-card">
       <h2 className="font-semibold">{title}</h2>
@@ -39,8 +41,8 @@ function DayChart({ title, rows, dataKey, name, color, cmp }) {
             <XAxis dataKey="name" {...axisProps} interval="preserveStartEnd" minTickGap={24} />
             <YAxis {...axisProps} axisLine={false} allowDecimals={false} width={32} />
             <Tooltip content={<Tip />} cursor={{ fill: 'rgba(0,0,0,0.05)' }} />
-            <Bar dataKey={dataKey} name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={18} />
-            {cmp && <Bar dataKey={`prev_${dataKey}`} name={`${name} (compared period)`} fill="#A5B4FC" radius={[2, 2, 0, 0]} maxBarSize={4} />}
+            <Bar dataKey={dataKey} name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={18} {...draw} />
+            {cmp && <Bar dataKey={`prev_${dataKey}`} name={`${name} (compared period)`} fill="#A5B4FC" radius={[2, 2, 0, 0]} maxBarSize={4} {...draw} />}
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -49,7 +51,7 @@ function DayChart({ title, rows, dataKey, name, color, cmp }) {
 }
 
 export default function Visitors() {
-  const r = useDateRange('visitors', { defaultPreset: 'last30' })
+  const r = useDateRange('visitors', { defaultPreset: 'last30', since: ['visits'] })
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 

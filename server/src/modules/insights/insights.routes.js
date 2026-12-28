@@ -47,7 +47,7 @@ router.get('/stock', asyncHandler(async (req, res) => {
 const piecesLimit = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { message: 'Too many requests, wait a moment' } })
 const PIECES_BASIS = 'delivered pieces by delivery date, pending by order date, returned by failure date'
 function piecesQuery(q) {
-  for (const k of Object.keys(q)) if (!['from', 'to', 'compare', 'product'].includes(k)) throw httpError(400, `Unknown parameter ${String(k).slice(0, 20)}`)
+  for (const k of Object.keys(q)) if (!['from', 'to', 'compare', 'all', 'product'].includes(k)) throw httpError(400, `Unknown parameter ${String(k).slice(0, 20)}`)
   const r = parseRange(q, { fallback: last30 })
   const p = q.product
   if (p !== undefined && (typeof p !== 'string' || !mongoose.isValidObjectId(p) || !/^[a-f0-9]{24}$/i.test(p))) throw httpError(400, 'product must be a product id')
@@ -72,7 +72,7 @@ router.get('/pieces-by-variant.xlsx', piecesLimit, asyncHandler(async (req, res)
 // CONVERSION RATE (utils/conversion.js, the ONE definition): strict from / to / compare (the last 30 days when none)
 // and sources (the "Include manual (WhatsApp) orders" switch). The previous period uses the same rule.
 router.get('/conversion', asyncHandler(async (req, res) => {
-  for (const k of Object.keys(req.query)) if (!['from', 'to', 'compare', 'sources'].includes(k)) throw httpError(400, `Unknown parameter ${String(k).slice(0, 20)}`)
+  for (const k of Object.keys(req.query)) if (!['from', 'to', 'compare', 'all', 'sources'].includes(k)) throw httpError(400, `Unknown parameter ${String(k).slice(0, 20)}`)
   const r = parseRange(req.query, { fallback: last30 })
   const sources = parseSources(req.query.sources)
   const [current, previous] = await Promise.all([conversionData(r.from, r.to, { sources }), r.prev ? conversionData(r.prev.from, r.prev.to, { sources }) : null])

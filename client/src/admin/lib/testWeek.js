@@ -166,3 +166,17 @@ export function firstOpen(data, choice = readChoice(), now = Date.now()) {
   if (autoOpen(data, now)) return true
   return choice ? choice.open : false
 }
+
+// ONLY ONE weekly routine panel is open at a time: the Dashboard "Weekly routine" bar or the top-bar "Tests" panel.
+// Opening one tells the other (event nx:routine-open, detail = who opened); the other closes itself.
+export function claimRoutine(who) {
+  try { window.dispatchEvent(new CustomEvent('nx:routine-open', { detail: who })) } catch { /* old browser */ }
+}
+export function useRoutineClaim(who, open, close) {
+  useEffect(() => {
+    if (!open) return undefined
+    const on = (e) => { if (e.detail !== who) close() }
+    window.addEventListener('nx:routine-open', on)
+    return () => window.removeEventListener('nx:routine-open', on)
+  }, [who, open, close])
+}

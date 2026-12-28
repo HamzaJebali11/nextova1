@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, Gift, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
+import { toast } from '../lib/toast'
 import { money, STATUSES, statusInfo } from '../../lib/constants'
 import AreaSelect from '../../store/components/AreaSelect'
 import { useAreas, areaFeeOf } from '../../lib/areas'
@@ -284,12 +285,14 @@ export default function NewOrder() {
         setConfirmOut(false)
         setEditReason('')
         setDone({ kind: 'edit', ...res })
+        toast('Order saved')
       } else if (converting) {
         const res = await api(`/manual-orders/from-lead/${leadId}`, {
           method: 'POST',
           body: { customer: customerBody(), phoneOverride, items: itemsBody(false), ...priceBits, shippingCost: Number(shippingCost) || 0, ...(adminNotes.trim() ? { adminNotes: adminNotes.trim() } : {}) },
         })
         setDone({ kind: 'convert', ...res })
+        toast('Order saved')
         setSource0((l) => (l ? { ...l, status: 'converted', converted: { order: res.id, orderNumber: res.orderNumber } } : l))
       } else {
         const res = await api('/manual-orders', {
@@ -301,6 +304,7 @@ export default function NewOrder() {
           },
         })
         setDone({ kind: 'new', ...res })
+        toast('Order saved')
         setCustomer(blankCustomer)
         setPhoneOverride(false)
         setItems([blankItem()])

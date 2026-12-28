@@ -15,18 +15,18 @@ import { bundleFor } from '../../utils/pricing.js'
 import { reserveStock, releaseStock } from '../../utils/stock.js'
 import { comboDetails, comboProblem, ownCost } from '../../utils/options.js'
 import { withRealCost } from '../../utils/realCost.js'
-import { attributionFilter, adKeyOf } from '../../utils/attribution.js'
+import { adKeyOf } from '../../utils/attribution.js'
 import { liveEvent } from '../events/event.routes.js'
 import { qatarPhoneField } from '../../utils/phone.js'
-import { orderFlags, isFlagged, FLAGGED } from '../../utils/orderFlags.js'
-import { OVERDUE_MS } from '../../utils/deliveryRoute.js'
+import { orderFlags, isFlagged } from '../../utils/orderFlags.js'
 import { isActive, isLimited, reserveAddon, releaseAddon, retakeAddon, missingChoice, MAX_ADDON_QTY, MAX_ADDONS } from '../../utils/addons.js'
 import { parseRange, rangeInfo } from '../../utils/dateRange.js'
+import { orderListFilter } from '../../utils/orderFilter.js'
 import { notifyNewOrder } from '../push/push.service.js'
 import { REACHABLE, isListed } from '../../utils/visibility.js'
 import { archivedLabels } from '../../utils/visibility.js'
 import { goalCheckSoon } from '../goals/goals.js'
-import { resolveArea, withArea, areaFee, areaFilter } from '../../utils/areas.js'
+import { resolveArea, withArea, areaFee } from '../../utils/areas.js'
 
 const router = Router()
 
@@ -417,52 +417,9 @@ router.get('/new-since', protect, asyncHandler(async (req, res) => {
 }))
 
 // the filters of the admin order list (also used for the product counts); skipProduct leaves the product
-// filter out, so the product dropdown can show how many orders each product has in the current view
-function listFilter(query, { skipProduct = false } = {}) {
-  const { status, q, from, to, zone, source, campaign, ad, angle, event, product, reason, flagged, overdue, failedFrom, area } = query
-  const filter = {}
-  // delivery areas (several, comma separated): keys of the list, "other" (not in the list) and "none" (no area: older orders)
-  if (area !== undefined) filter.$and = [...(filter.$and || []), areaFilter(area)]
-  if (status) {
-    const list = String(status).split(',').filter((x) => ORDER_STATUSES.includes(x))
-    if (list.length) filter.status = list.length === 1 ? list[0] : { $in: list }
-  }
-  if (zone) filter['customer.zone'] = String(zone).trim()
-  if (source === 'website') filter.source = 'website'
-  else if (source === 'other') filter.source = { $ne: 'website' }
-  if (q) {
-    const rx = new RegExp(String(q).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
-    filter.$or = [{ orderNumber: rx }, { 'customer.phone': rx }, { 'customer.name': rx }]
-  }
-  if (from || to) {
-    filter.createdAt = {}
-    if (from) filter.createdAt.$gte = new Date(from)
-    if (to) filter.createdAt.$lte = new Date(to)
-  }
-  const byAd = attributionFilter({ campaign, ad })
-  if (byAd.length) filter.$and = [...(filter.$and || []), ...byAd]
-  if (event && mongoose.isValidObjectId(event)) filter['event.id'] = event
-  if (angle === 'none') filter['angle.slug'] = { $exists: false }
-  else if (angle) filter['angle.slug'] = String(angle).toLowerCase()
-  // failed-delivery reason ("any" = every failed order that has a reason)
-  if (reason === 'any') filter['failure.reason'] = { $exists: true }
-  else if (FAIL_REASONS.includes(String(reason))) filter['failure.reason'] = String(reason)
-  if (flagged === '1') filter.$and = [...(filter.$and || []), FLAGGED]
-  // Today panel: open orders older than the delivery promise (48 h, as the delivery sheet), failed since a day
-  if (overdue === '1') {
-    filter.status = { $in: ['new', 'on_hold', 'confirmed', 'processing', 'out_for_delivery'] }
-    filter.createdAt = { ...(filter.createdAt || {}), $lt: new Date(Date.now() - OVERDUE_MS) }
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(failedFrom || ''))) {
-    filter.status = 'returned'
-    filter['failure.at'] = { $gte: new Date(`${failedFrom}T00:00:00+03:00`) }
-  }
-  // orders that contain the product in any line (any variant, pack or free gift line)
-  if (!skipProduct && product && mongoose.isValidObjectId(String(product))) {
-    filter['items.product'] = new mongoose.Types.ObjectId(String(product))
-  }
-  return filter
-}
+// filter out, so the product dropdown can show how many orders each product has in the current view.
+// Round 16: utils/orderFilter.js (the same as the Excel export): several values per filter, every value checked.
+const listFilter = (query, opts) => orderListFilter(query, opts)
 
 router.get('/', protect, asyncHandler(async (req, res) => {
   const { page = 1, limit = 20, sort } = req.query

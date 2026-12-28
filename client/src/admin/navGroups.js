@@ -2,7 +2,7 @@
 import {
   LayoutDashboard, Activity, ShoppingBag, Plus, Truck, PhoneCall, Bell, Package, Tags, Star, Megaphone, Eye, FileText,
   Settings as SettingsIcon, Radar, Calculator, CalendarClock, Users, FileBarChart, HeartPulse, Gauge, Lightbulb,
-  ClipboardList, Boxes, Wallet, Store, Trophy,
+  ClipboardList, Boxes, Wallet, Store, Trophy, BarChart3,
 } from 'lucide-react'
 
 // The admin menu in collapsible groups. Every page keeps its own URL. An item can also match a query
@@ -11,6 +11,7 @@ export const GROUPS = [
   { key: 'overview', title: 'Overview', icon: Gauge, items: [
     { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/admin/business', label: 'Business health', icon: Activity },
+    { to: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
     { to: '/admin/visitors', label: 'Visitors', icon: Eye, live: true },
     { to: '/admin/system', label: 'System status', icon: HeartPulse },
   ] },

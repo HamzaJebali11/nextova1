@@ -52,7 +52,8 @@ export async function stockRows() {
     const s = soldOf.get(id)
     const perDay = s?.u14 ? s.u14 / 14 : s?.u30 ? s.u30 / 30 : 0
     const b = batchOf.get(id)
-    const recovery = b && b.fullCost > 0 ? r1((b.revenue / b.fullCost) * 100) : null
+    // Round 16: the batch tracker's Recovered % (utils/batch.js trackerOf: R / C x 100, null when C = 0)
+    const recovery = b?.tracker ? b.tracker.recoveredPct : null
     const perDayRevenue = paceOf.get(id) || 0
     const left = b ? b.fullCost - b.revenue : 0
     const daysToRecover = b && left > 0 && perDayRevenue > 0 ? Math.ceil(left / perDayRevenue) : null

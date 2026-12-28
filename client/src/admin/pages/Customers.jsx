@@ -151,9 +151,9 @@ export default function Customers() {
     const p = new URLSearchParams({ sort })
     if (q.trim()) p.set('q', q.trim())
     if (filter) p.set('filter', filter)
-    if (range.from) { p.set('from', range.from); p.set('to', range.to) }
+    if (range.from && !range.all) { p.set('from', range.from); p.set('to', range.to) } // All time: no dates = every order (as before)
     return p
-  }, [q, filter, sort, range.from, range.to])
+  }, [q, filter, sort, range.from, range.to, range.all])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -193,7 +193,7 @@ export default function Customers() {
 
   async function exportExcel() {
     setExporting(true)
-    try { await downloadFile(`/customers/export.xlsx?${query()}`, range.from ? `customers-${range.from}_to_${range.to}.xlsx` : 'customers.xlsx') } catch (e) { alert(e.message) } finally { setExporting(false) }
+    try { await downloadFile(`/customers/export.xlsx?${query()}`, range.from && !range.all ? `customers-${range.from}_to_${range.to}.xlsx` : 'customers.xlsx') } catch (e) { alert(e.message) } finally { setExporting(false) }
   }
 
   return (
