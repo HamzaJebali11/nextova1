@@ -217,7 +217,9 @@ test('best periods: setup (orders at month / week / quarter edges, losses, ties,
   await order('whatsapp', at(`${y}-03-10`, '12:00'), { status: 'out_for_delivery' })
   // a manual order delivered in June counts once (not twice)
   await order('whatsapp', at(`${y}-06-02`, '10:00'), { deliveredAt: at(`${y}-06-03`, '10:00') })
-  // ad spend: September only ads (a loss), October 5 (October profit 18 - 5 = 13)
+  // ad spend: September only ads (a loss), October 5 (October profit 30 - 5 = 25)
+  // Round 17: base cost = the whole batch on its PURCHASE day. The test product's batch was bought today (no purchase
+  // date: the day it was added), so none of these months carries a base cost (before: QAR 4 per delivered piece).
   await M.AdSpend.create({ startDate: at(`${y}-09-01`, '00:00'), days: 30, amount: 100, product: ids.product, note: T })
   await M.AdSpend.create({ startDate: at(`${y}-10-01`, '00:00'), days: 1, amount: 5, product: ids.product, note: T })
   clearCache()
@@ -234,8 +236,8 @@ test('best periods: months, quarters, statuses, Qatar midnight', opts, async () 
   assert.equal(m[11].orders, 0) // November: an empty bar
   assert.equal(m[11].profit, 0)
   assert.equal(m[9].profit, -100) // September: ads only, a loss
-  assert.equal(m[10].profit, 13)
-  assert.equal(m[8].profit, 18)
+  assert.equal(m[10].profit, 25) // 3 x 10 - 5 ads (before Round 17: 13)
+  assert.equal(m[8].profit, 30) // 3 x 10 (before: 18)
   const q = r.data.periods.quarters
   assert.deepEqual(q.map((x) => x.orders), [3, 4, 3, 3]) // Q1: Jan, Feb, Mar 31 · Q2: Apr 1, May x2, Jun
   // every period is in the past: none in progress
@@ -245,25 +247,25 @@ test('best periods: months, quarters, statuses, Qatar midnight', opts, async () 
 test('best periods: highlight cards (best, weakest, average, ties, vs previous)', opts, async () => {
   const r = await best(`view=year&year=${Y}`)
   const H = r.data.highlights
-  // May (2 orders, 3 pieces: 30 - 12 = 18) and August (3 x 6 = 18) tie: the first in time wins
+  // May (2 orders, 3 pieces: 30) and August (3 x 10 = 30) tie: the first in time wins (no base cost in these months)
   assert.equal(H.profit.hide.bestMonth.period.key, `${Y}-05`)
-  assert.equal(H.profit.hide.bestMonth.value, 18)
+  assert.equal(H.profit.hide.bestMonth.value, 30)
   assert.deepEqual(H.profit.hide.bestMonth.tieWith, [`August ${Y}`])
-  assert.equal(H.profit.hide.bestMonth.previous.value, 6) // April
+  assert.equal(H.profit.hide.bestMonth.previous.value, 10) // April
   assert.equal(H.profit.hide.bestMonth.change, 200) // +200% vs April
   assert.equal(H.revenue.hide.bestMonth.period.key, `${Y}-05`) // QAR 30 (10 + 20), tie with August and October (3 x 10)
   assert.deepEqual(H.revenue.hide.bestMonth.tieWith, [`August ${Y}`, `October ${Y}`])
   assert.equal(H.profit.hide.weakestMonth.period.key, `${Y}-09`) // -100: the lowest
   assert.equal(H.profit.hide.weakestMonth.value, -100)
-  assert.equal(H.profit.hide.weakestMonth.previous.value, 18) // vs August
-  assert.equal(H.profit.hide.weakestMonth.change, -655.6) // down: red on screen
+  assert.equal(H.profit.hide.weakestMonth.previous.value, 30) // vs August
+  assert.equal(H.profit.hide.weakestMonth.change, -433.3) // down: red on screen
   assert.equal(H.orders.hide.bestMonth.period.key, `${Y}-08`) // 3 orders, the first in time
   assert.deepEqual(H.orders.hide.bestMonth.tieWith, [`October ${Y}`])
   assert.equal(H.orders.hide.bestQuarter.period.key, `${Y}-Q2`) // 4 orders
   // the average month: over the months from the first data day of the store (never months before it)
   const avg = H.revenue.hide.averageMonth
   assert.ok(avg.period.months >= 1 && avg.period.months <= 12)
-  // vs previous: October (13) vs September (-100)
+  // vs previous: October (25) vs September (-100)
   const t = await best(`view=month&month=${Y}-10`)
   assert.equal(t.status, 200)
 })

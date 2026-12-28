@@ -22,8 +22,16 @@ import { adTotalsByProduct, effectiveUnits, r2 } from './realCost.js'
 import { ownCost } from './options.js'
 import { archivedLabels } from './visibility.js'
 import { bundleFor, bundlesFor, isBundleOnly } from './pricing.js'
+import { isDayKey, qDayOf } from './dateRange.js'
 
 const OPEN = ['new', 'on_hold', 'confirmed', 'processing', 'out_for_delivery']
+// units ordered per product + variant (not cancelled / returned): the weights of the variant-cost estimate (batchBaseOf)
+const variantUnitRows = (match) => Order.aggregate([
+  { $match: { status: { $nin: ['cancelled', 'returned'] }, 'items.variantName': { $nin: [null, ''] }, ...match } },
+  { $unwind: '$items' },
+  { $match: { 'items.variantName': { $nin: [null, ''] } } },
+  { $group: { _id: { p: '$items.product', v: '$items.variantName' }, units: { $sum: '$items.qty' } } },
+])
 const addonSum = (field) => ({
   $reduce: { input: { $ifNull: ['$items.addons', []] }, initialValue: 0, in: { $add: ['$$value', { $multiply: [{ $ifNull: [`$$this.${field}`, 0] }, { $ifNull: ['$$this.qty', 0] }] }] } },
 })
@@ -31,20 +39,23 @@ const addonSum = (field) => ({
 // the numbers of ONE product (pure: used by the tests too)
 //   p: product (with costPrice, unitsPurchased, variants.cost), adTotal, sale: { units, revenue, addonRevenue, addonCost },
 //   variantUnits: { variantName: units ordered (not cancelled / returned) }
-export function batchOf(p, adTotal = 0, sale = {}, variantUnits = {}) {
+// THE base cost of a product's batch: unit cost x UNITS PURCHASED (never the pieces delivered or sold). Every page gets
+// its base cost from here (batchOf below, and baseCostIn for date ranges), so they all agree. Not rounded here: money is
+// rounded only when it is shown / returned (10.56 x 100 = 1,056).
+export function batchBaseOf(p, variantUnits = {}) {
   const base = Number(p?.costPrice) || 0
   const { units, isDefault } = effectiveUnits(p)
   const own = (p?.variants || []).filter((v) => ownCost(v) !== null)
-  let baseBatch = base * units
-  let estimated = false
-  if (own.length) {
-    // weights: stock + units ordered of each variant (equal weights when there is nothing yet)
-    const list = (p.variants || []).map((v) => ({ cost: ownCost(v) ?? base, w: Math.max(0, (Number(v.stock) || 0) + (Number(variantUnits[v.name]) || 0)) }))
-    const total = list.reduce((s, x) => s + x.w, 0)
-    const avg = total > 0 ? list.reduce((s, x) => s + x.cost * x.w, 0) / total : list.reduce((s, x) => s + x.cost, 0) / list.length
-    baseBatch = avg * units
-    estimated = true
-  }
+  if (!own.length) return { baseBatch: base * units, units, isDefault, estimated: false }
+  // weights: stock + units ordered of each variant (equal weights when there is nothing yet)
+  const list = (p.variants || []).map((v) => ({ cost: ownCost(v) ?? base, w: Math.max(0, (Number(v.stock) || 0) + (Number(variantUnits[v.name]) || 0)) }))
+  const total = list.reduce((s, x) => s + x.w, 0)
+  const avg = total > 0 ? list.reduce((s, x) => s + x.cost * x.w, 0) / total : list.reduce((s, x) => s + x.cost, 0) / list.length
+  return { baseBatch: avg * units, units, isDefault, estimated: true }
+}
+
+export function batchOf(p, adTotal = 0, sale = {}, variantUnits = {}) {
+  const { baseBatch, units, isDefault, estimated } = batchBaseOf(p, variantUnits)
   const revenue = (Number(sale.revenue) || 0) + (Number(sale.addonRevenue) || 0)
   const addonCost = Number(sale.addonCost) || 0
   const fullCost = baseBatch + adTotal + addonCost
@@ -130,12 +141,7 @@ export async function batchReport(ids) {
       { $match: { 'items.price': { $gt: 0 }, ...(valid ? { 'items.product': { $in: valid } } : {}) } },
       { $group: { _id: '$items.product', units: { $sum: '$items.qty' }, revenue: { $sum: { $multiply: ['$items.price', '$items.qty'] } }, addonRevenue: { $sum: addonSum('price') }, addonCost: { $sum: addonSum('cost') } } },
     ]),
-    Order.aggregate([
-      { $match: { status: { $nin: ['cancelled', 'returned'] }, 'items.variantName': { $nin: [null, ''] }, ...match } },
-      { $unwind: '$items' },
-      { $match: { 'items.variantName': { $nin: [null, ''] } } },
-      { $group: { _id: { p: '$items.product', v: '$items.variantName' }, units: { $sum: '$items.qty' } } },
-    ]),
+    variantUnitRows(match),
     valid ? [] : Order.aggregate([{ $match: { status: 'delivered' } }, { $group: { _id: null, deliveryFees: { $sum: { $ifNull: ['$deliveryFee', 0] } }, discounts: { $sum: { $ifNull: ['$discount', 0] } }, orders: { $sum: 1 }, totals: { $sum: '$total' } } }]),
     valid ? [] : Order.aggregate([{ $match: { status: { $in: OPEN } } }, { $group: { _id: null, count: { $sum: 1 }, value: { $sum: '$total' } } }]),
     // Round 16 tracker: what the open (not delivered yet) orders would add per product, shown apart and never counted
@@ -170,4 +176,49 @@ export async function batchReport(ids) {
     orderLevel: valid ? undefined : { deliveredOrders: ol.orders || 0, deliveryFees: r2(ol.deliveryFees || 0), discounts: r2(ol.discounts || 0), collected: r2(ol.totals || 0) },
     pending: valid ? undefined : { count: pending[0]?.count || 0, value: r2(pending[0]?.value || 0) },
   }
+}
+
+// ---------------------------------------------------------------- BASE COST BY PURCHASE DATE (Round 17)
+// Base cost = unit cost x UNITS PURCHASED (batchBaseOf above), never the pieces delivered: a piece still in stock was
+// already paid for. In a date range the whole base cost of a batch belongs to the Qatar day it was PURCHASED
+// ("Batch purchased on"; not filled in: the day the product was added to the store):
+//   - a range [from, to] includes the batches purchased inside it; a batch bought before the range adds nothing to it
+//   - all (All time): every batch bought up to `to` (one bought before `from` is booked on `from`)
+// Deliveries and returns never change it. Every page (Reports, Product costs, Ads & costs, Insights, Dashboard,
+// Goals, Best periods, charts, exports, the weekly line) gets its base cost from baseCostIn: one rule, one place.
+export const purchaseDayOf = (p) => (isDayKey(p?.batchPurchasedOn) ? p.batchPurchasedOn : p?.createdAt ? qDayOf(p.createdAt) : null)
+
+// every product (or the given ids): its batch base cost and purchase day
+export async function batchBases(ids) {
+  const valid = ids ? [...new Set(ids.map(String))].filter((id) => mongoose.isValidObjectId(id)).map((id) => new mongoose.Types.ObjectId(id)) : null
+  const products = await Product.find(valid ? { _id: { $in: valid } } : {})
+    .select('+costPrice +unitsPurchased +batchPurchasedOn +variants.cost name lifecycle stock soldCount createdAt variants.name variants.stock')
+    .lean().then(archivedLabels)
+  const withOwn = products.filter((p) => (p.variants || []).some((v) => ownCost(v) !== null)).map((p) => p._id)
+  const variantsOf = {}
+  for (const r of withOwn.length ? await variantUnitRows({ 'items.product': { $in: withOwn } }) : []) (variantsOf[String(r._id.p)] ||= {})[r._id.v] = r.units
+  return products.map((p) => {
+    const id = String(p._id)
+    const b = batchBaseOf(p, variantsOf[id] || {})
+    return {
+      id, name: p.name?.en || '', day: purchaseDayOf(p), daySet: isDayKey(p.batchPurchasedOn),
+      base: b.baseBatch, unitCost: Number(p.costPrice) || 0, units: b.units, unitsIsDefault: b.isDefault,
+      estimated: b.estimated, stock: Number(p.stock) || 0,
+    }
+  })
+}
+
+// the batches whose base cost belongs to the range: { total, byProduct: Map(id -> batch + bookedOn), byDay: Map(day -> amount) }
+export async function baseCostIn({ from, to, all = false }, ids) {
+  const rows = (await batchBases(ids)).filter((b) => b.base > 0 && b.day && b.day <= to && (all || b.day >= from))
+  const byProduct = new Map()
+  const byDay = new Map()
+  let total = 0
+  for (const b of rows) {
+    const bookedOn = b.day < from ? from : b.day
+    byProduct.set(b.id, { ...b, bookedOn })
+    byDay.set(bookedOn, (byDay.get(bookedOn) || 0) + b.base)
+    total += b.base
+  }
+  return { total, byProduct, byDay }
 }

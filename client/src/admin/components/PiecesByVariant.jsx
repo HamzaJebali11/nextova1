@@ -171,7 +171,7 @@ function ProductGroup({ p, cmp, compact }) {
             <th className="text-end font-medium">Returned / failed</th>
             <th className="text-end font-medium">Orders</th>
             <th className="text-end font-medium">Delivered revenue</th>
-            <th className="text-end font-medium" title="Delivered revenue − base cost × delivered pieces">Profit on units sold</th>
+            <th className="text-end font-medium" title="Delivered revenue − unit cost × delivered pieces. A margin per piece, not the profit: the profit counts the whole batch when it is bought (Reports, Product costs).">Margin on pieces sold</th>
             <th className="px-3 text-end font-medium">Stock left</th>
           </tr>
         </thead>
@@ -222,7 +222,7 @@ function ProductGroup({ p, cmp, compact }) {
               <div><dt className="text-gray-500">Returned</dt><dd className="tabular-nums">{v.returned}</dd></div>
               <div><dt className="text-gray-500">Orders</dt><dd className="tabular-nums">{v.orders}</dd></div>
               <div><dt className="text-gray-500">Revenue</dt><dd className="tabular-nums">{money(v.revenue)}</dd></div>
-              <div><dt className="text-gray-500">Profit</dt><dd className={`tabular-nums ${v.profit < 0 ? 'text-red-700' : ''}`}>{money(v.profit)}</dd></div>
+              <div><dt className="text-gray-500">Margin on pieces sold</dt><dd className={`tabular-nums ${v.profit < 0 ? 'text-red-700' : ''}`}>{money(v.profit)}</dd></div>
               <div><dt className="text-gray-500">Stock left</dt><dd className="tabular-nums">{v.stock ?? '–'}{v.stock !== null ? ` · ${days(v.daysLeft)} d` : ''}</dd></div>
             </dl>
           </li>

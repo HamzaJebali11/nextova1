@@ -9,12 +9,13 @@ import { money as baseMoney } from '../../lib/constants'
 import { optimizeImg } from '../../lib/image'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { RangeHeader } from '../components/DateRange'
-import { useDateRange } from '../useDateRange'
+import { useDateRange, forgetFirstDays } from '../useDateRange'
 import CountUp from '../components/CountUp'
 import { ChartTip } from '../components/ChartKit'
 import { C, axisProps, compact, dayLabel } from '../chartStyle'
 import { T as TR, useReducedMotion } from '../lib/motion'
 import { forgetBatch } from '../lib/useBatch'
+import { ScorecardBadge } from '../components/VerdictBadge'
 import { toast } from '../lib/toast'
 import { adminLangNow, useAdminLang } from '../lib/adminLang'
 
@@ -246,12 +247,14 @@ function ConfirmDelete({ title, text, onClose, onConfirm, label }) {
 }
 
 // ---------------------------------------------------------------- the batch tracker card
-function Box({ label, value, hint, tone }) {
+// extra: a second, information-only line; title: the tooltip of the label; data: a data-* name for the tests
+function Box({ label, value, hint, extra, tone, title, data }) {
   return (
-    <div className="rounded-2xl bg-[#F1F4FA] p-3">
-      <div className="text-xs text-gray-500">{label}</div>
-      <div className={`mt-0.5 text-base font-bold tabular-nums ${tone === 'bad' ? 'text-red-700' : tone === 'good' ? 'text-[#047857]' : 'text-ink'}`}>{value}</div>
-      {hint && <div className="text-[11px] text-gray-500">{hint}</div>}
+    <div className="rounded-2xl bg-[#F1F4FA] p-3" {...(data ? { [`data-box-${data}`]: '' } : {})}>
+      <div className="text-xs text-gray-500" title={title || undefined}>{label}</div>
+      <div className={`mt-0.5 text-base font-bold tabular-nums ${tone === 'bad' ? 'text-red-700' : tone === 'good' ? 'text-[#047857]' : 'text-ink'}`} data-value>{value}</div>
+      {hint && <div className="text-[11px] text-gray-500" data-hint>{hint}</div>}
+      {extra && <div className="text-[11px] text-gray-500" data-extra>{extra}</div>}
     </div>
   )
 }
@@ -346,7 +349,7 @@ function Tracker({ batch, history }) {
 export default function ProductCosts() {
   const { productId: pid } = useParams()
   const lang = useAdminLang() // re-render when ?lang changes
-  const r = useDateRange('productCosts', { defaultPreset: 'all', since: ['orders', 'ads'] })
+  const r = useDateRange('productCosts', { defaultPreset: 'all', since: ['orders', 'ads', 'purchases'] })
   const [data, setData] = useState(null)
   const [history, setHistory] = useState(null)
   const [error, setError] = useState('')
@@ -368,7 +371,7 @@ export default function ProductCosts() {
     return () => { off = true }
   }, [pid, tick])
 
-  const done = (msg) => { setDialog(null); forgetBatch(); reload(); if (msg) toast(msg) }
+  const done = (msg) => { setDialog(null); forgetBatch(); forgetFirstDays(); reload(); if (msg) toast(msg) }
   const close = useCallback(() => setDialog(null), [])
 
   if (error && !data) return <div className={card}><p className="text-sm text-red-700" role="alert">{error}</p><Link to="/admin/ads" className="mt-2 inline-block text-sm underline">{tx('Back to Ads & costs', 'العودة إلى الإعلانات والتكاليف')}</Link></div>
@@ -393,13 +396,16 @@ export default function ProductCosts() {
         </nav>
       </div>
 
-      <RangeHeader r={r} quick={['month', 'last30']} basis="revenue by delivery date, ad spend by entry date"
+      <RangeHeader r={r} quick={['month', 'last30']} basis="revenue by delivery date, stock by purchase date, ad spend by entry date"
         title={<span className="flex min-w-0 items-center gap-3">
           {product.image ? <img src={optimizeImg(product.image, 96)} alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl object-cover" /> : <span className="h-11 w-11 shrink-0 rounded-xl bg-[#E7EAF3]" />}
           <span className="min-w-0"><span className="block truncate">{isAr() && product.nameAr ? product.nameAr : product.name}</span>
             <span className="block text-sm font-normal text-gray-500">{tx('Product costs', 'تكاليف المنتج')}{!product.active ? ` · ${tx('hidden in store', 'مخفي في المتجر')}` : ''}</span></span>
         </span>}
-        note="The batch card is all time. The boxes below follow the range with the Reports rule: delivered pieces at their saved base cost, plus the ad spend dated in the range." />
+        note="The batch card is all time. The boxes below follow the range with the Reports rule: the whole batch (unit cost × units purchased) when it was bought in the range, plus the ad spend dated in the range." />
+
+      {/* Round 18: the Product scorecard verdict of this product (the same row as the scorecard, for this range) */}
+      <ScorecardBadge key={tick} productId={pid} query={r.query} />
 
       <Tracker batch={batch} history={history} />
 
@@ -408,12 +414,19 @@ export default function ProductCosts() {
         <h2 className="mb-3 font-semibold">{tx('In this range', 'في هذه الفترة')} <span className="text-xs font-normal text-gray-500">({tx('same rule as Reports', 'نفس قاعدة التقارير')})</span></h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Box label={tx('Units purchased', 'القطع المشتراة')} value={sm.unitsPurchased} hint={tx('the batch', 'الدفعة')} />
-          <Box label={tx('Base cost', 'التكلفة الأساسية')} value={money(sm.baseCost)} hint={tx(`${sm.unitsDelivered} delivered pieces`, `${sm.unitsDelivered} قطعة مسلّمة`)} />
+          <Box data="base" label={tx('Base cost', 'التكلفة الأساسية')} value={money(sm.baseCost)}
+            hint={!(purchase.unitCost > 0 && sm.unitsPurchased > 0) ? tx('No purchase recorded', 'لا توجد عملية شراء مسجّلة')
+              : sm.batchInRange ? tx(`${sm.unitsPurchased} pieces purchased`, `${sm.unitsPurchased} قطعة مشتراة`)
+                : tx(`Bought ${sm.purchasedOn}, outside this range: no base cost here`, `اشتُريت في ${sm.purchasedOn}، خارج هذه الفترة: لا تكلفة أساسية هنا`)}
+            extra={sm.batchInRange && sm.stockLeft > 0 ? tx(`${sm.stockLeft} ${sm.stockLeft === 1 ? 'piece' : 'pieces'} still in stock, ${money(sm.stockValue)}`, `${sm.stockLeft} قطعة ما زالت في المخزون، ${money(sm.stockValue)}`) : ''} />
           <Box label={tx('Ad spend', 'الإنفاق الإعلاني')} value={money(sm.adSpend)} />
           <Box label={tx('Full cost', 'التكلفة الكاملة')} value={money(sm.fullCost)} />
           <Box label={tx('Delivered revenue', 'إيراد المسلّم')} value={money(sm.revenue)} />
-          <Box label={tx('Profit', 'الربح')} value={money(sm.profit)} tone={sm.profit < 0 ? 'bad' : undefined} />
-          <Box label={tx('Cost per delivered piece', 'التكلفة لكل قطعة مسلّمة')} value={sm.costPerPiece === null ? tx('n/a', 'غير متاح') : money(sm.costPerPiece)} />
+          <Box data="profit" label={tx('Profit', 'الربح')} value={money(sm.profit)} tone={sm.profit < 0 ? 'bad' : undefined}
+            title={sm.batchInRange ? tx('Includes the full cost of stock bought in this period', 'يشمل التكلفة الكاملة للمخزون المشترى في هذه الفترة') : ''}
+            hint={sm.batchInRange ? tx('Includes the full cost of stock bought in this period', 'يشمل التكلفة الكاملة للمخزون المشترى في هذه الفترة') : ''} />
+          <Box data="per-delivered" label={tx('Cost per delivered piece', 'التكلفة لكل قطعة مسلّمة')} value={sm.costPerPiece === null ? tx('n/a', 'غير متاح') : money(sm.costPerPiece)}
+            hint={tx('full cost ÷ delivered pieces', 'التكلفة الكاملة ÷ القطع المسلّمة')} />
           <Box label={tx('Ad spend per delivered order', 'الإنفاق لكل طلب مسلّم')} value={sm.adPerOrder === null ? tx('n/a', 'غير متاح') : money(sm.adPerOrder)} />
         </div>
       </section>

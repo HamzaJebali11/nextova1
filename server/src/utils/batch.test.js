@@ -1,7 +1,7 @@
 // Unit tests: batch profit per product (Task 2 definitions). Run: cd server && npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { batchOf, trackerOf, currentPiecePrice } from './batch.js'
+import { batchOf, batchBaseOf, purchaseDayOf, trackerOf, currentPiecePrice } from './batch.js'
 
 test('the example: 10 bought at QAR 1, 3 delivered at QAR 2 -> full profit 6 - 10 = -4', () => {
   const b = batchOf({ price: 2, costPrice: 1, unitsPurchased: 10, stock: 7 }, 0, { units: 3, revenue: 6 })
@@ -85,4 +85,31 @@ test('tracker: bundle-only products use the preselected bundle price per piece',
   assert.equal(currentPiecePrice(p), 25)
   assert.equal(currentPiecePrice({ ...p, presetBundle: 0 }), 30) // 0 = first available
   assert.equal(currentPiecePrice({ price: 12 }), 12)
+})
+
+// ---- Round 17: base cost = the WHOLE purchased batch (unit cost x units purchased), never the pieces delivered
+test('batchBaseOf: unit cost x units purchased, exact (10.56 x 100 = 1,056)', () => {
+  const b = batchBaseOf({ costPrice: 10.56, unitsPurchased: 100, stock: 3, soldCount: 97 })
+  assert.equal(Math.round(b.baseBatch * 100) / 100, 1056)
+  assert.equal(b.units, 100)
+  // the same base whatever was delivered: 0, 97 or 100 pieces
+  for (const units of [0, 97, 100]) assert.equal(batchOf({ costPrice: 10.56, unitsPurchased: 100 }, 0, { units }).baseCostTotal, 1056)
+})
+test('batchOf: 10 bought at 10, 9 sold at 20: base 100 (not 90), profit 80', () => {
+  const b = batchOf({ costPrice: 10, unitsPurchased: 10, price: 20 }, 0, { units: 9, revenue: 180 })
+  assert.equal(b.baseCostTotal, 100)
+  assert.equal(b.fullProfit, 80)
+})
+test('batchOf: bought, nothing sold: profit = -(base + ads); no purchase: base 0, never NaN', () => {
+  const b = batchOf({ costPrice: 10.56, unitsPurchased: 100 }, 50, {})
+  assert.equal(b.fullProfit, -1106)
+  const none = batchOf({}, 0, {})
+  assert.equal(none.baseCostTotal, 0)
+  assert.equal(none.fullProfit, 0)
+  assert.equal(trackerOf(none).status, 'no-purchase')
+})
+test('purchaseDayOf: the purchase date, else the day the product was added (Qatar)', () => {
+  assert.equal(purchaseDayOf({ batchPurchasedOn: '2026-12-01', createdAt: new Date('2026-11-01T00:00:00Z') }), '2026-12-01')
+  assert.equal(purchaseDayOf({ createdAt: new Date('2026-11-30T22:30:00Z') }), '2026-12-01') // 01:30 in Qatar
+  assert.equal(purchaseDayOf({}), null)
 })

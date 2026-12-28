@@ -30,6 +30,7 @@ import pushRoutes from './modules/push/push.routes.js'
 import goalRoutes from './modules/goals/goals.routes.js'
 import testProductRoutes from './modules/testproducts/testProducts.routes.js'
 import areaRoutes from './modules/areas/areas.routes.js'
+import scorecardRoutes from './modules/scorecard/scorecard.routes.js'
 const router = Router()
 
 // numbers cache (Dashboard, charts, Insights, Business health: 45 s) is emptied after every successful change to what
@@ -72,6 +73,7 @@ router.use('/quick-search', quickSearchRoutes) // admin: Ctrl+K search (POST, lo
 router.use('/system', systemRoutes)       // errors (client reports are public, rate limited) and admin System status
 router.use('/test-products', testProductRoutes) // admin: weekly test products card, "Tests 1/3" pill and their actions
 router.use('/push', pushRoutes)           // admin: web push on the admin's phone (subscribe, test, store switch)
+router.use('/scorecard', scorecardRoutes) // admin: Product scorecard (advice only, GET only)
 router.use('/goals', goalRoutes)          // admin: Dashboard monthly / yearly goal (and its alerts)
 
 export default router

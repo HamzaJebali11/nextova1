@@ -38,6 +38,7 @@ const Customers = lazy(() => import('./admin/pages/Customers'))
 const Reports = lazy(() => import('./admin/pages/Reports'))
 const BestPeriods = lazy(() => import('./admin/pages/BestPeriods'))
 const Analytics = lazy(() => import('./admin/pages/Analytics'))
+const Scorecard = lazy(() => import('./admin/pages/Scorecard'))
 const ProductCosts = lazy(() => import('./admin/pages/ProductCosts'))
 const SystemStatus = lazy(() => import('./admin/pages/SystemStatus'))
 const PrintOrders = lazy(() => import('./admin/pages/PrintOrders'))
@@ -87,6 +88,7 @@ export default function App() {
             <Route path="customers" element={<Customers />} />
             <Route path="reports" element={<Reports />} />
             <Route path="insights" element={<Insights />} />
+            <Route path="scorecard" element={<Scorecard />} />
             <Route path="best-periods" element={<BestPeriods />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="ads-costs/:productId" element={<ProductCosts />} />

@@ -89,6 +89,16 @@ const settingsSchema = new mongoose.Schema({
   // Part 1 (optional, no default): last restock date (Qatar day YYYY-MM-DD) for the "Since last restock" range. Dates only.
   lastRestockDate: { type: String, validate: [(v) => v === '' || isDayKey(v), 'Last restock date must be a date (YYYY-MM-DD)'] },
   failedDeliveryCost: { type: Number, default: 0, min: 0 },
+  // Product scorecard rules (Round 18, Settings -> Scorecard rules). No defaults stored: an empty value = the default of
+  // utils/scorecard.js RULES (the only place they are written). Saved only by PUT /settings/scorecard-rules (validated).
+  scorecardRules: {
+    stopSpendMultiple: { type: Number, min: 0.5, max: 20 },
+    returnRateStop: { type: Number, min: 1, max: 100 },
+    minOrders: { type: Number, min: 1, max: 1000 },
+    restockDays: { type: Number, min: 1, max: 365 },
+    returnRateOk: { type: Number, min: 1, max: 100 },
+    adCostShare: { type: Number, min: 1, max: 100 },
+  },
   // weekly (Sunday 08:00) and monthly (day 1, 08:00) profit report by email, Qatar time
   reportEmail: {
     to: { type: String, trim: true, maxlength: 200 },

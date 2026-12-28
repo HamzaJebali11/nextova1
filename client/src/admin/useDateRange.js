@@ -46,8 +46,9 @@ export const forgetFirstDays = () => { firstPromise = null }
 const VALID = new Set([...PRESETS.map((p) => p[0]), 'all'])
 
 // productRestock: the product's "Batch purchased on" (product views); it wins over the global date
-// since: the records 'All time' starts from on this page (orders, visits, ads; several = the earliest of them)
-export function useDateRange(page, { defaultPreset = 'last30', allowAll = true, productRestock = '', since = ['orders'] } = {}) {
+// since: the records 'All time' starts from on this page (orders, visits, ads, purchases = batch purchase dates;
+// several = the earliest of them). Profit pages include purchases: a batch's whole base cost belongs to its purchase day
+export function useDateRange(page, { defaultPreset = 'last30', allowAll = true, productRestock = '', since = ['orders', 'purchases'] } = {}) {
   const [params, setParams] = useSearchParams()
   const globalRestock = useGlobalRestock()
   const firstDays = useFirstDays()

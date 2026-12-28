@@ -46,7 +46,7 @@ export default function AdSpend() {
   const navigate = useNavigate()
   const [products, setProducts] = useState([])
   // Part 1: the shared date range (the old 7 / 30 / 90 days buttons are presets of it)
-  const r = useDateRange('ads', { defaultPreset: 'last30', since: ['ads', 'orders'] })
+  const r = useDateRange('ads', { defaultPreset: 'last30', since: ['ads', 'orders', 'purchases'] })
   const [report, setReport] = useState(null)
   // "Enter per day instead" (Dashboard › Weekly routine › Ad spend): ?week=YYYY-MM-DD&product=<id> opens the form on
   // the first day of that week, 1 day, that product

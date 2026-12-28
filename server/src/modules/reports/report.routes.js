@@ -36,7 +36,7 @@ async function withConversion(r) {
 async function profitWithCompare(kind, day, range = null) {
   // Part 1: a date range (from / to / compare). Without compare there is no previous period (null).
   if (range) {
-    const period = { kind: 'custom', from: range.from, to: range.to }
+    const period = { kind: 'custom', from: range.from, to: range.to, all: !!range.all }
     const [cur, prev, batch] = await Promise.all([
       profitReport(period),
       range.prev ? profitReport({ kind: 'custom', ...range.prev }) : null,
@@ -73,12 +73,12 @@ router.get('/profit.xlsx', asyncHandler(async (req, res) => {
   const P = r.previous?.totals || {}
   const lines = [
     ['Orders placed', 'placed'], ['Delivered', 'delivered'], ['Failed', 'failed'], ['Revenue (delivered, QAR)', 'revenue'],
-    ['Base cost of delivered units (QAR)', 'baseCost'], ['Delivery costs (QAR)', 'deliveryCost'], ['Ad spend (QAR)', 'adSpend'], ['Net profit (QAR)', 'net'],
+    ['Base cost of stock bought in the period (QAR)', 'baseCost'], ['Delivery costs (QAR)', 'deliveryCost'], ['Ad spend (QAR)', 'adSpend'], ['Net profit (QAR)', 'net'],
   ]
   sum.addRow({ k: `Period: ${r.period.from} to ${r.period.to} (${r.period.kind})` })
   for (const [name, key] of lines) sum.addRow({ k: name, a: T[key], b: r.previous ? P[key] : '', c: r.previous ? (r.change[key] ?? 'n/a') : '' })
   sum.addRow({})
-  sum.addRow({ k: 'Net profit = revenue - base cost of delivered units - delivery costs - ad spend' })
+  sum.addRow({ k: 'Net profit = revenue - base cost of the stock bought in the period (unit cost x units purchased, on the purchase date; a piece still in stock was already paid) - delivery costs - ad spend' })
   // conversion rate: orders by ORDER date (not delivery date), the same number as every screen
   sum.addRow({})
   sum.addRow({ k: r.conversion.label })
@@ -87,10 +87,11 @@ router.get('/profit.xlsx', asyncHandler(async (req, res) => {
   const pr = wb.addWorksheet('Products')
   pr.columns = [
     { header: 'Product', key: 'name', width: 30 }, { header: 'Units delivered', key: 'units', width: 10 },
-    { header: 'Revenue', key: 'revenue', width: 12 }, { header: 'Base cost', key: 'baseCost', width: 12 },
+    { header: 'Revenue', key: 'revenue', width: 12 }, { header: 'Base cost (stock bought in the period)', key: 'baseCost', width: 14 },
     { header: 'Ad spend', key: 'adSpend', width: 12 }, { header: 'Profit', key: 'profit', width: 12 }, { header: 'Failed rate %', key: 'failedRate', width: 10 },
+    { header: 'Bought on', key: 'boughtOn', width: 12 }, { header: 'Units purchased', key: 'unitsBought', width: 10 },
   ]
-  for (const p of r.products) pr.addRow(p)
+  for (const p of r.products) pr.addRow({ ...p, boughtOn: p.batch?.purchasedOn || '', unitsBought: p.batch ? p.batch.units : '' })
   if (T.adUnassigned) pr.addRow({ name: 'Ad spend not assigned to a product', adSpend: T.adUnassigned, profit: -T.adUnassigned })
   pr.getRow(1).font = { bold: true }
   const dd = wb.addWorksheet('By day')

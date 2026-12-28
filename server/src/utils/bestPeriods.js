@@ -5,26 +5,27 @@
 //   - a delivered order belongs to the Qatar day of its DELIVERED date (deliveredAt). Older orders saved before
 //     deliveredAt existed: their last update (the same fallback as Reports)
 //   - revenue = the order total (what the customer paid, delivery fee and paid add-ons included)
-//   - profit of a day = revenue - base cost of the delivered units (the cost saved on the order line, else the
-//     product's base cost today; + the saved cost of paid add-ons) - delivery costs (Settings: per delivered order,
-//     per failed delivery on its failure day) - ad spend dated that day (each entry spread evenly over its days).
-//     This is exactly the profit of Reports, cut by day; every longer period is the sum of its days.
+//   - profit of a day = revenue - base cost of the batches PURCHASED that day (unit cost x units purchased, the whole
+//     batch: utils/batch.js baseCostIn) - the saved cost of delivered paid add-ons - delivery costs (Settings: per
+//     delivered order, per failed delivery on its failure day) - ad spend dated that day (each entry spread evenly
+//     over its days). This is exactly the profit of Reports, cut by day; every longer period is the sum of its days.
+//     Before Round 17 the base cost was the cost of the units DELIVERED that day (the cost saved on the order line).
 //   - orders = delivered orders; pieces = paid pieces delivered (free gift lines, price 0, are not counted)
 // All grouping is by Asia/Qatar calendar days ($dateToString with the timezone, never the server's timezone); weeks
 // run Sunday to Saturday; quarters Q1 Jan-Mar ... Q4 Oct-Dec. The aggregation returns one row per Qatar day (and per
 // product for the costs): never the orders themselves.
 import Order from '../modules/orders/order.model.js'
-import Product from '../modules/products/product.model.js'
 import Settings from '../modules/settings/settings.model.js'
 import AdSpend from '../modules/adspend/adspend.model.js'
 import { adSpendByDay, qKey } from './reportData.js'
+import { baseCostIn, batchBases } from './batch.js'
 import { qToday, addDays, startOf, isDayKey } from './dateRange.js'
 import { httpError } from './httpError.js'
 
 const TZ = 'Asia/Qatar'
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100
 export const METRICS = ['profit', 'revenue', 'orders', 'pieces']
-export const FORMULA = 'Profit = delivered revenue - base cost of the delivered units - delivery costs (Settings) - ad spend dated in the period. The same profit as Reports, cut by day. Orders count on their delivered date (Qatar time); returned, failed, cancelled and pending orders are not counted.'
+export const FORMULA = 'Profit = delivered revenue - base cost of the stock bought in the period (unit cost x units purchased, on the purchase date) - delivery costs (Settings) - ad spend dated in the period. The same profit as Reports, cut by day. Orders count on their delivered date (Qatar time); returned, failed, cancelled and pending orders are not counted.'
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -57,7 +58,7 @@ export async function dailyFacts(from, to) {
   const settings = (await Settings.findOne({ key: 'main' }).select('deliveryCostPerOrder failedDeliveryCost').lean()) || {}
   const perDelivery = Number(settings.deliveryCostPerOrder) || 0
   const perFailed = Number(settings.failedDeliveryCost) || 0
-  const [delivered, failed, ads] = await Promise.all([
+  const [delivered, failed, ads, bases] = await Promise.all([
     // index { status: 1, deliveredAt: -1 }; the date filter runs inside the database
     Order.aggregate([
       { $match: { status: 'delivered', $or: [{ deliveredAt: { $gte: start, $lt: end } }, { deliveredAt: null, updatedAt: { $gte: start, $lt: end } }] } },
@@ -70,15 +71,11 @@ export async function dailyFacts(from, to) {
             day: 1, p: '$items.product',
             qty: { $ifNull: ['$items.qty', 0] },
             price: { $ifNull: ['$items.price', 0] },
-            cost: { $ifNull: ['$items.cost', 0] },
             addonsCost: { $reduce: { input: { $ifNull: ['$items.addons', []] }, initialValue: 0, in: { $add: ['$$value', { $multiply: [{ $ifNull: ['$$this.cost', 0] }, { $ifNull: ['$$this.qty', 0] }] }] } } },
           } },
           { $group: {
             _id: { day: '$day', p: '$p' },
             pieces: { $sum: { $cond: [{ $gt: ['$price', 0] }, '$qty', 0] } },
-            // the cost saved on the line; a line without one (0 or none) uses the product's base cost (below)
-            costed: { $sum: { $cond: [{ $gt: ['$cost', 0] }, { $multiply: ['$cost', '$qty'] }, 0] } },
-            uncosted: { $sum: { $cond: [{ $gt: ['$cost', 0] }, 0, '$qty'] } },
             addonsCost: { $sum: '$addonsCost' },
           } },
         ],
@@ -90,6 +87,7 @@ export async function dailyFacts(from, to) {
       { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: failedDate, timezone: TZ } }, n: { $sum: 1 } } },
     ]) : [],
     adSpendByDay(from, to), // the existing helper (Reports): each entry spread evenly over its days
+    baseCostIn({ from, to }), // the batches bought in [from, to], on their purchase day (the Reports rule)
   ])
   const facts = new Map()
   const day = (k) => {
@@ -103,25 +101,26 @@ export async function dailyFacts(from, to) {
     f.orders += o.orders
     f.delivery += o.orders * perDelivery
   }
-  const needCost = [...new Set(d0.lines.filter((l) => l.uncosted > 0 && l._id.p).map((l) => String(l._id.p)))]
-  const costOf = new Map((needCost.length ? await Product.find({ _id: { $in: needCost } }).select('+costPrice').lean() : []).map((p) => [String(p._id), Number(p.costPrice) || 0]))
   for (const l of d0.lines) {
     const f = day(l._id.day)
     f.pieces += l.pieces
-    f.baseCost += l.costed + l.uncosted * (costOf.get(String(l._id.p)) || 0) + l.addonsCost
+    f.baseCost += l.addonsCost
   }
+  for (const [k, amount] of bases.byDay) day(k).baseCost += amount
   for (const x of failed) day(x._id).delivery += x.n * perFailed
   for (const a of ads) day(a.day).adSpend += a.amount
   return facts
 }
 
-// the first day with anything to count (a delivery, a failed delivery or ad spend): null = no data yet
+// the first day with anything to count (a delivery, a failed delivery, ad spend or a batch purchase): null = no data yet
 export async function firstDay() {
-  const [d, a] = await Promise.all([
+  const [d, a, b] = await Promise.all([
     Order.aggregate([{ $match: { status: { $in: ['delivered', 'returned'] } } }, { $group: { _id: null, at: { $min: { $ifNull: ['$deliveredAt', { $ifNull: ['$failure.at', '$updatedAt'] }] } } } }]),
     AdSpend.findOne().sort({ startDate: 1 }).select('startDate').lean(),
+    batchBases(),
   ])
-  const keys = [d[0]?.at ? qKey(d[0].at) : null, a?.startDate ? qKey(a.startDate) : null].filter(Boolean)
+  const bought = b.filter((x) => x.base > 0 && x.day && x.day <= qToday()).map((x) => x.day).sort()[0] || null
+  const keys = [d[0]?.at ? qKey(d[0].at) : null, a?.startDate ? qKey(a.startDate) : null, bought].filter(Boolean)
   return keys.length ? keys.sort()[0] : null
 }
 

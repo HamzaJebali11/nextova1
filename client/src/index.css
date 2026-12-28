@@ -595,3 +595,15 @@ html.nx-reduce :is(.nx-ping, .nx-a-skel::after) { animation: none !important; op
   .nx-store :is(.btn-primary-glass, .glass-btn):active { transform: none; }
   .nx-store .animate-pulse { animation: none; }
 }
+
+/* Order sound speaker (admin top bar, Round 17): ON but the browser still blocks audio -> a soft blue pulse ring until
+   the first tap. Reduced motion: a still ring instead of the pulse. */
+@keyframes nx-sound-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55); }
+  70% { box-shadow: 0 0 0 9px rgba(37, 99, 235, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+}
+.nx-sound-pulse { animation: nx-sound-pulse 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .nx-sound-pulse { animation: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45); }
+}

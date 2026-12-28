@@ -43,7 +43,7 @@ const T = {
     charts: { months: 'By month', quarters: 'By quarter', weeks: 'By week (Sunday to Saturday)', days: 'By day of the month', weekdays: 'By weekday', line: 'Monthly', years: 'By year' },
     table: { rank: 'Rank', month: 'Month', week: 'Week', best: 'Best' },
     best: 'Best', sortBy: 'Sort by', lang: 'Language',
-    formula: 'Profit = delivered revenue − base cost of the delivered units − delivery costs (Settings) − ad spend dated in the period. The same profit as Reports, cut by day. Orders count on their delivered date (Qatar time); returned, failed, cancelled and pending orders are not counted.',
+    formula: 'Profit = delivered revenue − base cost of stock bought in the period (unit cost × units purchased, on the purchase date) − delivery costs (Settings) − ad spend dated in the period. The same profit as Reports, cut by day. Orders count on their delivered date (Qatar time); returned, failed, cancelled and pending orders are not counted.',
   },
   ar: {
     title: 'أفضل الفترات', sub: 'في أي شهر وربع وأسبوع ويوم بعت أكثر وحققت أعلى ربح.',
@@ -65,7 +65,7 @@ const T = {
     charts: { months: 'حسب الشهر', quarters: 'حسب الربع', weeks: 'حسب الأسبوع (من الأحد إلى السبت)', days: 'حسب يوم الشهر', weekdays: 'حسب يوم الأسبوع', line: 'شهريًا', years: 'حسب السنة' },
     table: { rank: 'الترتيب', month: 'الشهر', week: 'الأسبوع', best: 'الأفضل' },
     best: 'الأفضل', sortBy: 'ترتيب حسب', lang: 'اللغة',
-    formula: 'الربح = إيرادات الطلبات المُسلَّمة − التكلفة الأساسية للقطع المُسلَّمة − تكاليف التوصيل (الإعدادات) − الإنفاق الإعلاني المؤرخ في الفترة. نفس ربح صفحة التقارير مقسّمًا حسب اليوم. تُحسب الطلبات بتاريخ تسليمها (بتوقيت قطر)؛ المرتجعة والفاشلة والملغاة والمعلّقة لا تُحسب.',
+    formula: 'الربح = إيرادات الطلبات المُسلَّمة − التكلفة الأساسية للمخزون المشترى في الفترة (تكلفة القطعة × القطع المشتراة، بتاريخ الشراء) − تكاليف التوصيل (الإعدادات) − الإنفاق الإعلاني المؤرخ في الفترة. نفس ربح صفحة التقارير مقسّمًا حسب اليوم. تُحسب الطلبات بتاريخ تسليمها (بتوقيت قطر)؛ المرتجعة والفاشلة والملغاة والمعلّقة لا تُحسب.',
   },
 }
 const parts = (k) => k.split('-').map(Number)

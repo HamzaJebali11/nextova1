@@ -10,6 +10,7 @@ import { cached, qToday as qTodayKey } from '../analytics/charts.js'
 import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
 import { parseRange, rangeInfo, lastDays } from '../../utils/dateRange.js'
 import { conversionData } from '../../utils/conversion.js'
+import { profitReport } from '../../utils/reportData.js'
 
 const router = Router()
 
@@ -22,7 +23,7 @@ const r2 = (n) => Math.round(n * 100) / 100
 const pct = (a, b) => (b ? r1((a / b) * 100) : null)
 const FAIL = ['returned', 'cancelled']
 
-// profit of a delivered order = total - units x real cost per unit - add-on costs (saved on the order) - shipping cost
+// MARGIN of a delivered order (the campaign / area rows; not the profit, which uses whole batches) = total - units x real cost per unit - add-on costs (saved on the order) - shipping cost
 // (real cost per unit = base cost + product ad spend / units purchased, see utils/realCost.js; add-ons get no ads)
 const orderProfit = (o, costs) =>
   (o.total || 0) - (o.items || []).reduce((sum, it) => sum + lineCost(it, costs) * (it.qty || 0) + lineAddonsCost(it), 0) - (o.shippingCost || 0)
@@ -65,7 +66,7 @@ async function uniqueVisitors(match) {
 
 // Part 1: a range of Qatar days [fromKey, toKey]: everything here is by ORDER date (orders placed in the range and
 // what happened to them); visitors by visit day. The "runs out soon" list is always right now.
-async function healthData(fromKey, toKey) {
+async function healthData(fromKey, toKey, all = false) {
   const days = Math.round((Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) / DAY) + 1
   const from = new Date(`${fromKey}T00:00:00+03:00`)
   const end = new Date(`${addDays(toKey, 1)}T00:00:00+03:00`)
@@ -75,10 +76,11 @@ async function healthData(fromKey, toKey) {
     .limit(20000).lean()
   const costs = await realCostMap(orders.flatMap((o) => (o.items || []).map((i) => i.product)).filter(Boolean))
 
-  const [conv, viewers, unfinished] = await Promise.all([
+  const [conv, viewers, unfinished, money] = await Promise.all([
     conversionData(fromKey, toKey), // THE conversion rate (utils/conversion.js): delivered orders of every source ÷ unique visitors
     uniqueVisitors({ day: { $gte: fromKey, $lte: toKey }, 'products.0': { $exists: true } }),
     Lead.countDocuments({ status: { $in: ['new', 'contacted'] }, updatedAt: { $gte: from, $lt: end } }),
+    profitReport({ from: fromKey, to: toKey, all }),
   ])
 
   const visitors = conv.visitors
@@ -138,7 +140,9 @@ async function healthData(fromKey, toKey) {
     // manualOrders / recoveredOrders = DELIVERED (counted in the conversion rate)
     funnel: { visitors, viewers, websiteOrders, websiteDelivered, manualOrders: conv.breakdown.manual, recoveredOrders: conv.breakdown.recovered, unfinished },
     conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, all: conv.all, breakdown: conv.breakdown, notDelivered: conv.notDeliveredAll, name: conv.name, label: conv.label },
-    pipeline: summarize(orders, costs),
+    // Round 17: the profit of the card is the Reports profit of the same days (whole batches bought in the range,
+    // all ad spend, delivery costs), so it matches every other page. The campaign / area rows keep their margin.
+    pipeline: { ...summarize(orders, costs), profit: money.totals.net },
     aov,
     avgDeliveryHours,
     returning: { customers: phones.length, returning: earlier.length, rate: pct(earlier.length, phones.length) },
@@ -154,8 +158,8 @@ async function healthData(fromKey, toKey) {
 // from / to / compare (Part 1, strict) or the old days=N (7 to 180)
 router.get('/', protect, asyncHandler(async (req, res) => {
   const r = parseRange(req.query, { fallback: lastDays(req.query.days, 30, 180, 7) })
-  const key = `health:${r.from}:${r.to}:${qTodayKey()}`
-  const current = await cached(key, () => healthData(r.from, r.to))
+  const key = `health:${r.from}:${r.to}:${r.all ? 1 : 0}:${qTodayKey()}`
+  const current = await cached(key, () => healthData(r.from, r.to, r.all))
   const previous = r.prev ? await cached(`health:${r.prev.from}:${r.prev.to}:${qTodayKey()}`, () => healthData(r.prev.from, r.prev.to)) : null
   res.json({ ...current, range: rangeInfo(r, 'by order date (orders placed in the range and what happened to them)'), previous })
 }))

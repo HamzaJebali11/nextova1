@@ -5,6 +5,7 @@ import ChartsPanel from './ChartsPanel'
 import BatchSection from './BatchSection'
 import BreakEvenWidget from './BreakEvenWidget'
 import GoalCard from './GoalCard'
+import NextActionsWidget from './NextActionsWidget'
 import {
   FixedPeriods, HowProfit, KpiRow, LowStock, OrdersChart, ProductProfit, RecentOrders, RevenueChart, RevenueSplit,
 } from './OverviewWidgets'
@@ -12,7 +13,7 @@ import { T } from '../lib/motion'
 
 // ONE renderer for the Dashboard and the Analytics page (Round 16). ctx = { r: the date range, o: useOverview(...) }.
 // half = takes one column of two on a wide screen; the others take the whole row.
-const HALF = new Set(['revenueChart', 'ordersChart', 'productProfit', 'revenueSplit', 'recentOrders', 'lowStock'])
+const HALF = new Set(['revenueChart', 'ordersChart', 'productProfit', 'revenueSplit', 'recentOrders', 'lowStock', 'nextActions'])
 
 export function Widget({ id, ctx: { r, o } }) {
   switch (id) {
@@ -29,6 +30,7 @@ export function Widget({ id, ctx: { r, o } }) {
     case 'moreCharts': return <ChartsPanel range={r} />
     case 'batchProfit': return <BatchSection />
     case 'breakEven': return <BreakEvenWidget />
+    case 'nextActions': return <NextActionsWidget />
     case 'recentOrders': return <RecentOrders />
     case 'lowStock': return <LowStock />
     default: return null

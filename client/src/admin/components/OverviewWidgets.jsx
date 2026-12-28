@@ -47,7 +47,8 @@ export function KpiRow({ o }) {
     <Dim o={o}>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" data-kpis>
         <Kpi hero title="Revenue (delivered)" value={cur.revenue} now={cur.revenue} before={prev.revenue} prevLabel={prevLabel} spark={spark('revenue')} sparkColor={C.revenue} />
-        <Kpi title="Profit" value={cur.profit} now={cur.profit} before={prev.profit} prevLabel={prevLabel} negative={cur.profit < 0} spark={spark('profit')} sparkColor={C.profit} />
+        <Kpi title="Profit" value={cur.profit} now={cur.profit} before={prev.profit} prevLabel={prevLabel} negative={cur.profit < 0} spark={spark('profit')} sparkColor={C.profit}
+          note={cur.purchases > 0 ? 'Includes the full cost of stock bought in this period' : ''} />
         <Kpi title="Orders placed" value={cur.placed} format={(v) => Math.round(v).toLocaleString('en-US')} now={cur.placed} before={prev.placed} prevLabel={prevLabel} spark={spark('placed')} sparkColor={C.orders} />
         <Kpi title="Margin" value={margin(cur)} format={(v) => `${Math.round(v * 10) / 10}%`} now={margin(cur)} before={cmp ? margin(prev) : undefined} prevLabel={prevLabel} />
       </div>
@@ -129,8 +130,8 @@ export function ProductProfit({ o }) {
     <Dim o={o}>
       <ChartCard
         title="Profit per product"
-        hint="Delivered in the range: revenue − units × real cost per unit (base cost + product ads)."
-        columns={[['name', 'Product'], ['units', 'Units'], ['revenue', 'Revenue', money], ['cogs', 'Base cost', money], ['adCost', 'Ads in cost', money], ['profit', 'Profit', money]]}
+        hint="Delivered revenue in the range − base cost of stock bought in the range (the whole batch) − ad spend in the range. The same as Reports."
+        columns={[['name', 'Product'], ['units', 'Units'], ['revenue', 'Revenue', money], ['cogs', 'Base cost (stock bought)', money], ['adCost', 'Ad spend', money], ['profit', 'Profit', money]]}
         rows={products}
         height={products.length ? 'h-64 md:h-72' : 'h-24'}
       >
@@ -162,9 +163,9 @@ export function RevenueSplit({ o }) {
     <Dim o={o}>
       <ChartCard
         title="Where your revenue goes"
-        hint="Base cost + product ads + shipping + general ads + profit = revenue."
-        legend={[['cogs', 'Base cost', C.cogs], ['adCost', 'Product ads', C.adCost], ['shipping', 'Shipping', C.shipping], ['ads', 'General ads', C.ads], ['profit', 'Profit (white, blue outline)', C.revenue, 'outline']]}
-        columns={[['full', 'Date'], ['cogs', 'Base cost', money], ['adCost', 'Product ads', money], ['shipping', 'Shipping', money], ['ads', 'General ads', money], ['profit', 'Profit', money]]}
+        hint="Base cost of stock bought + shipping + ad spend + profit = revenue."
+        legend={[['cogs', 'Base cost (stock bought)', C.cogs], ['shipping', 'Shipping', C.shipping], ['ads', 'Ad spend', C.ads], ['profit', 'Profit (white, blue outline)', C.revenue, 'outline']]}
+        columns={[['full', 'Date'], ['cogs', 'Base cost (stock bought)', money], ['shipping', 'Shipping', money], ['ads', 'Ad spend', money], ['profit', 'Profit', money]]}
         rows={rows}
       >
         {(hidden) => (<ResponsiveContainer width="100%" height="100%">
@@ -173,7 +174,7 @@ export function RevenueSplit({ o }) {
             <XAxis dataKey="name" {...axisProps} interval="preserveStartEnd" minTickGap={24} />
             <YAxis {...axisProps} axisLine={false} tickFormatter={compact} width={44} />
             <Tooltip content={<ChartTip />} cursor={{ fill: 'rgba(37,99,235,0.06)' }} />
-            {[['cogs', 'Base cost'], ['adCost', 'Product ads'], ['shipping', 'Shipping'], ['ads', 'General ads'], ['profit', 'Profit']].map(([key, name], i, all) => (
+            {[['cogs', 'Base cost (stock bought)'], ['shipping', 'Shipping'], ['ads', 'Ad spend'], ['profit', 'Profit']].map(([key, name], i, all) => (
               <Bar key={key} dataKey={key} name={name} stackId="a" hide={hidden.has(key)} fill={key === 'profit' ? '#FFFFFF' : C[key]} stroke={key === 'profit' ? C.revenue : '#FFFFFF'} strokeWidth={1}
                 radius={i === all.length - 1 ? [4, 4, 0, 0] : 0} maxBarSize={28} {...draw} />
             ))}
@@ -226,9 +227,9 @@ export function HowProfit() {
       <summary className="cursor-pointer font-semibold">How profit is calculated</summary>
       <ul className="mt-2 list-disc space-y-1 ps-5 text-gray-600">
         <li><b>Revenue</b> = total of DELIVERED orders only (including the delivery fee), on the day they were delivered. Orders not delivered yet are never revenue.</li>
-        <li><b>Real cost per unit</b> = base cost + (all ad spend linked to the product ÷ units purchased).</li>
-        <li><b>Profit</b> = revenue − units delivered × real cost per unit − shipping cost − general ads (ads not linked to a product, spread over their days).</li>
-        <li>Costs use <b>today&apos;s</b> values for every order, old ones too. Orders are never rewritten; a deleted product uses the cost saved on its orders.</li>
+        <li><b>Base cost</b> = unit cost × <b>units purchased</b> (the whole batch: a piece still in stock was already paid for), counted on the day the batch was bought. A period without a purchase has no base cost.</li>
+        <li><b>Profit</b> = revenue − base cost of stock bought in the period − delivery costs − all ad spend dated in the period. The same as Reports, Best periods and the Goal card.</li>
+        <li>Paid add-ons: their cost saved on the order, on the delivery day. Orders are never rewritten.</li>
       </ul>
     </details>
   )

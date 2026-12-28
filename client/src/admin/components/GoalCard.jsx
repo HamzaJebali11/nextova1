@@ -64,7 +64,7 @@ const T = {
     dialogTitle: { month: 'Goal for this month', year: 'Goal for this year' }, amount: 'Amount (QAR)', save: 'Save goal', cancel: 'Cancel', remove: 'Remove goal',
     alerts: 'Alerts', push: 'Phone push', pushHint: 'Only on devices with admin notifications on. Off by default.',
     errAmount: 'Enter a number above 0.', errMax: 'At most QAR 10,000,000.', retry: 'Retry', loadError: 'Could not load the goal.',
-    rule: 'Profit = delivered revenue − base cost of the delivered units − delivery costs − ad spend (the same as Best periods).',
+    rule: 'Profit = delivered revenue − base cost of stock bought in the period (unit cost × units purchased, on the purchase date) − delivery costs − ad spend (the same as Reports and Best periods).',
     goalTxt: (a) => `Goal ${a}`, loading: 'Loading the goal',
   },
   ar: {
@@ -89,7 +89,7 @@ const T = {
     dialogTitle: { month: 'هدف هذا الشهر', year: 'هدف هذه السنة' }, amount: 'المبلغ (ر.ق)', save: 'حفظ الهدف', cancel: 'إلغاء', remove: 'حذف الهدف',
     alerts: 'التنبيهات', push: 'إشعار على الهاتف', pushHint: 'فقط على الأجهزة التي فعّلت إشعارات لوحة التحكم. مطفأ افتراضيًا.',
     errAmount: 'أدخل رقمًا أكبر من 0.', errMax: 'الحد الأقصى 10,000,000 ر.ق.', retry: 'إعادة المحاولة', loadError: 'تعذّر تحميل الهدف.',
-    rule: 'الربح = إيرادات الطلبات المُسلَّمة − التكلفة الأساسية للقطع المُسلَّمة − تكاليف التوصيل − الإنفاق الإعلاني (مثل صفحة أفضل الفترات).',
+    rule: 'الربح = إيرادات الطلبات المُسلَّمة − التكلفة الأساسية للمخزون المشترى في الفترة (تكلفة القطعة × القطع المشتراة، بتاريخ الشراء) − تكاليف التوصيل − الإنفاق الإعلاني (مثل التقارير وأفضل الفترات).',
     goalTxt: (a) => `الهدف ${a}`, loading: 'جارٍ تحميل الهدف',
   },
 }

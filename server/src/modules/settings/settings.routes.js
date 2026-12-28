@@ -4,6 +4,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js'
 import { cleanPixelId, pixelIdProblem } from '../../utils/pixelId.js'
 import { httpError } from '../../utils/httpError.js'
 import { protect, ownerOnly } from '../../middleware/auth.js'
+import { DEFAULT_RULES, RULES, parseRules, rulesOf } from '../../utils/scorecard.js'
 
 const router = Router()
 
@@ -50,8 +51,22 @@ router.get('/admin', protect, asyncHandler(async (req, res) => {
   res.json(await getSettings())
 }))
 
+// Product scorecard rules (Round 18): read with their defaults and limits; saved only here, validated (utils/scorecard.js)
+const rulesOut = (s) => ({ rules: rulesOf(s?.scorecardRules), defaults: DEFAULT_RULES, limits: Object.fromEntries(Object.entries(RULES).map(([k, v]) => [k, { min: v.min, max: v.max, int: v.int }])) })
+router.get('/scorecard-rules', protect, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  res.json(rulesOut(await Settings.findOne({ key: 'main' }).select('scorecardRules').lean()))
+}))
+router.put('/scorecard-rules', protect, ownerOnly, asyncHandler(async (req, res) => {
+  const rules = parseRules(req.body)
+  const s = await Settings.findOneAndUpdate({ key: 'main' }, { $set: { scorecardRules: rules } },
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true, projection: { scorecardRules: 1 } }).lean()
+  res.json(rulesOut(s))
+}))
+
 router.put('/', protect, ownerOnly, asyncHandler(async (req, res) => {
-  const { key, _id, ...update } = req.body
+  // scorecardRules: saved only by PUT /scorecard-rules (the page sends the whole settings it loaded: never overwrite them)
+  const { key, _id, scorecardRules, ...update } = req.body
   // Meta Pixel ID: cleaned (spaces, invisible marks, "Pixel ID:" label, pasted base code), digits only, 8 to 20
   if ('pixelId' in update) {
     const id = cleanPixelId(update.pixelId)

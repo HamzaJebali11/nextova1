@@ -36,6 +36,8 @@ export const WIDGETS = [
   { id: 'moreCharts', on: false, section: 'sales', en: 'More charts', ar: 'مخططات أخرى', desc: { en: 'Status, funnel, waterfall, campaigns, ROAS, hours, zones, visitors.', ar: 'الحالات، القمع، الشلال، الحملات، العائد، الساعات، المناطق، الزوار.' } },
   { id: 'batchProfit', on: false, section: 'products', en: 'Batch profit (all time)', ar: 'ربح الدفعة (كل الوقت)', desc: { en: 'Full cost and profit of each product batch.', ar: 'التكلفة الكاملة وربح كل دفعة منتج.' } },
   { id: 'breakEven', on: false, section: 'products', en: 'Batches to break even', ar: 'دفعات لم تسترد تكلفتها', desc: { en: 'Products still to sell to cover their cost, closest first.', ar: 'منتجات يجب بيعها لتغطية تكلفتها، الأقرب أولاً.' } },
+  // Round 18: the Product scorecard counts (to stop / restock / scale / still testing); each line opens the scorecard filtered
+  { id: 'nextActions', on: false, section: 'products', en: 'Next actions', ar: 'الخطوات التالية', desc: { en: 'Products to stop, restock, scale or keep testing (Product scorecard).', ar: 'منتجات لإيقافها أو إعادة تخزينها أو توسيعها أو متابعة اختبارها (تقييم المنتجات).' } },
   { id: 'recentOrders', on: false, section: 'lists', en: 'Recent orders', ar: 'أحدث الطلبات', desc: { en: 'The last 5 orders.', ar: 'آخر 5 طلبات.' } },
   { id: 'lowStock', on: false, section: 'lists', en: 'Low stock', ar: 'مخزون منخفض', desc: { en: 'Products running out.', ar: 'منتجات على وشك النفاد.' } },
 ]

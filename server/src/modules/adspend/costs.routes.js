@@ -18,7 +18,7 @@ import Product from '../products/product.model.js'
 import AuditLog from '../system/audit.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { httpError } from '../../utils/httpError.js'
-import { batchReport } from '../../utils/batch.js'
+import { batchReport, purchaseDayOf } from '../../utils/batch.js'
 import { profitReport } from '../../utils/reportData.js'
 import { parseRange, rangeInfo, qToday, qDayOf, addDays, daysIn, isDayKey, startOf } from '../../utils/dateRange.js'
 import { clearChartsCache } from '../analytics/charts.js'
@@ -75,7 +75,7 @@ const changed = () => clearChartsCache()
 
 async function productOf(pid) {
   if (!isId(pid) || !mongoose.isValidObjectId(pid)) throw bad('Invalid product')
-  const p = await Product.findById(pid).select('+costPrice +unitsPurchased +batchPurchasedOn name images price stock soldCount isActive lifecycle bundleOnly').lean()
+  const p = await Product.findById(pid).select('+costPrice +unitsPurchased +batchPurchasedOn name images price stock soldCount isActive lifecycle bundleOnly createdAt').lean()
   if (!p) throw httpError(404, 'Product not found')
   return p
 }
@@ -109,11 +109,13 @@ async function periodOf(pid, from, to) {
     return { from: f, to: t }
   }
   const oid = new mongoose.Types.ObjectId(pid)
-  const [o, a] = await Promise.all([
+  const [o, a, pr] = await Promise.all([
     Order.findOne({ 'items.product': oid }, { createdAt: 1 }).sort({ createdAt: 1 }).lean(),
     AdSpend.findOne({ product: oid }, { startDate: 1 }).sort({ startDate: 1 }).lean(),
+    Product.findById(oid).select('+batchPurchasedOn createdAt').lean(),
   ])
-  const firsts = [o && qDayOf(o.createdAt), a && qDayOf(a.startDate)].filter(Boolean).sort()
+  // All time starts at the first order, ad entry or the batch purchase (its base cost belongs to that day)
+  const firsts = [o && qDayOf(o.createdAt), a && qDayOf(a.startDate), pr && purchaseDayOf(pr)].filter(Boolean).sort()
   const today = qToday()
   return { from: firsts[0] && firsts[0] < today ? firsts[0] : today, to: today }
 }
@@ -130,13 +132,13 @@ router.get('/', asyncHandler(async (req, res) => {
   const showDeleted = req.query.deleted === '1'
   const [batch, report, entries, trash, log] = await Promise.all([
     batchReport([pid]),
-    profitReport({ from: r.from, to: r.to }),
+    profitReport({ from: r.from, to: r.to, all }),
     AdSpend.find({ product: oid }).sort({ startDate: -1, _id: -1 }).limit(1000).lean(),
     showDeleted ? AdSpendTrash.find({ product: oid, restoredAt: null, deletedAt: { $gte: new Date(Date.now() - TRASH_DAYS * DAY) } }).sort({ deletedAt: -1 }).limit(200).lean() : [],
     AuditLog.find({ product: oid, action: { $in: ['cost.purchase', 'adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'adspend.manualTotal'] } }).sort({ at: -1 }).limit(100).lean(),
   ])
   const b = batch.rows[0]
-  const row = report.products.find((x) => x.id === pid) || { units: 0, revenue: 0, baseCost: 0, adSpend: 0, deliveredOrders: 0, profit: 0 }
+  const row = report.products.find((x) => x.id === pid) || { units: 0, revenue: 0, baseCost: 0, batchCost: 0, addonCost: 0, adSpend: 0, deliveredOrders: 0, profit: 0, hasPurchase: false }
   const fullCost = r2(row.baseCost + row.adSpend)
   // the base corrections are summed with the ad spend by the cost functions: shown apart here
   const baseAdj = r2(entries.filter((a) => a.source === 'manual-total' && a.costType === 'base').reduce((s, a) => s + (a.amount || 0), 0))
@@ -145,13 +147,18 @@ router.get('/', asyncHandler(async (req, res) => {
     product: { id: pid, name: p.name?.en || '', nameAr: p.name?.ar || '', image: p.images?.[0]?.url || '', price: p.price, stock: p.stock || 0, active: p.isActive !== false },
     purchase: { unitCost: r2(Number(p.costPrice) || 0), units: Number(p.unitsPurchased) || 0, unitsIsDefault: b.unitsPurchasedIsDefault, effectiveUnits: b.unitsPurchased, purchasedOn: p.batchPurchasedOn || '', baseCost: b.baseCostTotal, estimated: b.estimated },
     batch: { ...b, baseAdjustments: baseAdj, adsOnly: r2(b.adSpendTotal - baseAdj), baseWithAdjustments: r2(b.baseCostTotal + baseAdj) },
-    // Reports' numbers for this product in the range (delivered pieces at their saved base cost + the range's ads)
+    // Reports' numbers for this product in the range (Round 17): base cost = the WHOLE batch (unit cost x units
+    // purchased) when it was bought in the range, else 0; + delivered add-on costs; + the range's ads
     summary: {
       unitsPurchased: b.unitsPurchased, unitsDelivered: row.units, deliveredOrders: row.deliveredOrders,
-      baseCost: row.baseCost, adSpend: row.adSpend, fullCost, revenue: row.revenue, profit: row.profit,
+      baseCost: row.baseCost, batchCost: row.batchCost, addonCost: row.addonCost, batchInRange: !!row.hasPurchase,
+      purchasedOn: purchaseDayOf(p), purchasedOnSet: isDayKey(p.batchPurchasedOn),
+      // information only (never taken off the profit): what is still on the shelf, at the unit cost
+      stockLeft: Number(p.stock) || 0, stockValue: r2((Number(p.stock) || 0) * (Number(p.costPrice) || 0)),
+      adSpend: row.adSpend, fullCost, revenue: row.revenue, profit: row.profit,
       costPerPiece: row.units ? r2(fullCost / row.units) : null, adPerOrder: row.deliveredOrders ? r2(row.adSpend / row.deliveredOrders) : null,
     },
-    range: { ...rangeInfo(r, 'revenue and base cost by delivery date, ad spend by entry date'), all, firstDay: def.from },
+    range: { ...rangeInfo(r, 'revenue by delivery date, stock by purchase date, ad spend by entry date'), all, firstDay: def.from },
     entries: entries.map(entryOut),
     deleted: trash.map((t) => ({ ...entryOut(t.entry), trashId: String(t._id), deletedAt: t.deletedAt, deletedBy: t.by || '', restoreUntil: new Date(new Date(t.deletedAt).getTime() + TRASH_DAYS * DAY) })),
     log: log.map((l) => ({ id: String(l._id), action: l.action, by: l.by || '', at: l.at, details: l.details || {} })),

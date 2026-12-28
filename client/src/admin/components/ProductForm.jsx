@@ -20,6 +20,8 @@ import ProductAddons from './ProductAddons'
 import PiecesByVariant from './PiecesByVariant'
 import { SPRING } from '../lib/motion'
 import { addonsToForm, addonsPayload, addonsError } from './addonsForm'
+import { forgetBatch } from '../lib/useBatch'
+import { forgetFirstDays } from '../useDateRange'
 
 const blank = {
   name: { en: '', ar: '' },
@@ -352,6 +354,7 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
       if (product) await api(`/products/${product._id}`, { method: 'PUT', body: payload })
       else await api('/products', { method: 'POST', body: payload })
       toast('Product saved')
+      forgetBatch(); forgetFirstDays() // the cost / units purchased / purchase date may have changed (Round 17)
       onSaved()
     } catch (err) {
       setError(err.message)

@@ -42,10 +42,10 @@ export function reportEmailHtml(r, settings = {}) {
     <table style="width:100%;border-collapse:collapse;font-size:14px">
       <tr style="color:#777;text-align:left"><th style="padding:6px 8px"></th><th style="padding:6px 8px;text-align:right">This period</th><th style="padding:6px 8px;text-align:right">Previous</th><th style="padding:6px 8px;text-align:right">Change</th></tr>
       ${line('Orders placed', 'placed', false)}${line('Delivered', 'delivered', false)}${line('Failed', 'failed', false)}
-      ${line('Revenue (delivered)', 'revenue')}${line('Base cost of delivered units', 'baseCost')}${line('Delivery costs', 'deliveryCost')}
+      ${line('Revenue (delivered)', 'revenue')}${line('Base cost of stock bought in the period', 'baseCost')}${line('Delivery costs', 'deliveryCost')}
       ${line('Ad spend', 'adSpend')}${line('Net profit', 'net')}
     </table>
-    <p style="font-size:12px;color:#777">Net profit = revenue of delivered orders - base cost of the delivered units - delivery costs - ad spend of the period.</p>
+    <p style="font-size:12px;color:#777">Net profit = revenue of delivered orders - base cost of the stock bought in the period (unit cost x units purchased, on the purchase date) - delivery costs - ad spend of the period.</p>
     ${convHtml(r.conversion)}
     ${products ? `<h3 style="margin:18px 0 6px">Products</h3><table style="width:100%;border-collapse:collapse;font-size:13px">
       <tr style="color:#777;text-align:left"><th style="padding:4px 8px">Product</th><th style="padding:4px 8px;text-align:right">Units</th><th style="padding:4px 8px;text-align:right">Profit</th><th style="padding:4px 8px;text-align:right">Failed</th></tr>${products}</table>` : ''}

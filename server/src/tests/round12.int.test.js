@@ -411,7 +411,10 @@ test('areas: older orders (no area) open as before; Orders filter + sort; delive
   assert.ok(got.includes(ids.oLusail) && got.includes(ids.oOther) && !got.includes(ids.oMans))
   got = await keysOf('area=none')
   assert.ok(got.includes(ids.oOld) && !got.includes(ids.oMans))
-  for (const qs of ['area=atlantis', 'area=al-mansoura,atlantis', 'area=', 'area=lusail&area=other', `area=${'a,'.repeat(2100)}`]) {
+  // Round 16 (one shared multi-select rule for every filter): repeated params = the comma form, an empty value = no filter
+  assert.deepEqual((await keysOf('area=lusail&area=other')).sort(), (await keysOf('area=lusail,other')).sort())
+  assert.equal((await http('GET', '/orders?area=')).status, 200)
+  for (const qs of ['area=atlantis', 'area=al-mansoura,atlantis', 'area=lusail&area=atlantis', `area=${'a,'.repeat(2100)}`]) {
     assert.equal((await http('GET', `/orders?${qs}`)).status, 400, qs)
     assert.equal((await http('GET', `/exports/orders.xlsx?${qs}`, undefined, { raw: true })).status, 400, `export ${qs}`)
   }

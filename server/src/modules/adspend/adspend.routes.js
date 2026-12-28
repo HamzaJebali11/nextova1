@@ -1,15 +1,12 @@
 import { Router } from 'express'
 import mongoose from 'mongoose'
 import AdSpend from './adspend.model.js'
-import Order from '../orders/order.model.js'
-import Product from '../products/product.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { httpError } from '../../utils/httpError.js'
 import { protect } from '../../middleware/auth.js'
-import { realCostMap, lineCost } from '../../utils/realCost.js'
-import { lineAddonsCost, lineAddonsTotal } from '../../utils/addons.js'
-import { parseRange, rangeInfo, startOf, lastDays } from '../../utils/dateRange.js'
-import { archivedLabels } from '../../utils/visibility.js'
+import { realCostMap } from '../../utils/realCost.js'
+import { profitReport } from '../../utils/reportData.js'
+import { parseRange, rangeInfo, lastDays } from '../../utils/dateRange.js'
 import { z } from 'zod'
 import rateLimit from 'express-rate-limit'
 import { weeklyState, weekRows, saveWeek, snooze, searchProducts, MAX_ROWS } from './weekly.js'
@@ -20,11 +17,6 @@ import { clearChartsCache } from '../analytics/charts.js'
 const router = Router()
 router.use(protect)
 
-const OFFSET = 3 * 60 * 60 * 1000 // Qatar is UTC+3
-const DAY = 24 * 60 * 60 * 1000
-const keyToMs = (k) => Date.parse(`${k}T00:00:00Z`)
-const msToKey = (ms) => new Date(ms).toISOString().slice(0, 10)
-const addDays = (k, n) => msToKey(keyToMs(k) + n * DAY)
 const r2 = (n) => Math.round(n * 100) / 100
 
 // ---------------------------------------------------------------- WEEKLY REMINDER (modules/adspend/weekly.js)
@@ -75,107 +67,44 @@ router.get('/', asyncHandler(async (req, res) => {
 // Part 1: from / to / compare (strict), or the old days=N (the last N days)
 router.get('/by-product', asyncHandler(async (req, res) => {
   const r = parseRange(req.query, { fallback: lastDays(req.query.days) })
-  const [cur, prev] = await Promise.all([byProduct(r.from, r.to), r.prev ? byProduct(r.prev.from, r.prev.to) : null])
-  res.json({ days: r.days, ...cur, range: rangeInfo(r, 'ad spend by ad entry date, units and revenue by order date (orders placed in the range, delivered)'), previous: prev })
+  const [cur, prev] = await Promise.all([byProduct(r.from, r.to, r.all), r.prev ? byProduct(r.prev.from, r.prev.to) : null])
+  res.json({ days: r.days, ...cur, range: rangeInfo(r, 'ad spend by ad entry date, revenue by delivery date, stock cost by purchase date'), previous: prev })
 }))
 
-async function byProduct(from, today) {
-  const end = startOf(addDays(today, 1))
-
-  // each ad entry is spread evenly over the days it covers
-  const entries = await AdSpend.find().lean()
-  const spend = {}
-  let unassigned = 0
-  for (const a of entries) {
-    const start = msToKey(new Date(a.startDate).getTime() + OFFSET)
-    const per = a.amount / a.days
-    for (let i = 0; i < a.days; i++) {
-      const k = addDays(start, i)
-      if (k < from || k > today) continue
-      if (a.product) spend[String(a.product)] = (spend[String(a.product)] || 0) + per
-      else unassigned += per
-    }
-  }
-
-  // paid units DELIVERED from orders placed in the period (revenue = delivered orders only; free gifts not counted)
-  const sales = await Order.aggregate([
-    { $match: { createdAt: { $gte: startOf(from), $lt: end }, status: 'delivered' } },
-    { $unwind: '$items' },
-    { $match: { 'items.price': { $gt: 0 } } },
-    {
-      $group: {
-        _id: { p: '$items.product', v: '$items.variantName' },
-        units: { $sum: '$items.qty' },
-        revenue: { $sum: { $multiply: ['$items.price', '$items.qty'] } },
-        cogs: { $sum: { $multiply: [{ $ifNull: ['$items.cost', 0] }, '$items.qty'] } },
-        orderIds: { $addToSet: '$_id' },
-      },
-    },
-  ])
-
-  // paid add-ons sold with each product in the period: their price and saved cost (ads are never spread on them)
-  const extras = await Order.aggregate([
-    { $match: { createdAt: { $gte: startOf(from), $lt: end }, status: 'delivered', 'items.addons.0': { $exists: true } } },
-    { $unwind: '$items' },
-    { $unwind: '$items.addons' },
-    { $group: { _id: '$items.product', revenue: { $sum: { $multiply: ['$items.addons.price', '$items.addons.qty'] } }, cost: { $sum: { $multiply: [{ $ifNull: ['$items.addons.cost', 0] }, '$items.addons.qty'] } } } },
-  ])
-  const extraOf = Object.fromEntries(extras.map((x) => [String(x._id), x]))
-
-  // one row per product (its variants together); the cost of each variant is kept apart so variants with their
-  // own cost per unit are costed with it (products without variant costs: the same numbers as before)
-  const byProduct = {}
-  for (const s of sales) {
-    const id = String(s._id.p)
-    const b = (byProduct[id] ||= { units: 0, revenue: 0, cogs: 0, orderIds: new Set(), parts: [] })
-    b.units += s.units
-    b.revenue += s.revenue
-    b.cogs += s.cogs
-    for (const o of s.orderIds) b.orderIds.add(String(o))
-    b.parts.push({ variantName: s._id.v, units: s.units, cogs: s.cogs })
-  }
-  const ids = [...new Set([...Object.keys(spend), ...Object.keys(byProduct)])].filter((id) => mongoose.isValidObjectId(id))
-  const [names, costs] = await Promise.all([
-    Product.find({ _id: { $in: ids } }).select('name lifecycle').lean().then(archivedLabels),
-    realCostMap(ids),
-  ])
-  const nameOf = Object.fromEntries(names.map((p) => [String(p._id), p.name?.en]))
-
-  const rows = ids.map((id) => {
-    const s = byProduct[id]
-    const ad = spend[id] || 0
-    const units = s?.units || 0
-    const orders = s?.orderIds?.size || 0
-    const revenue = (s?.revenue || 0) + (extraOf[id]?.revenue || 0) // + paid add-ons
-    const c = costs.get(id) // today's real cost (deleted product: the cost saved on its orders)
-    const realCost = c ? c.realCost : units ? (s?.cogs || 0) / units : 0
-    // ads are inside the real cost, so they are not taken off again
-    const hasOwn = s && c && Object.keys(c.variantCosts || {}).length > 0
-    const cost = hasOwn
-      ? s.parts.reduce((sum, x) => sum + lineCost({ product: id, variantName: x.variantName, cost: x.units ? x.cogs / x.units : 0 }, costs) * x.units, 0)
-      : realCost * units
-    const profit = revenue - cost - (extraOf[id]?.cost || 0)
+// Round 17: the money of each row is the Reports product row of the same days (utils/reportData.js profitReport), so
+// this table, Reports, Product costs, Insights and the Dashboard show the same profit:
+//   revenue = delivered orders (by delivery date), base cost = the whole batch when it was bought in the range
+//   (unit cost x units purchased, on the purchase date), ad spend = entries dated in the range.
+// Before Round 17: revenue of orders PLACED in the range, profit = revenue - real cost per unit x pieces delivered.
+// The real cost per unit columns (base + all-time ads / units purchased) stay as information.
+async function byProduct(from, today, all = false) {
+  const report = await profitReport({ from, to: today, all })
+  const list = report.products.filter((p) => p.id !== 'deleted' && mongoose.isValidObjectId(p.id) && (p.units > 0 || p.adSpend > 0 || p.batchCost > 0))
+  const costs = await realCostMap(list.map((p) => p.id))
+  const rows = list.map((p) => {
+    const c = costs.get(p.id)
     return {
-      id,
-      name: nameOf[id] || 'Deleted product',
-      spend: r2(ad),                          // ad spend in the chosen period
+      id: p.id,
+      name: p.name || 'Deleted product',
+      spend: p.adSpend,                        // ad spend in the chosen period
       adSpendTotal: c ? c.adSpendTotal : null, // all-time ad spend used for the real cost
       unitsPurchased: c ? c.unitsPurchased : null,
       unitsPurchasedIsDefault: c ? c.unitsPurchasedIsDefault : null,
-      baseCost: c ? c.baseCost : null,
+      baseCost: c ? c.baseCost : null,         // unit cost (information)
       adPerUnit: c ? c.adPerUnit : null,
-      realCost: r2(realCost),
+      realCost: c ? c.realCost : 0,
       needsUnits: c ? c.needsUnits : false,
-      units,
-      orders,
-      revenue: r2(revenue),
-      adPerOrder: orders ? r2(ad / orders) : null,
-      profit: r2(profit),
-      profitPerUnit: units ? r2(profit / units) : null,
+      units: p.units,
+      orders: p.deliveredOrders,
+      revenue: p.revenue,
+      batchCost: p.batchCost,                  // base cost of a batch bought in the period (whole batch)
+      hasPurchase: p.hasPurchase,
+      adPerOrder: p.deliveredOrders ? r2(p.adSpend / p.deliveredOrders) : null,
+      profit: p.profit,
+      profitPerUnit: p.units ? r2(p.profit / p.units) : null,
     }
   }).sort((a, b) => b.spend - a.spend || b.revenue - a.revenue)
-
-  return { rows, unassigned: r2(unassigned) }
+  return { rows, unassigned: report.totals.adUnassigned }
 }
 
 router.post('/', asyncHandler(async (req, res) => {

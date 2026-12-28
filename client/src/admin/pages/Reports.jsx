@@ -32,10 +32,11 @@ function Change({ v, goodWhenUp = true, prev, on }) {
   return <span className={`text-xs font-semibold ${good === null ? 'text-gray-500' : good ? 'text-[#047857]' : 'text-red-700'}`} data-delta={good === null ? 'no change' : good ? 'better' : 'worse'}>{arrow} {pctTxt(v)} <span className="font-normal text-gray-500">vs {prev}</span></span>
 }
 
-function Kpi({ label, value, change, goodWhenUp, strong, prev, on }) {
+function Kpi({ label, value, change, goodWhenUp, strong, prev, on, note = '' }) {
   return (
     <div className={`nx-card ${strong ? 'nx-card-hero' : ''}`} data-hero={strong || undefined}>
-      <div className="text-xs text-gray-500">{label}</div>
+      <div className="text-xs text-gray-500" title={note || undefined}>{label}</div>
+      {note && <div className="text-[11px] leading-snug opacity-80" data-kpi-note>{note}</div>}
       <div className={`mt-0.5 text-xl font-extrabold ${strong && typeof value === 'string' && value.includes('-') ? 'text-red-700' : ''}`}>{value}</div>
       <Change v={change} goodWhenUp={goodWhenUp} prev={prev} on={on} />
     </div>
@@ -178,17 +179,18 @@ function ProfitTab({ r }) {
             <Kpi label="Failed" value={T.failed} change={C.failed} on={on} prev={pv('failed')} goodWhenUp={false} />
             <Kpi label="Delivery rate" value={T.deliveryRate === null ? '–' : `${T.deliveryRate}%`} change={C.deliveryRate} on={on} prev={on ? (P.deliveryRate === null ? '–' : `${P.deliveryRate}%`) : ''} />
             <Kpi label="Revenue (delivered orders only)" value={money(T.revenue)} change={C.revenue} on={on} prev={pv('revenue', money)} />
-            <Kpi label="Base cost of delivered units" value={money(T.baseCost)} change={C.baseCost} on={on} prev={pv('baseCost', money)} goodWhenUp={false} />
+            <Kpi label="Base cost of stock bought" value={money(T.baseCost)} change={C.baseCost} on={on} prev={pv('baseCost', money)} goodWhenUp={false} />
             <Kpi label="Delivery costs" value={money(T.deliveryCost)} change={C.deliveryCost} on={on} prev={pv('deliveryCost', money)} goodWhenUp={false} />
             <Kpi label="Ad spend" value={money(T.adSpend)} change={C.adSpend} on={on} prev={pv('adSpend', money)} goodWhenUp={false} />
           </div>
           <div className="mt-3 grid gap-4 md:grid-cols-[1fr_2fr]">
-            <Kpi label="Net profit" value={money(T.net)} change={C.net} on={on} prev={pv('net', money)} strong />
+            <Kpi label="Net profit" value={money(T.net)} change={C.net} on={on} prev={pv('net', money)} strong
+              note={T.purchases > 0 ? 'Includes the full cost of stock bought in this period' : ''} />
             <div className="flex gap-2 rounded-2xl border bg-gray-50 p-4 text-xs text-gray-600">
               <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
               <p>
-                <b>Net profit = revenue of delivered orders − base cost of the delivered units − delivery costs − ad spend.</b>{' '}
-                Revenue is the order total (delivery fee charged to the customer included). Base cost = the cost saved on each order line (the product's base cost when it was ordered; the current base cost if none was saved), never the cost with ads spread.
+                <b>Net profit = revenue of delivered orders − base cost of the stock bought in the period − delivery costs − ad spend.</b>{' '}
+                Revenue is the order total (delivery fee charged to the customer included). Base cost = unit cost × units PURCHASED of each batch bought in these days (on its purchase date; not filled in: the day the product was added), the whole batch: a piece still in stock was already paid for. A period without a purchase has no base cost. Paid add-ons: their cost saved on the order.
                 Delivery costs = {money(rep.settings.deliveryCostPerOrder)} per delivered order + {money(rep.settings.failedDeliveryCost)} per failed delivery (Settings › Reports). Ad spend = Ads &amp; costs entries for these days (an entry covering several days is spread by day).
                 This cash view differs from the product "real cost" (which spreads ads over all units): ads are counted once here, never twice.
               </p>
@@ -211,14 +213,14 @@ function ProfitTab({ r }) {
             <table className="w-full min-w-[60rem] text-sm">
               <thead><tr className="border-b text-xs text-gray-500">
                 <th className="p-3 text-start">Product</th><th className="p-3 text-end">Units delivered</th><th className="p-3 text-end">Revenue</th>
-                <th className="p-3 text-end">Base cost</th><th className="p-3 text-end">Ad spend</th><th className="p-3 text-end">Profit</th>{on && <th className="p-3 text-end">vs previous</th>}<th className="p-3 text-end">Failed rate</th>
+                <th className="p-3 text-end" title="The whole batch (unit cost × units purchased) when it was bought in these days, else 0">Base cost</th><th className="p-3 text-end">Ad spend</th><th className="p-3 text-end">Profit</th>{on && <th className="p-3 text-end">vs previous</th>}<th className="p-3 text-end">Failed rate</th>
                 <SortTh k="recovered" sort={sort} setSort={setSort} className="p-3 text-end" /><SortTh k="perPiece" sort={sort} setSort={setSort} className="p-3 text-end" />
               </tr></thead>
               <tbody className="divide-y">
                 {sortByTracker(rep.products, sort, trackers).map((p) => (
                   <tr key={p.id}>
                     <td className="p-3">{p.name}</td><td className="p-3 text-end">{p.units}</td><td className="p-3 text-end">{money(p.revenue)}</td>
-                    <td className="p-3 text-end">{money(p.baseCost)}</td><td className="p-3 text-end">{money(p.adSpend)}</td>
+                    <td className="p-3 text-end">{money(p.baseCost)}{p.hasPurchase && <div className="text-[11px] text-gray-500" title="Includes the full cost of stock bought in this period" data-bought-on>{p.batch.units} bought {p.batch.purchasedOn}</div>}</td><td className="p-3 text-end">{money(p.adSpend)}</td>
                     <td className={`p-3 text-end font-semibold ${p.profit < 0 ? 'text-red-700' : ''}`}>{money(p.profit)}</td>
                     {on && <td className="p-3 text-end text-xs text-gray-600">{prevProduct.has(p.id) ? `${money(prevProduct.get(p.id).profit)} (${pctTxt(pctOf(p.profit, prevProduct.get(p.id).profit))})` : 'n/a'}</td>}
                     <td className="p-3 text-end">{p.deliveredOrders + p.failedOrders ? `${p.failedRate}%` : '–'}</td>

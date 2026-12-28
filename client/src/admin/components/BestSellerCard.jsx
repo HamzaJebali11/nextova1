@@ -11,7 +11,7 @@ import { Signed } from './BatchInfo'
 const PERIODS = [['month', 'This month'], ['last', 'Last month'], ['30d', 'Last 30 days']]
 
 // BEST SELLER (Task 5c): most DELIVERED pieces in the period (Qatar time), tie broken by delivered revenue.
-// Profit on units sold = delivered revenue of the period - unit cost (real cost per unit, ads included) x units.
+// Profit = the Reports profit of the product in the period (whole batch when bought in the period, Round 17).
 // range (Part 1, optional): the page's date range (useDateRange); the card then follows it and hides its own buttons
 export default function BestSellerCard({ range = null }) {
   const [period, setPeriod] = useState('month')
@@ -37,9 +37,9 @@ export default function BestSellerCard({ range = null }) {
             <span id="nx-best-help" role="tooltip"
               className="pointer-events-none absolute start-0 top-full z-10 mt-1 hidden w-[min(18rem,calc(100vw-4rem))] nx-pop p-3 text-xs font-normal text-gray-700 shadow-lg group-focus-within:block group-hover:block">
               Pieces = units of DELIVERED orders in the period (a 2-pack counts 2). Ties: higher delivered revenue.
-              Profit on units sold = delivered revenue of the period − unit cost × units delivered (unit cost = real cost
-              per unit, product ads included). Add-ons are shown apart, not counted as pieces. The all-time batch profit is
-              on the product pages and in Products.
+              Profit = the product's profit in the period, as Reports: delivered revenue − base cost of stock bought in
+              the period (the whole batch, unit cost × units purchased) − its ad spend in the period. Add-ons are shown
+              apart, not counted as pieces. The all-time batch profit is on the product pages and in Products.
             </span>
           </span>
         </h2>
@@ -65,7 +65,7 @@ export default function BestSellerCard({ range = null }) {
               <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-3 [&_b]:whitespace-nowrap">
                 <div><div className="text-xs text-gray-500">Pieces sold</div><b className="text-lg"><CountUp value={top.units} /></b></div>
                 <div><div className="text-xs text-gray-500">Revenue (delivered)</div><b><CountUp value={top.revenue} format={money} /></b></div>
-                <div><div className="text-xs text-gray-500">Profit on units sold</div><b><Signed value={top.profit} /></b></div>
+                <div><div className="text-xs text-gray-500" title={top.boughtInPeriod ? 'Includes the full cost of stock bought in this period' : undefined}>Profit in the period</div><b><Signed value={top.profit} /></b></div>
               </div>
               {/* Part 2: the pieces split by the option saved on the orders ("Red 12, Blue 8") */}
               {top.variants?.length > 1 && <div className="mt-1 text-xs text-gray-600 [overflow-wrap:anywhere]" data-best-variants>{top.variants.map((v) => `${v.name} ${v.units}`).join(', ')}</div>}

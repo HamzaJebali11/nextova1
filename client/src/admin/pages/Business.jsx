@@ -65,7 +65,7 @@ function Table({ title, rows, overall }) {
                 <th className="text-end">Open</th>
                 <th className="text-end">Delivery rate</th>
                 <th className="text-end">Revenue (delivered)</th>
-                <th className="text-end" title="Delivered orders: total − units × real cost per unit − shipping">Profit</th>
+                <th className="text-end" title="Delivered orders: total − pieces × real cost per unit − shipping. A margin per order, not the profit (the profit counts the whole stock when it is bought: see the card above and Reports).">Margin</th>
               </tr>
             </thead>
             <tbody>
@@ -160,8 +160,8 @@ export default function Business() {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Card title="Orders placed" value={p.placed} hint="All sources" cmp={c(p.placed, 'placed')} />
             <Card title="Delivered" value={p.delivered} hint={money(p.revenue)} cmp={c(p.delivered, 'delivered')} />
-            <Card title="Profit on delivered orders" value={money(p.profit)} cmp={c(p.profit, 'profit', true, money)}
-              hint="Total − units × real cost per unit (base cost + product ads) − shipping. Before general ads." />
+            <Card title="Profit" value={money(p.profit)} cmp={c(p.profit, 'profit', true, money)}
+              hint="As Reports, same days: delivered revenue − base cost of stock bought in the period (whole batch) − delivery costs − ad spend." />
             <Card title="Returned or cancelled" value={p.returned + p.cancelled} hint={`${rate(p.failRate)} of finished orders`} cmp={P ? [p.returned + p.cancelled, P.returned + P.cancelled, false] : null} />
             <Card title="Still open" value={p.open} hint="New, confirmed, on the way" />
             <Card title="Delivery rate" value={rate(p.deliveryRate)} hint="Delivered out of all finished orders" cmp={c(p.deliveryRate, 'deliveryRate', true, (v) => `${v} pts`)} />

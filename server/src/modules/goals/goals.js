@@ -3,7 +3,7 @@
 // NUMBERS: re-use the Best periods function (utils/bestPeriods.js dailyFacts + sumDays), so a goal's revenue and
 // profit are exactly the Best periods / Reports numbers:
 //   revenue = total of DELIVERED orders, on their delivered day (Qatar time)
-//   profit  = delivered revenue - base cost of the delivered units - delivery costs (Settings) - ad spend of the days
+//   profit  = delivered revenue - base cost of the stock bought in the days (whole batches, on the purchase date) - delivery costs (Settings) - ad spend of the days
 // The database groups by Qatar day; months and years are sums of their days. Never a list of orders.
 //
 // AVERAGE RULE (one rule for both tabs): today / the current month is NOT counted in the average until it ends.
@@ -258,7 +258,7 @@ export async function goalSummary({ today = qToday() } = {}) {
       average: 'Today (this month) is not counted in the average until it ends: average = total of the full days (months) that ended / their number.',
       needed: 'Needed = (goal - total so far, today included) / days (months) left, today (this month) included.',
       forecast: 'Forecast = the first day (month) where the full days total + the average per day reaches the goal.',
-      profit: 'Profit = delivered revenue - base cost of the delivered units - delivery costs (Settings) - ad spend of the days. The same profit as Best periods and Reports.',
+      profit: 'Profit = delivered revenue - base cost of the stock bought in the days (unit cost x units purchased, on the purchase date) - delivery costs (Settings) - ad spend of the days. The same profit as Best periods and Reports.',
     },
   }
 }

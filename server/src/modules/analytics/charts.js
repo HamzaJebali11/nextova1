@@ -75,8 +75,8 @@ export async function bestSellers(period = 'month') {
 // Part 1: the best seller of any range (r from utils/dateRange.js parseRange). R.to / R.prevTo are the day AFTER the
 // range (the [from, to) form used by salesBy); without compare the previous numbers are not asked for (null).
 export async function bestSellersRange(r) {
-  return cached(`best:r:${r.from}:${r.to}:${r.compare}:${qToday()}`, async () => {
-    const R = { from: r.from, to: addDays(r.to, 1), prevFrom: r.prev?.from || null, prevTo: r.prev ? addDays(r.prev.to, 1) : null, label: rangeText(r.from, r.to, false), prevLabel: r.prev ? rangeText(r.prev.from, r.prev.to, false) : null }
+  return cached(`best:r:${r.from}:${r.to}:${r.compare}:${r.all ? 1 : 0}:${qToday()}`, async () => {
+    const R = { all: !!r.all, from: r.from, to: addDays(r.to, 1), prevFrom: r.prev?.from || null, prevTo: r.prev ? addDays(r.prev.to, 1) : null, label: rangeText(r.from, r.to, false), prevLabel: r.prev ? rangeText(r.prev.from, r.prev.to, false) : null }
     const out = await bestCore('range', R)
     return { ...out, range: { ...rangeInfo(r, 'delivered'), fullLabel: rangeInfo(r, 'delivered').label, label: R.label, prevLabel: R.prevLabel }, compare: r.compare }
   })
@@ -88,10 +88,13 @@ async function bestCore(p, R) {
     const totalRevenue = now.reduce((s, x) => s + x.revenue, 0)
     const top = now.sort((a, b) => b.units - a.units || b.revenue - a.revenue).slice(0, 3)
     const ids = top.map((x) => x._id)
-    const [products, batch] = await Promise.all([
+    const [products, batch, cash] = await Promise.all([
       Product.find({ _id: { $in: ids } }).select('name images slug lifecycle').lean().then(archivedLabels),
       ids.length ? batchReport(ids) : { rows: [] },
+      // Round 17: the profit of the period is the Reports one (base cost = batches bought in the period, whole)
+      ids.length ? profitReport({ from: R.from, to: addDays(R.to, -1), all: !!R.all }) : { products: [] },
     ])
+    const cashOf = new Map(cash.products.map((x) => [x.id, x]))
     const prevOf = new Map(before.map((x) => [String(x._id), x]))
     // Part 2: the delivered pieces of the top products split by the option SAVED on the order ("Red 12, Blue 8")
     const split = ids.length ? await Order.aggregate([
@@ -110,8 +113,10 @@ async function bestCore(p, R) {
       return {
         rank: i + 1, id, name: prod?.name || { en: 'Deleted product' }, image: prod?.images?.[0]?.url || '', slug: prod?.slug,
         units: x.units, revenue: r2(x.revenue), addonRevenue: r2(x.addonRevenue), unitCost, variants: variantsOf(id),
-        // profit on the units sold in the period = their revenue - unit cost x those units
-        profit: r2(x.revenue - unitCost * x.units),
+        // the product's profit in the period, as Reports: delivered revenue - base cost of a batch bought in the
+        // period (whole batch) - its ad spend in the period. Not unit cost x pieces sold (before Round 17).
+        profit: cashOf.get(id)?.profit ?? 0,
+        boughtInPeriod: !!cashOf.get(id)?.hasPurchase,
         share: totalRevenue ? Math.round((x.revenue / totalRevenue) * 1000) / 10 : 0,
         prevRevenue: r2(prev?.revenue || 0), prevUnits: prev?.units || 0,
         change: prev?.revenue ? Math.round(((x.revenue - prev.revenue) / prev.revenue) * 1000) / 10 : null,
@@ -133,13 +138,13 @@ export function cleanRange(from, to) {
   return { from: f, to: t }
 }
 
-export async function chartData(fromKey, toKey) {
+export async function chartData(fromKey, toKey, { all = false } = {}) {
   const { from, to } = cleanRange(fromKey, toKey)
-  return cached(`charts:${from}:${to}`, async () => {
+  return cached(`charts:${from}:${to}:${all ? 1 : 0}`, async () => {
     const start = startOf(from), end = startOf(addDays(to, 1))
     const placedIn = { createdAt: { $gte: start, $lt: end } }
     const [cash, byStatus, funnel, heat, zones, conv, angles, campaigns] = await Promise.all([
-      profitReport({ from, to }),
+      profitReport({ from, to, all }),
       Order.aggregate([{ $match: placedIn }, { $group: { _id: '$status', count: { $sum: 1 }, value: { $sum: '$total' } } }]),
       Order.aggregate([
         { $match: placedIn },

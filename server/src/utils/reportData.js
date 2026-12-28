@@ -4,6 +4,7 @@ import AdSpend from '../modules/adspend/adspend.model.js'
 import Settings from '../modules/settings/settings.model.js'
 import { lineAddonsCost, lineAddonsTotal } from './addons.js'
 import { archivedLabels } from './visibility.js'
+import { baseCostIn } from './batch.js'
 
 // All dates are Qatar calendar days (UTC+3). Keys are 'YYYY-MM-DD'.
 const OFFSET = 3 * 60 * 60 * 1000
@@ -54,7 +55,10 @@ export async function adSpendByDay(from, to) {
 }
 
 // ---------- profit report (cash view) ----------
-// net profit = revenue of delivered orders - BASE cost of the delivered units - delivery costs - ad spend
+// net profit = revenue of delivered orders - BASE cost of the batches PURCHASED in the period (unit cost x units
+// purchased, on the purchase day: utils/batch.js baseCostIn) - the saved cost of delivered paid add-ons
+// - delivery costs - ad spend. Before Round 17 the base cost was the cost of the DELIVERED units.
+// period: { from, to, all } (all = All time: every batch bought up to `to`)
 export async function profitReport(period) {
   const { from, to } = period
   const start = keyToStart(from)
@@ -63,7 +67,7 @@ export async function profitReport(period) {
   const perDelivery = Number(settings.deliveryCostPerOrder) || 0
   const perFailed = Number(settings.failedDeliveryCost) || 0
 
-  const [placed, delivered, failed, ads] = await Promise.all([
+  const [placed, delivered, failed, ads, bases] = await Promise.all([
     Order.countDocuments({ createdAt: { $gte: start, $lt: end } }),
     // the date filter runs inside the database (indexes status + deliveredAt / failure.at)
     Order.aggregate([
@@ -75,21 +79,29 @@ export async function profitReport(period) {
       { $project: { 'items.product': 1, _d: failedDate } },
     ]),
     adSpendByDay(from, to),
+    baseCostIn(period), // THE base cost rule (whole batch, on its purchase day)
   ])
 
-  // base cost: the cost saved on the order line (the product's base cost when it was ordered);
-  // when a line has no cost saved, the product's current base cost is used
   const ids = [...new Set([...delivered, ...failed].flatMap((o) => (o.items || []).map((i) => String(i.product))).concat(ads.map((a) => a.product)).filter((x) => x && x !== 'undefined' && x !== 'null'))]
-  const products = await Product.find({ _id: { $in: ids } }).select('+costPrice name lifecycle').lean().then(archivedLabels)
+  const products = await Product.find({ _id: { $in: ids } }).select('name lifecycle').lean().then(archivedLabels)
   const prod = new Map(products.map((p) => [String(p._id), p]))
 
   const days = {}
-  for (let k = from; k <= to; k = addDays(k, 1)) days[k] = { day: k, revenue: 0, baseCost: 0, delivery: 0, adSpend: 0, delivered: 0, failed: 0 }
+  for (let k = from; k <= to; k = addDays(k, 1)) days[k] = { day: k, revenue: 0, baseCost: 0, delivery: 0, adSpend: 0, delivered: 0, failed: 0, purchases: 0 }
   const per = {} // product id -> row
-  const row = (id, name) => (per[id] ||= { id, name, units: 0, revenue: 0, baseCost: 0, adSpend: 0, deliveredOrders: 0, failedOrders: 0 })
+  const row = (id, name) => (per[id] ||= { id, name, units: 0, revenue: 0, baseCost: 0, batchCost: 0, addonCost: 0, adSpend: 0, deliveredOrders: 0, failedOrders: 0, batch: null })
 
   let revenue = 0
   let baseCost = 0
+  // the batches bought in the period: their whole base cost, on the purchase day (a piece still in stock is paid for)
+  for (const [id, b] of bases.byProduct) {
+    const r = row(id, prod.get(id)?.name?.en || b.name || 'Deleted product')
+    r.baseCost += b.base
+    r.batchCost += b.base
+    r.batch = { purchasedOn: b.day, purchasedOnSet: b.daySet, bookedOn: b.bookedOn, units: b.units, unitsIsDefault: b.unitsIsDefault, unitCost: r2(b.unitCost), estimated: b.estimated, stock: b.stock, stockValue: r2(b.stock * b.unitCost) }
+    baseCost += b.base
+    if (days[b.bookedOn]) { days[b.bookedOn].baseCost += b.base; days[b.bookedOn].purchases += 1 }
+  }
   for (const o of delivered) {
     const d = days[qKey(o._d)]
     revenue += o.total || 0
@@ -98,15 +110,16 @@ export async function profitReport(period) {
     for (const it of o.items || []) {
       const id = String(it.product || 'deleted')
       const p = prod.get(id)
-      const unitCost = it.cost || p?.costPrice || 0
-      // + paid add-ons of the line: their cost saved on the order (their price is already in the order total)
-      const c = unitCost * (it.qty || 0) + lineAddonsCost(it)
+      // the pieces themselves cost nothing more here (their batch is counted on its purchase day, above); only the
+      // paid add-ons of the line: their cost saved on the order (their price is already in the order total)
+      const c = lineAddonsCost(it)
       baseCost += c
       if (d) d.baseCost += c
       const r = row(id, p?.name?.en || it.name || 'Deleted product')
       r.units += it.qty || 0
       r.revenue += (it.price || 0) * (it.qty || 0) + lineAddonsTotal(it)
       r.baseCost += c
+      r.addonCost += c
       if (!seen.has(id)) { r.deliveredOrders += 1; seen.add(id) }
     }
   }
@@ -132,12 +145,13 @@ export async function profitReport(period) {
   const productRows = Object.values(per).map((r) => {
     const finished = r.deliveredOrders + r.failedOrders
     return {
-      ...r, revenue: r2(r.revenue), baseCost: r2(r.baseCost), adSpend: r2(r.adSpend),
+      ...r, revenue: r2(r.revenue), baseCost: r2(r.baseCost), batchCost: r2(r.batchCost), addonCost: r2(r.addonCost), adSpend: r2(r.adSpend),
       profit: r2(r.revenue - r.baseCost - r.adSpend),
+      hasPurchase: !!r.batch, // a batch bought in the period: its whole cost is in this profit
       failedRate: finished ? Math.round((r.failedOrders / finished) * 1000) / 10 : 0,
     }
   }).sort((a, b) => b.profit - a.profit)
-  const ranked = productRows.filter((r) => r.units > 0 || r.adSpend > 0)
+  const ranked = productRows.filter((r) => r.units > 0 || r.adSpend > 0 || r.batchCost > 0)
 
   return {
     period,
@@ -147,6 +161,8 @@ export async function profitReport(period) {
       deliveryRate: delivered.length + failed.length ? Math.round((delivered.length / (delivered.length + failed.length)) * 1000) / 10 : null,
       revenue: r2(revenue), baseCost: r2(baseCost), deliveryCost: r2(deliveryCost), adSpend: r2(adSpend),
       adUnassigned: r2(adUnassigned), net: r2(net),
+      // batches bought in the period (their whole base cost is inside baseCost)
+      purchases: bases.byProduct.size, batchCost: r2(bases.total),
     },
     products: productRows,
     best: ranked[0] || null,

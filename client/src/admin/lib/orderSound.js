@@ -16,13 +16,17 @@ export const SOUNDS = [
 const IDS = SOUNDS.map(([id]) => id)
 
 // ---- the sound code (same algorithms as given; c = AudioContext, o / out = master gain) ----
+// The AudioContext is created ONLY inside a tap or click (unlockAudio): browsers keep audio locked until then, and a
+// context created before it would only start suspended. Its state changes (iPhone suspends it when the tab comes back
+// to the foreground) are passed on, so the speaker button shows "locked" again until the next tap.
 let ctx = null
 function ac() {
   if (!ctx) {
     const C = window.AudioContext || window.webkitAudioContext
     ctx = new C()
+    try { ctx.addEventListener('statechange', () => emit()) } catch { /* older Safari: the visibility check below */ }
   }
-  if (ctx.state === 'suspended') ctx.resume()
+  if (ctx.state !== 'running') ctx.resume?.()?.catch?.(() => {})
   return ctx
 }
 function master(c, v) { const g = c.createGain(); g.gain.value = v; g.connect(c.destination); return g }
@@ -68,6 +72,7 @@ const PLAY = {
 }
 
 // ---- settings of THIS device (localStorage) ----
+// muted = the speaker button in the top bar is OFF. A device that never chose: ON (muted false).
 const KEY = 'nx_order_sound'
 const clampVol = (v) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0.8)
 export function getSoundSettings() {
@@ -90,8 +95,20 @@ export function saveSoundSettings(patch) {
 
 // ---- unlocking audio (browsers and iPhone block sound until the first tap) ----
 const subs = new Set()
-const emit = () => subs.forEach((fn) => { try { fn() } catch { /* a listener never breaks the others */ } })
+function emit() { subs.forEach((fn) => { try { fn() } catch { /* a listener never breaks the others */ } }) }
 export const onSoundChange = (fn) => { subs.add(fn); return () => subs.delete(fn) }
+// the other tabs of this browser: the speaker switch (and the sound / volume) changed there -> the button follows.
+// One listener each for the whole admin visit (module level), never one per component.
+try {
+  window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) emit() })
+  document.addEventListener('visibilitychange', () => emit()) // a suspended context is shown as locked again
+} catch { /* no window (tests): nothing to follow */ }
+
+// the speaker button: ON = the order sound plays on this device
+export const soundOn = () => !getSoundSettings().muted
+export function setSoundOn(on) { return saveSoundSettings({ muted: !on }) }
+// ON but the browser still blocks audio (no tap yet since the page loaded, or suspended again)
+export const audioLocked = () => soundOn() && audioSupported() && !audioReady()
 export function audioReady() {
   try { return !!ctx && ctx.state === 'running' } catch { return false }
 }
@@ -109,10 +126,13 @@ export function unlockAudio() {
 }
 
 // plays one sound now (Play button, or a new order). Returns false when it could not play.
-export function playSound(id = getSoundSettings().sound, volume = getSoundSettings().volume) {
+// Never creates the audio context (only a tap does, unlockAudio): before the first tap it returns false.
+// fromTap: called right after unlockAudio() in the same tap, while the context is still starting.
+export function playSound(id = getSoundSettings().sound, volume = getSoundSettings().volume, { fromTap = false } = {}) {
   try {
-    if (!audioSupported()) return false
-    const c = ac()
+    if (!audioSupported() || !ctx) return false
+    if (!fromTap && ctx.state !== 'running') return false
+    const c = ctx
     const o = master(c, clampVol(volume))
     const t = c.currentTime + 0.02
     ;(PLAY[id] || PLAY[DEFAULT_SOUND])(c, o, t)
@@ -121,6 +141,12 @@ export function playSound(id = getSoundSettings().sound, volume = getSoundSettin
   } catch {
     return false
   }
+}
+
+// inside a tap or click: unlock and play the chosen sound once (the speaker button turned ON, the Play button)
+export function unlockAndPlay(id = getSoundSettings().sound, volume = getSoundSettings().volume) {
+  unlockAudio()
+  return playSound(id, volume, { fromTap: true })
 }
 
 // ---- new orders: once per order id, once per batch, never twice across tabs ----
