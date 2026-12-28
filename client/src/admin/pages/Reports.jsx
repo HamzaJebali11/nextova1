@@ -27,12 +27,12 @@ function Change({ v, goodWhenUp = true, prev, on }) {
   if (!on) return null
   const good = v === null || v === undefined || v === 0 ? null : (v > 0) === goodWhenUp
   const arrow = v > 0 ? '↑' : v < 0 ? '↓' : v === 0 ? '=' : ''
-  return <span className={`text-xs font-semibold ${good === null ? 'text-gray-500' : good ? 'text-[#1D4ED8]' : 'text-red-700'}`} data-delta={good === null ? 'no change' : good ? 'better' : 'worse'}>{arrow} {pctTxt(v)} <span className="font-normal text-gray-500">vs {prev}</span></span>
+  return <span className={`text-xs font-semibold ${good === null ? 'text-gray-500' : good ? 'text-[#047857]' : 'text-red-700'}`} data-delta={good === null ? 'no change' : good ? 'better' : 'worse'}>{arrow} {pctTxt(v)} <span className="font-normal text-gray-500">vs {prev}</span></span>
 }
 
 function Kpi({ label, value, change, goodWhenUp, strong, prev, on }) {
   return (
-    <div className={`rounded-2xl border bg-white p-4 shadow-sm ${strong ? 'ring-1 ring-ink' : ''}`}>
+    <div className={`nx-card ${strong ? 'nx-card-hero' : ''}`} data-hero={strong || undefined}>
       <div className="text-xs text-gray-500">{label}</div>
       <div className={`mt-0.5 text-xl font-extrabold ${strong && typeof value === 'string' && value.includes('-') ? 'text-red-700' : ''}`}>{value}</div>
       <Change v={change} goodWhenUp={goodWhenUp} prev={prev} on={on} />
@@ -83,7 +83,7 @@ function ProfitChart({ days, cmp }) {
         </svg>
       </div>
       {h && (
-        <div className="pointer-events-none absolute end-2 top-2 rounded-xl border border-line bg-white p-2.5 text-xs shadow-[0_8px_24px_rgba(17,17,17,0.12)]">
+        <div className="pointer-events-none absolute end-2 top-2 nx-pop p-2.5 text-xs">
           <b>{h.full}</b>
           <div>Profit: <b>{money(h.profit)}</b>{cmp && <span className="text-gray-600"> · compared: {money(h.prev_profit)}</span>}</div>
           <div className="text-gray-600">Revenue {money(h.revenue)} · cost {money(h.baseCost)} · delivery {money(h.delivery)} · ads {money(h.adSpend)}</div>
@@ -163,12 +163,12 @@ function ProfitTab({ r }) {
       </Toolbar>
       {msg && <p className="mb-3 text-sm text-gray-600" role="status">{msg}</p>}
       {error && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {loading && !error && <div className="grid animate-pulse grid-cols-2 gap-3 md:grid-cols-4">{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="h-24 rounded-2xl bg-gray-200" />)}</div>}
-      {!loading && empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed, delivered or failed and no ad spend in these dates.</p>}
+      {loading && !error && <div className="grid animate-pulse grid-cols-2 gap-4 md:grid-cols-4">{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="h-24 rounded-2xl bg-gray-200" />)}</div>}
+      {!loading && empty && <p className="nx-card p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed, delivered or failed and no ad spend in these dates.</p>}
       {!loading && T && !empty && (
         <div className={`transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-50' : 'opacity-100'}`} aria-busy={stale}>
           <h2 className="mb-2 font-semibold">Cash view: money of this period <span className="text-xs font-normal text-gray-500">(orders delivered in the period, costs and ad spend of the period)</span></h2>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <Kpi label="Orders placed" value={T.placed} change={C.placed} on={on} prev={pv('placed')} />
             <Kpi label="Delivered" value={T.delivered} change={C.delivered} on={on} prev={pv('delivered')} />
             <Kpi label="Failed" value={T.failed} change={C.failed} on={on} prev={pv('failed')} goodWhenUp={false} />
@@ -178,7 +178,7 @@ function ProfitTab({ r }) {
             <Kpi label="Delivery costs" value={money(T.deliveryCost)} change={C.deliveryCost} on={on} prev={pv('deliveryCost', money)} goodWhenUp={false} />
             <Kpi label="Ad spend" value={money(T.adSpend)} change={C.adSpend} on={on} prev={pv('adSpend', money)} goodWhenUp={false} />
           </div>
-          <div className="mt-3 grid gap-3 md:grid-cols-[1fr_2fr]">
+          <div className="mt-3 grid gap-4 md:grid-cols-[1fr_2fr]">
             <Kpi label="Net profit" value={money(T.net)} change={C.net} on={on} prev={pv('net', money)} strong />
             <div className="flex gap-2 rounded-2xl border bg-gray-50 p-4 text-xs text-gray-600">
               <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
@@ -191,19 +191,19 @@ function ProfitTab({ r }) {
             </div>
           </div>
 
-          <section className="mt-6 rounded-2xl border bg-white p-4 shadow-sm">
+          <section className="nx-card mt-6">
             <h2 className="mb-2 font-semibold">Profit per {r.granularity === 'day' ? 'day' : r.granularity === 'week' ? 'week (7-day blocks)' : 'month'}</h2>
             <ProfitChart days={days} cmp={on} />
           </section>
 
           {(rep.best || rep.worst) && (
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              {rep.best && <div className="rounded-2xl border bg-white p-4 shadow-sm"><div className="text-xs text-gray-500">Best product of the period</div><div className="font-bold">{rep.best.name}</div><div className="text-sm">{money(rep.best.profit)} profit · {rep.best.units} units</div></div>}
-              {rep.worst && <div className="rounded-2xl border bg-white p-4 shadow-sm"><div className="text-xs text-gray-500">Weakest product of the period</div><div className="font-bold">{rep.worst.name}</div><div className="text-sm">{money(rep.worst.profit)} profit · {rep.worst.units} units</div></div>}
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {rep.best && <div className="nx-card"><div className="text-xs text-gray-500">Best product of the period</div><div className="font-bold">{rep.best.name}</div><div className="text-sm">{money(rep.best.profit)} profit · {rep.best.units} units</div></div>}
+              {rep.worst && <div className="nx-card"><div className="text-xs text-gray-500">Weakest product of the period</div><div className="font-bold">{rep.worst.name}</div><div className="text-sm">{money(rep.worst.profit)} profit · {rep.worst.units} units</div></div>}
             </div>
           )}
 
-          <section className="mt-4 overflow-x-auto rounded-2xl border bg-white shadow-sm">
+          <section className="nx-card p-0 mt-4 overflow-x-auto">
             <table className="w-full min-w-[46rem] text-sm">
               <thead><tr className="border-b text-xs text-gray-500">
                 <th className="p-3 text-start">Product</th><th className="p-3 text-end">Units delivered</th><th className="p-3 text-end">Revenue</th>
@@ -245,7 +245,7 @@ function ProfitTab({ r }) {
 function BreakdownTable({ title, rows, empty = 'No data' }) {
   const list = rows.filter((r) => r.failed > 0 || r.delivered > 0).slice(0, 12)
   return (
-    <section className="rounded-2xl border bg-white p-4 shadow-sm">
+    <section className="nx-card">
       <h3 className="mb-2 font-semibold">{title}</h3>
       {list.length === 0 ? <p className="text-sm text-gray-500">{empty}</p> : (
         <table className="w-full text-sm">
@@ -285,14 +285,14 @@ function DeliveryTab({ r }) {
     <div>
       {error && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {loading && !error && <div className="h-40 animate-pulse rounded-2xl bg-gray-200" />}
-      {!loading && T && !T.placed && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders were placed in these dates.</p>}
+      {!loading && T && !T.placed && <p className="nx-card p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders were placed in these dates.</p>}
       {!loading && T && T.placed > 0 && (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
             {[['Orders placed', T.placed, 'placed'], ['Delivered', T.delivered, 'delivered'], ['Failed', T.failed, 'failed', false], ['Still open / cancelled', `${T.open} / ${T.cancelled}`]].map(([l, v, k, up]) => (
-              <div key={l} className="rounded-2xl border bg-white p-4 shadow-sm"><div className="text-xs text-gray-500">{l}</div><div className="text-xl font-extrabold">{v}</div>{k && delta(k, up !== false)}</div>
+              <div key={l} className="nx-card"><div className="text-xs text-gray-500">{l}</div><div className="text-xl font-extrabold">{v}</div>{k && delta(k, up !== false)}</div>
             ))}
-            <div className="col-span-2 rounded-2xl border bg-white p-4 shadow-sm ring-1 ring-ink md:col-span-1">
+            <div className="nx-card col-span-2 md:col-span-1">
               <div className="text-xs text-gray-500">Delivery rate</div>
               <div className={`text-xl font-extrabold ${T.deliveryRate !== null && T.deliveryRate < 80 ? 'text-red-700' : ''}`}>{T.deliveryRate === null ? '–' : `${T.deliveryRate}%`}</div>
               {delta('deliveryRate')}
@@ -302,7 +302,7 @@ function DeliveryTab({ r }) {
           <p className="mt-2 text-xs text-gray-500">Orders placed between these dates. Delivery rate = delivered / (delivered + failed); open and cancelled orders are not counted.</p>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <section className="rounded-2xl border bg-white p-4 shadow-sm">
+            <section className="nx-card">
               <h3 className="mb-2 font-semibold">Failed orders by reason</h3>
               {T.failed === 0 ? <p className="text-sm text-gray-500">No failed orders in this period.</p> : (
                 <ul className="space-y-2 text-sm">
@@ -315,7 +315,7 @@ function DeliveryTab({ r }) {
                 </ul>
               )}
             </section>
-            <section className="rounded-2xl border bg-white p-4 shadow-sm">
+            <section className="nx-card">
               <h3 className="mb-2 font-semibold">By day (orders placed)</h3>
               <div className="max-h-72 overflow-y-auto">
                 <table className="w-full text-sm">

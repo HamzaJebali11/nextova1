@@ -36,30 +36,30 @@ export default function SystemStatus() {
         actions={<button onClick={load} className={btn.ghost}><RefreshCw size={15} /> Refresh</button>} />
       {error && <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {s && (
-        <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-2xl border bg-white p-4 shadow-sm">
+        <div className="mb-5 grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="nx-card">
             <div className="text-xs text-gray-500">Database</div>
             <div className="text-xl font-extrabold">{s.db.ok ? 'Up' : 'DOWN'}</div>
             <div className="text-xs text-gray-500">{s.db.ms} ms</div>
           </div>
-          <div className="rounded-2xl border bg-white p-4 shadow-sm">
+          <div className="nx-card">
             <div className="text-xs text-gray-500">Last order</div>
             <div className="text-xl font-extrabold">{s.lastOrder ? ago(s.lastOrder.at) : '–'}</div>
             <div className="text-xs text-gray-500">{s.lastOrder ? `${s.lastOrder.orderNumber} · ${s.lastOrder.source}` : 'none yet'}{s.lastWebsiteOrderAt ? ` · website: ${ago(s.lastWebsiteOrderAt)}` : ''}</div>
           </div>
-          <div className={`rounded-2xl border bg-white p-4 shadow-sm ${s.errors24h.total > 0 ? 'ring-1 ring-red-300' : ''}`}>
+          <div className={`nx-card ${s.errors24h.total > 0 ? 'ring-1 ring-red-300' : ''}`}>
             <div className="text-xs text-gray-500">Errors, last 24 hours</div>
             <div className="text-xl font-extrabold">{s.errors24h.total}</div>
             <div className="text-xs text-gray-500">server {s.errors24h.server} · browser {s.errors24h.client}</div>
           </div>
-          <div className="rounded-2xl border bg-white p-4 shadow-sm">
+          <div className="nx-card">
             <div className="text-xs text-gray-500">Server</div>
             <div className="text-xl font-extrabold">{Math.round(s.server.uptimeSec / 3600)} h up</div>
             <div className="text-xs text-gray-500">Node {s.server.node}</div>
           </div>
         </div>
       )}
-      <section className="mb-5 rounded-2xl border bg-gray-50 p-4 text-sm">
+      <section className="nx-card mb-5 text-sm">
         <b>Uptime check address</b> (for UptimeRobot or similar): <code className="break-all rounded bg-white px-1.5 py-0.5" dir="ltr">{API ? `${API}/health` : '/health on your API'}</code>
         <span className="text-gray-600"> · answers 200 when everything works, 503 when the database is down.</span>
       </section>

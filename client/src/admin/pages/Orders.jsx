@@ -21,6 +21,10 @@ import { bundleText, choiceLines } from '../../lib/addonChoice'
 import { waLink as baseWaLink } from '../whatsapp'
 import { openPrint } from '../../lib/print'
 
+// a delivered order may pass a Dashboard goal (50 / 80 / 100 %): the server checks about 1.5 s later, then the bell
+// looks again (and plays the goal sound once)
+const goalAlertsSoon = () => setTimeout(() => { try { window.dispatchEvent(new Event('nx:alerts-refresh')) } catch { /* old browser */ } }, 2500)
+
 // Edit order (Part 2): every status before "Delivered"; delivered, cancelled and failed / returned are locked
 const EDITABLE = ['new', 'on_hold', 'confirmed', 'processing', 'out_for_delivery']
 const canEdit = (o) => EDITABLE.includes(o?.status)
@@ -273,6 +277,7 @@ function Drawer({ order, onClose, onChanged }) {
     setBusy(true)
     try {
       onChanged(await api(`/orders/${order._id}/status`, { method: 'PATCH', body: { status } }))
+      if (status === 'delivered') goalAlertsSoon()
       setDone((d) => d + 1) // a short check mark (a new key each time)
     } catch (e) {
       alert(e.message)
@@ -297,7 +302,7 @@ function Drawer({ order, onClose, onChanged }) {
     <motion.div className="fixed inset-0 z-50 flex justify-end bg-black/40"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
       <motion.aside onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Order ${order.orderNumber}`}
-        className="h-full w-full max-w-lg overflow-y-auto bg-white p-6 shadow-xl"
+        className="h-full w-full max-w-lg overflow-y-auto bg-white p-6 shadow-[var(--a-modal-shadow)]"
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
         transition={{ type: 'tween', duration: 0.25 }}>
         <div className="mb-4 flex items-center justify-between">
@@ -331,7 +336,7 @@ function Drawer({ order, onClose, onChanged }) {
         )}
         <div className="mb-5 flex flex-wrap gap-2">
           {canEdit(order) ? (
-            <Link to={`/admin/orders/${order._id}/edit`} className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-sm font-semibold text-white hover:bg-gray-800" data-edit-order>
+            <Link to={`/admin/orders/${order._id}/edit`} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold nx-btn-primary" data-edit-order>
               <Pencil size={15} aria-hidden="true" /> Edit order
             </Link>
           ) : (
@@ -684,6 +689,7 @@ export default function Orders() {
     setBulkBusy(true)
     try {
       const r = await api('/orders/bulk-status', { method: 'PATCH', body: { ids: [...picked], status: bulkStatus, ...(extra || {}) } })
+      if (bulkStatus === 'delivered' && r.changed) goalAlertsSoon()
       setBulkFail(false)
       alert(`${r.changed} order(s) changed${r.skipped ? `, ${r.skipped} already had that status` : ''}${r.failed?.length ? `. Not changed: ${r.failed.join(' · ')}` : ''}.`)
       setPicked(new Set())
@@ -855,7 +861,7 @@ export default function Orders() {
             <Truck size={16} /> Delivery sheet
           </Link>
           <button onClick={() => exportExcel(false)} disabled={exporting}
-            className="flex h-10 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-60">
+            className="flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-60 nx-btn-primary">
             <Download size={16} /> {exporting ? 'Preparing…' : 'Export to Excel'}
           </button>
         </div>
@@ -903,7 +909,7 @@ export default function Orders() {
 
       {/* result count + active filters */}
       <div className="mb-4 mt-3 flex min-h-8 flex-wrap items-center gap-2" aria-live="polite">
-        <span className="me-1 text-sm text-gray-600"><b className="text-ink">{data.total}</b> order{data.total === 1 ? '' : 's'}</span>
+        <span className="nx-card-hero me-1 inline-flex min-h-8 items-baseline gap-1 rounded-xl px-3 py-1 text-sm" data-hero data-total-orders><b className="text-lg font-extrabold tabular-nums">{data.total}</b> order{data.total === 1 ? '' : 's'}</span>
         {active.map((f) => <ActiveChip key={f.key} onRemove={f.clear}>{f.label}</ActiveChip>)}
         {active.length > 1 && (
           <button type="button" onClick={clearAll} className="min-h-8 px-1 text-sm text-gray-600 underline hover:text-ink">Clear all</button>
@@ -918,12 +924,12 @@ export default function Orders() {
             onKeyDown={(e) => e.key === 'Escape' && setPanelOpen(false)}>
             <motion.div ref={panelRef} role="dialog" aria-modal="true" aria-label="Filters" onClick={(e) => e.stopPropagation()}
               initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }} transition={{ type: 'tween', duration: 0.2 }}
-              className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-2xl bg-white sm:rounded-2xl">
+              className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-[20px] bg-white shadow-[var(--a-modal-shadow)] sm:rounded-[20px]">
               <div className="flex items-center justify-between border-b px-4 py-3">
                 <h2 className="text-lg font-bold">Filters</h2>
                 <button onClick={() => setPanelOpen(false)} aria-label="Close filters" className="grid h-10 w-10 place-items-center rounded-lg hover:bg-gray-100"><X size={18} /></button>
               </div>
-              <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+              <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
                 <section><h3 className="mb-1 text-sm font-semibold">Status</h3>{statusBody(noop)}</section>
                 <section><h3 className="mb-1 text-sm font-semibold">Zone</h3>{zoneBody(noop, false)}</section>
                 <section><h3 className="mb-1 text-sm font-semibold">Area</h3>{areaBody(false)}</section>
@@ -935,7 +941,7 @@ export default function Orders() {
               <div className="flex items-center gap-3 border-t px-4 py-3">
                 {active.length > 0 && <button type="button" onClick={clearAll} className="min-h-11 text-sm underline">Clear all</button>}
                 <button type="button" onClick={() => setPanelOpen(false)}
-                  className="ms-auto h-11 rounded-lg bg-ink px-5 text-sm font-semibold text-white hover:bg-gray-800">
+                  className="ms-auto h-11 rounded-lg px-5 text-sm font-semibold nx-btn-primary">
                   Show {data.total} order{data.total === 1 ? '' : 's'}
                 </button>
               </div>
@@ -977,9 +983,9 @@ export default function Orders() {
       </AnimatePresence>
 
       {/* Table with sticky header */}
-      <div className="max-h-[70vh] overflow-auto rounded-2xl border bg-white shadow-sm">
+      <div className="nx-card p-0 max-h-[70vh] overflow-auto">
         <table className="w-full min-w-[64rem] text-sm">
-          <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_var(--color-gray-200)]">
+          <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_var(--a-row-border)]">
             <tr className="text-xs text-gray-500">
               <th className="w-10 p-3 text-start">
                 <input type="checkbox" checked={allPicked} onChange={toggleAll} aria-label="Select all orders on this page" />

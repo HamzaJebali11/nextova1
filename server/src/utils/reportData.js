@@ -37,7 +37,8 @@ const deliveredDate = { $ifNull: ['$deliveredAt', '$updatedAt'] }
 const failedDate = { $ifNull: ['$failure.at', '$updatedAt'] }
 
 // ad spend per day (each entry spread evenly over the days it covers), split by product (null = not assigned)
-async function adSpendByDay(from, to) {
+// (also used by Best periods: utils/bestPeriods.js)
+export async function adSpendByDay(from, to) {
   const entries = await AdSpend.find().lean()
   const out = [] // { day, product, amount }
   for (const a of entries) {

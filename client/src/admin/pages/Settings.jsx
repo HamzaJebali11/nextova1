@@ -37,7 +37,7 @@ function Field({ label, hint, children }) {
 
 function Card({ icon: Icon, title, hint, children, className = '' }) {
   return (
-    <section className={`space-y-4 rounded-2xl border bg-white p-5 shadow-sm ${className}`}>
+    <section className={`nx-card space-y-4 ${className}`}>
       <div className="flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gray-100 text-ink" aria-hidden="true">
           <Icon size={18} />
@@ -252,7 +252,7 @@ export default function Settings() {
                 : (s.storeName || 'N').charAt(0).toUpperCase()}
             </div>
             <div className="space-y-2 text-sm">
-              <label className="inline-block cursor-pointer rounded-lg bg-gray-900 px-4 py-2 text-white hover:bg-gray-700">
+              <label className="inline-block cursor-pointer rounded-lg px-4 py-2 nx-btn-primary">
                 {uploading ? 'Uploading…' : 'Upload logo'}
                 <input type="file" accept="image/*" hidden onChange={uploadLogo} disabled={uploading} />
               </label>

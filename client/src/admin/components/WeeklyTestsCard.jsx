@@ -1,28 +1,90 @@
-import { useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Check, ChevronDown } from 'lucide-react'
 import { useMedia } from '../../lib/useMedia'
 import { DUR, EASE, useCountUp } from '../motion'
-import { useTestWeek, isEmptySlot, pickerSlot, adDue, defaultTab, routineDone } from '../lib/testWeek'
+import { useTestWeek, isEmptySlot, pickerSlot, adDue, defaultTab, routineDone, firstOpen, saveChoice } from '../lib/testWeek'
+import { useAdminLang } from '../lib/adminLang'
 import TestRow, { EmptyRow } from './TestRow'
 import CatalogPicker from './CatalogPicker'
 import RoutineTabs from './RoutineTabs'
 import AdSpendTab from './AdSpendTab'
 
-// WEEKLY ROUTINE (option R1): ONE card under the greeting with two tabs, "Test products x/3" and "Ad spend" (a blue
-// "Due" tag and a blue border while the weekly ad spend is due). The default tab is the one that needs attention.
-// When everything is done (3 slots decided and ad spend saved) the card folds to one line. Calm: no pop-ups, no
-// sounds, no red. No separate ad spend card and no floating button.
+// WEEKLY ROUTINE (option R1, shown as the closable bar C1): ONE card under the greeting with two tabs, "Test products
+// x/3" and "Ad spend" (a blue "Due" tag and a blue border while the weekly ad spend is due). The default tab is the one
+// that needs attention. Calm: no pop-ups, no sounds, no red. No separate ad spend card and no floating button.
+// C1: by default a slim 52 px bar ("Weekly routine", the "Tests 1/3" pill, the blue "Ad spend due" pill, a chevron).
+// A click (or Enter / Space) opens the panel downward inside the same card; the height is MEASURED (the panel grows
+// with the catalog picker or a long ad spend list), 320 ms, the admin curve; reduced motion: no animation. A closed
+// panel is inert (nothing inside can be focused). It opens by itself only on Sunday while ad spend is due, and from
+// Thursday while fewer than 3 tests run; once closed it stays closed for the rest of that day. The last open / closed
+// choice is remembered on this device (localStorage, wrapped: it may be missing or throw).
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const resultText = (r) => (r.result === 'win' ? 'Winner' : 'Not winning')
 
+const BAR = {
+  en: { title: 'Weekly routine', tests: (n) => `Tests ${n}/3`, due: 'Ad spend due', done: 'Weekly routine: tests 3/3 - ad spend saved', loading: 'Loading the weekly routine' },
+  ar: { title: 'الروتين الأسبوعي', tests: (n) => `الاختبارات ${n}/3`, due: 'الإنفاق الإعلاني مستحق', done: 'الروتين الأسبوعي: الاختبارات 3/3 - تم حفظ الإنفاق الإعلاني', loading: 'جارٍ تحميل الروتين الأسبوعي' },
+}
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const SLIDE = 'height 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+
+// the sliding panel: height 0 <-> the measured content height (scrollHeight), then "auto" so it can grow
+function Collapse({ open, id, labelledBy, children }) {
+  const outer = useRef(null)
+  const inner = useRef(null)
+  const first = useRef(true)
+  // the DOM is changed directly (no state): 0 -> measured px -> auto (opening), auto -> px -> 0 (closing)
+  useLayoutEffect(() => {
+    const el = outer.current
+    const content = inner.current
+    if (!el || !content) return undefined
+    const settle = () => {
+      el.style.height = open ? 'auto' : '0px'
+      el.style.overflow = open ? 'visible' : 'hidden'
+      el.style.visibility = open ? 'visible' : 'hidden'
+    }
+    if (first.current || reducedMotion()) {
+      first.current = false
+      el.style.transition = 'none'
+      settle()
+      return undefined
+    }
+    el.style.transition = SLIDE
+    el.style.overflow = 'hidden'
+    if (open) {
+      el.style.visibility = 'visible'
+      el.style.height = `${content.scrollHeight}px`
+    } else {
+      el.style.height = `${el.getBoundingClientRect().height}px`
+      void el.offsetHeight // apply the fixed height before going to 0, so it slides
+      el.style.height = '0px'
+    }
+    const end = (e) => { if (e.target === el && e.propertyName === 'height') settle() }
+    el.addEventListener('transitionend', end)
+    const safety = setTimeout(settle, 500) // no transitionend (tab in the background): never stuck half open
+    return () => { el.removeEventListener('transitionend', end); clearTimeout(safety) }
+  }, [open])
+  return (
+    <div ref={outer} id={id} role="region" aria-labelledby={labelledBy} inert={!open} data-routine-panel={open ? 'open' : 'closed'}>
+      <div ref={inner}>{children}</div>
+    </div>
+  )
+}
+
 export default function WeeklyTestsCard({ onAddNew }) {
   const { data, error } = useTestWeek()
   const [params] = useSearchParams()
+  const lang = useAdminLang()
+  const b = BAR[lang]
+  const ids = useId()
   const [chosenTab, setChosenTab] = useState(() => (params.get('tab') === 'adspend' ? 'adspend' : null))
-  const [open, setOpen] = useState(false) // a folded card opened by a click
+  // null until the week is loaded; ?tab=adspend (the "Tests" pill's ad spend link) opens it
+  const [open, setOpen] = useState(null)
+  if (open === null && data) setOpen(params.get('tab') === 'adspend' ? true : firstOpen(data))
+  const toggle = () => { const next = !open; setOpen(next); saveChoice(next) }
   const [picking, setPicking] = useState(-1) // the slot whose catalog panel is open
   const [notice, setNotice] = useState('') // a refused choice ("already in one of this week's slots")
   const phone = useMedia('(max-width: 767px)')
@@ -31,25 +93,12 @@ export default function WeeklyTestsCard({ onAddNew }) {
 
   if (!data) {
     return error
-      ? <section className="rounded-2xl border border-[#E7E5E4] bg-white p-5 text-sm text-[#57534E]" data-weekly-card>{error}</section>
-      : <section className="h-64 animate-pulse rounded-2xl border border-[#E7E5E4] bg-white" aria-label="Loading the weekly routine" data-weekly-card />
+      ? <section className="nx-card text-sm text-[#57534E]" dir={lang === 'ar' ? 'rtl' : undefined} data-weekly-card>{error}</section>
+      : <section className="nx-card flex min-h-[52px] items-center p-0 px-4" aria-label={b.loading} data-weekly-card><span className="nx-a-skel h-4 w-40 rounded" /></section>
   }
   const due = adDue(data)
   const tab = chosenTab || defaultTab(data)
-
-  // everything done: one line (a click opens it again)
-  if (routineDone(data) && !open) {
-    return (
-      <section className="rounded-2xl border border-[#E7E5E4] bg-white" data-weekly-card data-folded>
-        <button type="button" onClick={() => setOpen(true)} aria-expanded="false"
-          className="flex min-h-12 w-full items-center gap-2.5 rounded-2xl px-4 text-start text-sm text-[#111111] hover:bg-[#F5F5F4] sm:px-5">
-          <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>
-          <span className="flex-1 font-semibold">Weekly routine: tests 3/3 - ad spend saved</span>
-          <ChevronDown size={16} className="text-[#78716C]" aria-hidden="true" />
-        </button>
-      </section>
-    )
-  }
+  const done = routineDone(data)
 
   const pct = Math.round(((data.added + data.running) / 6) * 100)
   const at = pickerSlot(data.slots, picking)
@@ -58,14 +107,28 @@ export default function WeeklyTestsCard({ onAddNew }) {
   const closePicker = () => { setPicking(-1); setNotice('') }
 
   return (
-    <section className={`flex flex-col gap-3.5 rounded-2xl border bg-white p-4 transition-colors duration-200 sm:p-5 ${due ? 'border-[#2563EB]' : 'border-[#E7E5E4]'}`}
-      data-weekly-card data-due={due ? '1' : '0'} aria-labelledby="nx-weekly-title">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="nx-weekly-title" className="text-base font-semibold text-[#111111]">Weekly routine</h2>
-        {routineDone(data) && (
-          <button type="button" onClick={() => setOpen(false)} className="min-h-11 text-xs font-semibold text-[#57534E] hover:underline sm:min-h-8">Fold</button>
-        )}
-      </div>
+    <section className={`nx-card p-0 transition-colors duration-200 ${due ? 'border-[#2563EB]' : ''}`}
+      data-weekly-card data-due={due ? '1' : '0'} data-open={open ? '1' : '0'} data-done={done ? '1' : '0'}>
+      <h2 className="m-0">
+        <button type="button" id={`${ids}-bar`} onClick={toggle} aria-expanded={!!open} aria-controls={`${ids}-panel`} dir={lang === 'ar' ? 'rtl' : undefined} lang={lang}
+          className="flex min-h-[52px] w-full items-center gap-2.5 rounded-[inherit] px-4 text-start text-sm text-[#111111] outline-none hover:bg-[#F8FAFF] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB] sm:px-5" data-routine-bar>
+          {done ? (
+            <>
+              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#10B981] text-white" aria-hidden="true" data-routine-tick><Check size={12} strokeWidth={3} /></span>
+              <span className="min-w-0 flex-1 truncate font-semibold" data-routine-done>{b.done}</span>
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 flex-1 truncate text-base font-semibold">{b.title}</span>
+              <span className="shrink-0 rounded-full bg-[#F1F4FA] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#44403C]" data-routine-tests>{b.tests(data.running)}</span>
+              {due && <span className="shrink-0 rounded-full bg-[#2563EB] px-2.5 py-1 text-xs font-semibold text-white" data-routine-due>{b.due}</span>}
+            </>
+          )}
+          <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-[#78716C] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h2>
+      <Collapse open={!!open} id={`${ids}-panel`} labelledBy={`${ids}-bar`}>
+      <div className="flex flex-col gap-3.5 px-4 pb-4 sm:px-5 sm:pb-5">
       <RoutineTabs tab={tab} onTab={setChosenTab} running={data.running} due={due} idBase="nx-weekly" />
 
       <div id="nx-weekly-panel" role="tabpanel" aria-labelledby={`nx-weekly-tab-${tab}`} className="flex flex-col gap-3.5" data-panel={tab}>
@@ -87,7 +150,7 @@ export default function WeeklyTestsCard({ onAddNew }) {
             </div>
 
             {data.allRunning && (
-              <div className="flex items-center gap-3.5 rounded-2xl border border-[#E7E5E4] bg-[#F5F5F4] p-4" data-week-done role="status">
+              <div className="flex items-center gap-3.5 nx-inset rounded-2xl p-4" data-week-done role="status">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white" aria-hidden="true"><Check size={15} strokeWidth={3} /></span>
                 <div className="flex flex-col gap-0.5">
                   <div className="text-[15px] font-semibold text-[#111111]">This week is done: 3 new products with ads running.</div>
@@ -140,6 +203,8 @@ export default function WeeklyTestsCard({ onAddNew }) {
           </>
         )}
       </div>
+      </div>
+      </Collapse>
     </section>
   )
 }

@@ -190,19 +190,21 @@ export async function funnel(fromKey, toKey) {
       const keys = [...new Set([...visits.map((x) => x._id[key]), ...orders.map((x) => x._id[key])])]
       return keys.map((k) => {
         const v = visits.filter((x) => x._id[key] === k), o = orders.filter((x) => x._id[key] === k)
-        return { [key]: k, visitors: sum(v, 'visitors'), viewers: sum(v, 'viewers'), placed: sum(o, 'placed'), delivered: sum(o, 'delivered'), conversion: pct(sum(o, 'placed'), sum(v, 'visitors')) }
+        // conversion (delivered) = delivered website orders ÷ visitors (utils/conversion.js rule)
+        return { [key]: k, visitors: sum(v, 'visitors'), viewers: sum(v, 'viewers'), placed: sum(o, 'placed'), delivered: sum(o, 'delivered'), conversion: pct(sum(o, 'delivered'), sum(v, 'visitors')) }
       }).sort((a, b) => b.visitors - a.visitors)
     }
     return {
       range: { from, to },
       // the website funnel, unique visitors over the range (the same visitors as the conversion rate)
       steps: steps(conv.visitors, uniqueViewers[0]?.n || 0, leads, sum(orders, 'placed'), sum(orders, 'delivered')),
-      // the orders that did not come through the website checkout: their own branch, next to the website funnel
+      // the orders that did not come through the website checkout: their own branch, next to the website funnel.
+      // n = DELIVERED (the orders counted in the conversion rate), placed = placed, not cancelled
       branch: [
-        { step: 'WhatsApp / manual orders', n: conv.breakdown.manual, pct: pct(conv.breakdown.manual, conv.visitors), sources: Object.fromEntries(MANUAL_SOURCES.map((k) => [k, conv.bySource[k]])) },
-        { step: 'Recovered checkouts', n: conv.breakdown.recovered, pct: pct(conv.breakdown.recovered, conv.visitors) },
+        { step: 'WhatsApp / manual orders delivered', n: conv.breakdown.manual, placed: conv.placedBreakdown.manual, pct: pct(conv.breakdown.manual, conv.visitors), sources: Object.fromEntries(MANUAL_SOURCES.map((k) => [k, conv.bySource[k]])) },
+        { step: 'Recovered checkouts delivered', n: conv.breakdown.recovered, placed: conv.placedBreakdown.recovered, pct: pct(conv.breakdown.recovered, conv.visitors) },
       ],
-      conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, all: conv.all, breakdown: conv.breakdown, label: conv.label },
+      conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, all: conv.all, breakdown: conv.breakdown, notDelivered: conv.notDeliveredAll, name: conv.name, label: conv.label },
       byDevice: by('device'),
       byAngle: by('angle'),
       recovery: {
@@ -215,8 +217,8 @@ export async function funnel(fromKey, toKey) {
       notes: ['Add to cart is not stored by the store (only sent to the Meta Pixel), so it is left out.',
         'Checkout started = unfinished-order captures (a valid phone typed in the order form).',
         'Device of an order = the device of its visitor that day (orders without a visitor id: "unknown").',
-        'Visitors and product views = unique visitors over the range. By device / by angle: visitors per day added up (a visitor on two days counts twice there). Orders placed = not cancelled.',
-        'WhatsApp / manual orders and recovered checkouts are their own branch: they did not go through the website checkout, but they count in the conversion rate.',
+        'Visitors and product views = unique visitors over the range. By device / by angle: visitors per day added up (a visitor on two days counts twice there). Orders placed = not cancelled. Conversion (delivered) = delivered orders ÷ visitors.',
+        'WhatsApp / manual orders and recovered checkouts are their own branch: they did not go through the website checkout, but their delivered orders count in the conversion rate (delivered).',
         'Recovered orders = unfinished checkouts you converted to an order (Unfinished orders › Convert to order), counted on the day you converted them. Recovered revenue = the delivered ones only. Unfinished checkouts delete themselves after 30 days without activity.'],
     }
   })

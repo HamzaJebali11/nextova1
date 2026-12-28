@@ -1,6 +1,6 @@
 // INTEGRATION TESTS (real MongoDB, a TEST database only), Round 9:
 //   Part 1: the anti-spam quantity limit never blocks your own packs / bundles (server side, tampered requests too)
-//   Part 2: the conversion rate counts WhatsApp / manual orders (one definition on every screen and the Excel file)
+//   Part 2: the conversion rate (delivered) counts delivered WhatsApp / manual orders (one definition on every screen and the Excel file)
 //   TEST_MONGO_URI=<uri of a database whose name ends with _test> npm run test:int
 // Refuses any other database. Every record is named TEST_R9 and removed at the end (listed first).
 import { test, before, after } from 'node:test'
@@ -248,12 +248,14 @@ test('sample days: setup (visits, website / manual / recovered / cancelled order
   await visits(D1, 10, 0)
   await visits(D3, 2, 100)
   ids.w1 = await placed('website', at(D1, '10:00'), { status: 'delivered', deliveredAt: at(addDay(D1, 7), '12:00') }) // delivered next week
-  ids.w2 = await placed('website', at(D1, '11:00'))
+  // the conversion rate counts DELIVERED orders only (Round 13): the sample orders are delivered
+  const DL = { status: 'delivered', deliveredAt: at(addDay(D3, 9), '12:00') }
+  ids.w2 = await placed('website', at(D1, '11:00'), DL)
   ids.c1 = await placed('website', at(D1, '12:00'), { status: 'cancelled' }) // not counted
-  ids.m1 = await placed('whatsapp', at(D1, '23:59')) // 23:59 Qatar: D1
-  ids.m2 = await placed('phone', at(D2, '00:01')) // 00:01 Qatar: D2
-  for (let i = 0; i < 3; i++) await placed('whatsapp', at(D3, '09:00'))
-  ids.r1 = await placed('recovered', at(D3, '10:00'), { recovered: true })
+  ids.m1 = await placed('whatsapp', at(D1, '23:59'), DL) // 23:59 Qatar: D1
+  ids.m2 = await placed('phone', at(D2, '00:01'), DL) // 00:01 Qatar: D2
+  for (let i = 0; i < 3; i++) await placed('whatsapp', at(D3, '09:00'), DL)
+  ids.r1 = await placed('recovered', at(D3, '10:00'), { ...DL, recovered: true })
 })
 function addDay(k, n) { const d = new Date(`${k}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 const diff = (now, before) => ({ visitors: now.visitors - before.visitors, all: now.all - before.all, website: now.bySource.website - before.bySource.website })
@@ -322,7 +324,7 @@ test('the same value on Dashboard, Insights, Visitors, Business health, Reports 
   assert.equal(health.data.conversion.rate, one)
   assert.equal(rep.data.conversion.current.allRate, one)
   // the funnel has its manual branch; the website funnel keeps its own numbers
-  assert.equal(funnel.data.branch[0].step, 'WhatsApp / manual orders')
+  assert.equal(funnel.data.branch[0].step, 'WhatsApp / manual orders delivered')
   assert.ok(funnel.data.branch[0].n >= 5)
   // the Excel file shows the same number and the definition label
   const x = await http('GET', `/reports/profit.xlsx?${q}`, undefined, { raw: true })
@@ -331,10 +333,11 @@ test('the same value on Dashboard, Insights, Visitors, Business health, Reports 
   await wb.xlsx.load(x.buf)
   const cells = []
   wb.getWorksheet('Summary').eachRow((row) => cells.push(row.values.slice(1).map(String)))
-  const rateRow = cells.find((c) => c[0] === 'Conversion rate (all orders)')
+  const rateRow = cells.find((c) => c[0] === 'Conversion rate (delivered), all sources')
   assert.ok(rateRow, 'conversion row in the Summary sheet')
   assert.ok(rateRow[1].startsWith(one === null ? 'n/a' : `${one}%`), rateRow[1])
-  assert.ok(cells.some((c) => /including WhatsApp \/ manual orders/.test(c[0])))
+  assert.ok(cells.some((c) => /^Conversion rate \(delivered\) = delivered orders/.test(c[0])))
+  assert.ok(cells.some((c) => c[0] === 'Orders not delivered yet (not counted), all sources'))
 })
 
 test('cost per order (Ads and costs) already counts every source: 30 spent, 1 website + 1 WhatsApp delivered = 15', opts, async () => {
@@ -352,24 +355,35 @@ test('cost per order (Ads and costs) already counts every source: 30 spent, 1 we
 
 test('registering, editing and cancelling a manual order changes the rate at once (no stale cache)', opts, async () => {
   const q = `from=${qToday()}&to=${qToday()}`
-  const before = (await conv(q)).data.all
+  const b0 = (await conv(q)).data
+  const before = b0.all
   let r = await manual([line(ids.plain, 2)], { source: 'instagram' })
   assert.equal(r.status, 201)
   const id = r.data.id
-  assert.equal((await conv(q)).data.all, before + 1)
-  assert.equal((await http('GET', `/analytics/charts?${q}`)).data.conversion.breakdown.manual >= 1, true)
+  // a new order is not delivered yet: not in the rate, in the grey hint
+  let c = (await conv(q)).data
+  assert.equal(c.all, before)
+  assert.equal(c.notDeliveredAll, b0.notDeliveredAll + 1)
   r = await http('PUT', `/manual-orders/${id}`, { version: 0, customer: customer(), items: [line(ids.plain, 3)] })
   assert.equal(r.status, 200)
-  assert.equal((await conv(q)).data.all, before + 1) // still one order
+  assert.equal((await conv(q)).data.notDeliveredAll, b0.notDeliveredAll + 1) // still one order
+  r = await http('PATCH', `/orders/${id}/status`, { status: 'delivered' })
+  assert.equal(r.status, 200, JSON.stringify(r.data))
+  c = (await conv(q)).data
+  assert.equal(c.all, before + 1) // delivered: counted at once (no stale cache)
+  assert.equal(c.notDeliveredAll, b0.notDeliveredAll)
+  assert.equal((await http('GET', `/analytics/charts?${q}`)).data.conversion.breakdown.manual >= 1, true)
   r = await http('PATCH', `/orders/${id}/status`, { status: 'cancelled' })
   assert.equal(r.status, 200, JSON.stringify(r.data))
-  assert.equal((await conv(q)).data.all, before) // cancelled: no longer counted
+  c = (await conv(q)).data
+  assert.equal(c.all, before) // cancelled: no longer counted, not in the hint
+  assert.equal(c.notDeliveredAll, b0.notDeliveredAll)
 })
 
 test('older orders without a source count as website; reading never rewrites them', opts, async () => {
   const q = `from=${D2}&to=${D2}`
   const b = (await conv(q)).data
-  const id = await placed('website', at(D2, '15:00'), { noSource: true })
+  const id = await placed('website', at(D2, '15:00'), { noSource: true, status: 'delivered', deliveredAt: at(D2, '18:00') })
   const raw = await models.Order.collection.findOne({ _id: id })
   assert.equal(raw.source, undefined)
   const r = (await conv(q)).data

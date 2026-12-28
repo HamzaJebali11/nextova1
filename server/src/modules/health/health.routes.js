@@ -76,14 +76,15 @@ async function healthData(fromKey, toKey) {
   const costs = await realCostMap(orders.flatMap((o) => (o.items || []).map((i) => i.product)).filter(Boolean))
 
   const [conv, viewers, unfinished] = await Promise.all([
-    conversionData(fromKey, toKey), // THE conversion rate (utils/conversion.js): unique visitors, orders of every source
+    conversionData(fromKey, toKey), // THE conversion rate (utils/conversion.js): delivered orders of every source ÷ unique visitors
     uniqueVisitors({ day: { $gte: fromKey, $lte: toKey }, 'products.0': { $exists: true } }),
     Lead.countDocuments({ status: { $in: ['new', 'contacted'] }, updatedAt: { $gte: from, $lt: end } }),
   ])
 
   const visitors = conv.visitors
-  // website orders placed, not cancelled: the same number as the website part of the conversion rate
-  const websiteOrders = conv.bySource.website
+  // website orders placed (not cancelled), and the delivered ones (the website part of the conversion rate)
+  const websiteOrders = conv.placedBySource.website
+  const websiteDelivered = conv.bySource.website
 
   // customers who had ordered before this period
   const phones = [...new Set(orders.map((o) => o.customer?.phone).filter((p) => p && p !== 'N/A'))]
@@ -134,8 +135,9 @@ async function healthData(fromKey, toKey) {
 
   return ({
     days,
-    funnel: { visitors, viewers, websiteOrders, manualOrders: conv.breakdown.manual, recoveredOrders: conv.breakdown.recovered, unfinished },
-    conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, all: conv.all, breakdown: conv.breakdown, label: conv.label },
+    // manualOrders / recoveredOrders = DELIVERED (counted in the conversion rate)
+    funnel: { visitors, viewers, websiteOrders, websiteDelivered, manualOrders: conv.breakdown.manual, recoveredOrders: conv.breakdown.recovered, unfinished },
+    conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, all: conv.all, breakdown: conv.breakdown, notDelivered: conv.notDeliveredAll, name: conv.name, label: conv.label },
     pipeline: summarize(orders, costs),
     aov,
     avgDeliveryHours,

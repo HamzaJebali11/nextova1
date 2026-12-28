@@ -65,9 +65,9 @@ export function Tag({ tone = 'soft', children, className = '' }) {
 // a table in a scrolling box whose header stays visible
 export function ListTable({ head, children, loading, empty, colSpan, minWidth = '48rem', maxHeight = 'max-h-[70vh]' }) {
   return (
-    <div className={`${maxHeight} overflow-auto rounded-2xl border bg-white shadow-sm print:max-h-none print:overflow-visible print:shadow-none`}>
+    <div className={`nx-card p-0 ${maxHeight} overflow-auto print:max-h-none print:overflow-visible print:shadow-none`}>
       <table className="w-full text-sm" style={{ minWidth }}>
-        <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_var(--color-gray-200)]">
+        <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_var(--a-row-border)]">
           <tr className="text-xs text-gray-500">{head}</tr>
         </thead>
         <tbody className="divide-y">
@@ -99,7 +99,7 @@ export function SidePanel({ title, onClose, children, width = 'max-w-lg' }) {
     <motion.div className="fixed inset-0 z-50 flex justify-end bg-black/40 print:hidden" onClick={onClose}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <motion.aside onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}
-        className={`h-full w-full ${width} overflow-y-auto bg-white p-6 shadow-xl`}
+        className={`h-full w-full ${width} overflow-y-auto bg-white p-6 shadow-[var(--a-modal-shadow)]`}
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'tween', duration: 0.25 }}>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-xl font-bold">{title}</h2>
@@ -116,9 +116,9 @@ export function Pager({ page, pages, total, label = 'item(s)', onPage }) {
     <div className="mt-4 flex items-center justify-between text-sm text-gray-600 print:hidden">
       <span>{total} {label}</span>
       <div className="flex items-center gap-2">
-        <button disabled={page <= 1} onClick={() => onPage(page - 1)} className="rounded-lg border bg-white px-3 py-1.5 disabled:opacity-40">Previous</button>
+        <button disabled={page <= 1} onClick={() => onPage(page - 1)} className="min-h-11 rounded-lg border border-[#E7EAF3] bg-white px-3 py-1.5 disabled:opacity-40 sm:min-h-9">Previous</button>
         <span>{page} / {pages || 1}</span>
-        <button disabled={page >= pages} onClick={() => onPage(page + 1)} className="rounded-lg border bg-white px-3 py-1.5 disabled:opacity-40">Next</button>
+        <button disabled={page >= pages} onClick={() => onPage(page + 1)} className="min-h-11 rounded-lg border border-[#E7EAF3] bg-white px-3 py-1.5 disabled:opacity-40 sm:min-h-9">Next</button>
       </div>
     </div>
   )

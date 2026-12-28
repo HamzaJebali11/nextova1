@@ -104,12 +104,12 @@ export default function Pixel() {
         <p className="text-sm text-gray-500">Check that Facebook / Instagram ads tracking works, and see what the store sends.</p>
       </div>
 
-      <section className="rounded-2xl border bg-white p-5 shadow-sm">
+      <section className="nx-card">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Connection status</h2>
           <div className="flex gap-2">
             <button type="button" onClick={runCheck} disabled={pixelId === null}
-              className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-700 disabled:opacity-50">
+              className="rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50 nx-btn-primary">
               Run check
             </button>
             <button type="button" onClick={sendTest} disabled={checks.loaded !== 'ok'}
@@ -134,7 +134,7 @@ export default function Pixel() {
         </p>
       </section>
 
-      <section className="rounded-2xl border bg-white p-5 shadow-sm">
+      <section className="nx-card">
         <h2 className="mb-3 font-semibold">Events the store sends</h2>
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[32rem] text-sm">

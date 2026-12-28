@@ -180,7 +180,7 @@ export default function AdSpend() {
       </p>
 
       {/* Add / edit ad cost */}
-      <form onSubmit={submit} className={`mb-6 rounded-2xl border bg-white p-5 shadow-sm ${editing ? 'ring-2 ring-ink' : ''}`}>
+      <form onSubmit={submit} className={`nx-card mb-6 ${editing ? 'ring-2 ring-ink' : ''}`}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="font-semibold">{editing ? 'Edit ad cost' : 'Add ad cost'}</h2>
           {editing && (
@@ -230,7 +230,7 @@ export default function AdSpend() {
       </form>
 
       {/* Real cost and profit per product */}
-      <section className="mb-8 rounded-2xl border bg-white p-5 shadow-sm">
+      <section className="nx-card mb-8">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Real cost and profit per product</h2>
         </div>
@@ -302,7 +302,7 @@ export default function AdSpend() {
       </section>
 
       {/* Which ads sell */}
-      <section className="mb-8 rounded-2xl border bg-white p-5 shadow-sm">
+      <section className="nx-card mb-8">
         <h2 className="font-semibold">Orders and revenue per ad (the range)</h2>
         <p className="mb-3 text-xs text-gray-500">
           Website orders grouped by the ad that first brought the customer (first visit in the 30 days before the order).
@@ -363,7 +363,7 @@ export default function AdSpend() {
         <p className="mt-3 text-xs text-gray-500">Revenue leaves out cancelled and returned orders. Filter the Orders page by campaign or ad to see the orders themselves.</p>
       </section>
 
-      <section className="mb-8 rounded-2xl border bg-white p-5 shadow-sm">
+      <section className="nx-card mb-8">
         <h2 className="font-semibold">Orders and revenue per angle (the range)</h2>
         <p className="mb-3 text-xs text-gray-500">Website orders grouped by the ad angle page (?angle=slug) the customer saw. Set angles in each product.</p>
         {!byAngle || byAngle.forQuery !== r.query ? (
@@ -405,7 +405,7 @@ export default function AdSpend() {
       </div>
 
       {/* Ad cost history */}
-      <div className="overflow-hidden rounded-2xl border bg-white shadow-sm">
+      <div className="nx-card p-0 overflow-hidden">
         {list.length === 0 && <div className="p-6 text-gray-500">No ad costs yet.</div>}
         <ul className="divide-y">
           {list.map((a) => {

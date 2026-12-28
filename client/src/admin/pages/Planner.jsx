@@ -41,7 +41,7 @@ const packName = (n) => `${n} pack${n > 1 ? 's' : ''}`
 
 function Card({ title, children, note }) {
   return (
-    <section className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm">
+    <section className="nx-card space-y-3">
       <h2 className="font-semibold">{title}</h2>
       {children}
       {note && <p className="flex gap-1.5 text-[11px] text-gray-500"><Info size={13} className="mt-0.5 shrink-0" aria-hidden="true" />{note}</p>}
@@ -166,7 +166,7 @@ export default function Planner() {
       </div>
       <RangeLabel r={range} basis="by order date (orders placed in the range that were delivered or failed)" note="The real delivery rate counts the orders PLACED in the range that ended delivered or failed (open and cancelled orders are left out). Only this figure follows the range: the plan itself is your own numbers." />
 
-      {!pid && <div className="rounded-2xl border bg-white p-10 text-center text-gray-500">Choose a product to start a plan.</div>}
+      {!pid && <div className="nx-card p-10 text-center text-gray-500">Choose a product to start a plan.</div>}
 
       {pid && (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -331,7 +331,7 @@ export default function Planner() {
           )}
           {r.mixOk && (
           <aside className="space-y-4 lg:sticky lg:top-4">
-            <section className="rounded-2xl border bg-white p-4 shadow-sm">
+            <section className="nx-card">
               <div className={`mb-4 flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold ${S.cls}`} role="status">
                 <S.icon size={18} aria-hidden="true" /> {S.text}
               </div>
@@ -357,7 +357,7 @@ export default function Planner() {
               </p>
             </section>
 
-            <section className="rounded-2xl border bg-white p-4 shadow-sm">
+            <section className="nx-card">
               <h2 className="mb-2 font-semibold">Orders needed to sell {r.U} units</h2>
               <table className="w-full text-sm">
                 <thead>
@@ -381,7 +381,7 @@ export default function Planner() {
               </p>
             </section>
 
-            <section className="rounded-2xl border bg-white p-4 shadow-sm">
+            <section className="nx-card">
               <h2 className="mb-2 font-semibold">Simple per-unit check</h2>
               <table className="w-full text-sm">
                 <thead><tr className="text-xs text-gray-500"><th className="py-1 text-start">Pack</th><th className="text-end">Unit price</th><th className="text-end">Max ad spend / unit</th></tr></thead>

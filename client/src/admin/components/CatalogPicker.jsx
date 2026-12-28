@@ -103,7 +103,7 @@ export default function CatalogPicker({ onClose, onNotice, initialError = '', sh
 
   const body = (
     <div ref={box} onKeyDown={onKey} role={sheet ? 'dialog' : 'group'} aria-modal={sheet ? 'true' : undefined} aria-labelledby={`${uid}-t`}
-      className={sheet ? 'flex max-h-[85vh] flex-col' : 'flex flex-col rounded-xl border border-[#E7E5E4] bg-white p-3 shadow-[0_8px_24px_rgba(17,17,17,0.08)]'}
+      className={sheet ? 'flex max-h-[85vh] flex-col' : 'nx-pop flex flex-col p-3'}
       data-catalog>
       <div className="flex items-center justify-between gap-2">
         <h3 id={`${uid}-t`} className="text-sm font-semibold text-[#111111]">Choose a product from your catalog</h3>
@@ -176,7 +176,7 @@ export default function CatalogPicker({ onClose, onNotice, initialError = '', sh
     <div className="fixed inset-0 z-[var(--z-modal)]" data-catalog-sheet>
       <motion.div className="absolute inset-0 bg-black/30" aria-hidden="true" onClick={onClose}
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: DUR.enter, ease: EASE }} />
-      <motion.div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-white px-4 pt-2 shadow-[0_-10px_28px_rgba(17,17,17,0.12)]"
+      <motion.div className="absolute inset-x-0 bottom-0 rounded-t-[20px] bg-white px-4 pt-2 shadow-[0_-10px_32px_rgba(30,64,175,0.18)]"
         style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         initial={{ y: '100%' }} animate={{ y: 0 }} transition={SPRING}>
         <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#E7E5E4]" aria-hidden="true" />

@@ -57,7 +57,7 @@ export default function NotificationsCard() {
   const tone = state === 'enabled' ? 'bg-emerald-50 text-emerald-900 ring-emerald-300' : state === 'ready' ? 'bg-gray-100 text-ink ring-gray-300' : 'bg-amber-50 text-amber-900 ring-amber-300'
 
   return (
-    <section id="notifications" className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm" aria-labelledby="nx-push-title" data-push-card>
+    <section id="notifications" className="nx-card space-y-4" aria-labelledby="nx-push-title" data-push-card>
       <div className="flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gray-100" aria-hidden="true"><Smartphone size={18} /></span>
         <div>
@@ -79,7 +79,7 @@ export default function NotificationsCard() {
           <div className="flex flex-wrap gap-2">
             {state !== 'enabled' && (
               <button type="button" onClick={enable} disabled={busy || !cfg?.publicKey || ['unsupported', 'old-ios', 'not-installed', 'blocked'].includes(state)} data-push-enable
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50">
+                className="inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 nx-btn-primary">
                 <BellRing size={15} aria-hidden="true" /> Enable notifications
               </button>
             )}

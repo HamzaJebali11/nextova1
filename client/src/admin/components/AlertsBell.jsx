@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell } from 'lucide-react'
+import { Bell, CircleCheck } from 'lucide-react'
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/constants'
 import { DUR, EASE } from '../motion'
+import { announceGoal } from '../lib/orderSound'
+
+// a goal alert (50 / 80 / 100 %) of the last 6 hours, not looked at yet: the sound plays once (lib/orderSound.js)
+const GOAL_SOUND_WINDOW = 6 * 3600 * 1000
+const freshGoals = (items) => items.filter((a) => a.kind === 'goal' && !a.seen && Date.now() - new Date(a.at).getTime() < GOAL_SOUND_WINDOW).map((a) => a.id)
 
 // The admin alerts (Task 6c): failed-delivery rate, ads without orders, low stock / sold out.
 // Each situation appears once (server side). Opening the list marks them as seen.
@@ -20,10 +25,17 @@ export default function AlertsBell({ className = '' }) {
   }, [])
   useEffect(() => {
     let off = false
-    const load = () => api('/insights/alerts').then((x) => { if (!off) setD(x) }).catch(() => {})
+    const load = () => api('/insights/alerts').then((x) => {
+      if (off) return
+      setD(x)
+      const goals = freshGoals(x.items || [])
+      if (goals.length) announceGoal(goals)
+    }).catch(() => {})
     load()
     const id = setInterval(load, 60000)
-    return () => { off = true; clearInterval(id) }
+    // the Dashboard goal card (or a delivered order) may have just raised a goal alert
+    window.addEventListener('nx:alerts-refresh', load)
+    return () => { off = true; clearInterval(id); window.removeEventListener('nx:alerts-refresh', load) }
   }, [])
   useEffect(() => {
     if (!open) return undefined
@@ -50,14 +62,16 @@ export default function AlertsBell({ className = '' }) {
       <AnimatePresence>
         {open && (
           <motion.div role="dialog" aria-label="Alerts" data-alerts-list
-            className="absolute start-0 top-full z-50 mt-1 w-80 rounded-xl border bg-white p-2 shadow-xl"
+            className="nx-pop absolute start-0 top-full z-50 mt-1 w-80 max-w-[calc(100vw-1.5rem)] p-2"
             initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: DUR.press, ease: EASE }}>
             {d.items.length === 0 && <p className="p-3 text-sm text-gray-500">No alerts.</p>}
             <ul className="max-h-80 divide-y overflow-y-auto">
               {d.items.map((a) => (
                 <li key={a.id}>
                   <Link to={a.link || '/admin/insights'} onClick={() => setOpen(false)} className="block rounded-lg p-2 text-sm hover:bg-gray-50">
-                    <div className={a.kind === 'failrate' || a.kind === 'stock' ? 'font-medium text-red-700' : 'font-medium'}>{a.text}</div>
+                    <div className={a.kind === 'failrate' || a.kind === 'stock' ? 'font-medium text-red-700' : a.kind === 'goal' ? 'flex items-start gap-1.5 font-medium text-[#047857]' : 'font-medium'} data-alert-kind={a.kind}>
+                      {a.kind === 'goal' && <CircleCheck size={16} className="mt-0.5 shrink-0 text-[#10B981]" aria-hidden="true" />}{a.text}
+                    </div>
                     <div className="text-[11px] text-gray-500">{fmtDate(a.at)}</div>
                   </Link>
                 </li>

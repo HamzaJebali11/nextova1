@@ -36,6 +36,7 @@ const Planner = lazy(() => import('./admin/pages/Planner'))
 const SalesEvents = lazy(() => import('./admin/pages/SalesEvents'))
 const Customers = lazy(() => import('./admin/pages/Customers'))
 const Reports = lazy(() => import('./admin/pages/Reports'))
+const BestPeriods = lazy(() => import('./admin/pages/BestPeriods'))
 const SystemStatus = lazy(() => import('./admin/pages/SystemStatus'))
 const PrintOrders = lazy(() => import('./admin/pages/PrintOrders'))
 
@@ -84,6 +85,7 @@ export default function App() {
             <Route path="customers" element={<Customers />} />
             <Route path="reports" element={<Reports />} />
             <Route path="insights" element={<Insights />} />
+            <Route path="best-periods" element={<BestPeriods />} />
             <Route path="system" element={<SystemStatus />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>

@@ -25,6 +25,7 @@ import { parseRange, rangeInfo } from '../../utils/dateRange.js'
 import { notifyNewOrder } from '../push/push.service.js'
 import { REACHABLE, isListed } from '../../utils/visibility.js'
 import { archivedLabels } from '../../utils/visibility.js'
+import { goalCheckSoon } from '../goals/goals.js'
 import { resolveArea, withArea, areaFee, areaFilter } from '../../utils/areas.js'
 
 const router = Router()
@@ -659,6 +660,8 @@ export async function applyStatus(order, status, note, opts = {}) {
     }
     throw httpError(409, `${order.orderNumber} was edited a moment ago. Reload it and change the status again.`)
   }
+  // a delivered order: the Dashboard goal alerts (50 / 80 / 100 %) are checked shortly after
+  if (status === 'delivered') goalCheckSoon()
 }
 
 const statusBody = z.object({

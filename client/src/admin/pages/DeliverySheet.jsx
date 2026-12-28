@@ -231,7 +231,7 @@ export default function DeliverySheet() {
     const late = isOverdue(o, now)
     rows.push(
       <article key={o._id} onClick={() => setPanel(o)}
-        className={`cursor-pointer rounded-2xl border bg-white p-4 shadow-sm transition hover:border-gray-400 print:break-inside-avoid print:rounded-none print:shadow-none ${late ? 'border-red-300' : ''}`}>
+        className={`nx-card cursor-pointer transition hover:border-gray-400 print:break-inside-avoid print:rounded-none print:shadow-none ${late ? 'border-red-300' : ''}`}>
         <div className="grid gap-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_auto]">
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -287,7 +287,7 @@ export default function DeliverySheet() {
           ['Delivered today', data.deliveredToday.length],
           ['Collected today', money(sum(data.deliveredToday))],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-2xl border bg-white p-4 text-center shadow-sm">
+          <div key={label} className="nx-card text-center">
             <div className="text-xl font-extrabold">{value}</div>
             <div className="text-xs text-gray-500">{label}</div>
           </div>
@@ -295,7 +295,7 @@ export default function DeliverySheet() {
       </div>
 
       {/* Products to prepare (follows every filter below) */}
-      <section className="mb-4 rounded-2xl border bg-white p-4 shadow-sm print:break-inside-avoid print:shadow-none">
+      <section className="nx-card mb-4 print:break-inside-avoid print:shadow-none">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">Products to prepare</h2>
           <span className="text-sm text-gray-600"><b>{list.length}</b> order(s) · <b>{totalUnits}</b> unit(s)</span>
@@ -379,7 +379,7 @@ export default function DeliverySheet() {
       {error && <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</div>}
       {!loaded && <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-36 animate-pulse rounded-2xl bg-gray-200" />)}</div>}
       {loaded && list.length === 0 && (
-        <div className="rounded-2xl border bg-white p-8 text-center text-gray-500">Nothing to deliver for these filters.</div>
+        <div className="nx-card p-8 text-center text-gray-500">Nothing to deliver for these filters.</div>
       )}
 
       <div className="space-y-3">{rows.map((r, i) => <Fragment key={i}>{r}</Fragment>)}</div>
@@ -390,7 +390,7 @@ export default function DeliverySheet() {
             {showDone ? 'Hide' : 'Show'} delivered today ({data.deliveredToday.length} · {money(sum(data.deliveredToday))})
           </button>
           {showDone && (
-            <ul className="divide-y rounded-2xl border bg-white">
+            <ul className="nx-card p-0 divide-y">
               {data.deliveredToday.map((o) => (
                 <li key={o._id} className="flex items-center justify-between p-3 text-sm text-gray-500 line-through">
                   <span>{o.orderNumber} · {o.customer?.name} · {o.customer?.area}{o.customer?.zone ? ` · Zone ${o.customer.zone}` : ''}</span>

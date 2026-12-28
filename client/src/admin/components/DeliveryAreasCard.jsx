@@ -45,7 +45,7 @@ export default function DeliveryAreasCard() {
   }
 
   return (
-    <section className="rounded-2xl border bg-white p-5 shadow-sm" aria-labelledby="nx-areas-title" data-delivery-areas>
+    <section className="nx-card" aria-labelledby="nx-areas-title" data-delivery-areas>
       <div className="mb-1 flex items-center gap-2">
         <MapPin size={18} aria-hidden="true" />
         <h2 id="nx-areas-title" className="font-semibold">Delivery areas</h2>

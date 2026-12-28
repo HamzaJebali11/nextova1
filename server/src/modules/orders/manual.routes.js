@@ -19,6 +19,7 @@ import { withRealCost } from '../../utils/realCost.js'
 import { ADMIN_MAX_QTY } from '../../utils/pricing.js'
 import { notifyNewOrder } from '../push/push.service.js'
 import { resolveArea, withArea, areaFee } from '../../utils/areas.js'
+import { goalCheckSoon } from '../goals/goals.js'
 import {
   CLOSED, EDITABLE, LOCKED, MAX_LOG, money2, code, strictLine, strictCustomer, locationUrl,
   planLines, giftLine, totalsOf, finalLine, diffOrder, costsOf, isGiftLine,
@@ -168,6 +169,7 @@ async function createManualOrder(data, extra = {}) {
     order.$locals.skipNotify = true // you register it yourself: no automatic WhatsApp message
     await order.save()
 
+    if (data.status === 'delivered') goalCheckSoon() // the Dashboard goal alerts
     // a past sale keeps its real date (so your charts and profit land on the right day)
     if (when) await Order.updateOne({ _id: order._id }, { createdAt: when, updatedAt: when }, { timestamps: false })
 

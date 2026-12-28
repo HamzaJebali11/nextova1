@@ -137,9 +137,9 @@ async function visitorsData(from, today) {
   const ordersBySource = {}
   for (const o of sourceOrders) {
     const k = sourceOf(o)
-    const t = (ordersBySource[k] ||= { orders: 0, revenue: 0 })
+    const t = (ordersBySource[k] ||= { orders: 0, delivered: 0, revenue: 0 })
     t.orders += 1
-    if (o.status === 'delivered') t.revenue += o.total || 0 // revenue = delivered orders only
+    if (o.status === 'delivered') { t.revenue += o.total || 0; t.delivered += 1 } // revenue = delivered orders only
   }
 
   const byDay = Object.fromEntries(perDay.map((d) => [d._id, d]))
@@ -170,27 +170,30 @@ async function visitorsData(from, today) {
       range,
       pageViews: series.reduce((s, d) => s + d.pageViews, 0),
       orders, // website orders placed (every status), as before
-      // the conversion rate, the same as every screen: all orders (not cancelled) ÷ unique visitors; null = no visitors
+      // the conversion rate (delivered), the same as every screen: delivered orders ÷ unique visitors; null = no visitors
       conversion: conv.allRate,
       websiteConversion: conv.websiteRate,
       conversionOrders: conv.breakdown,
+      notDelivered: conv.notDeliveredAll,
     },
     sources: [
       ...sources.map((s) => {
         const name = s._id || 'direct'
-        const o = ordersBySource[name] || { orders: 0, revenue: 0 }
+        const o = ordersBySource[name] || { orders: 0, delivered: 0, revenue: 0 }
         return {
           name,
           visitors: s.visitors,
           orders: o.orders,
+          delivered: o.delivered,
           revenue: Math.round(o.revenue * 100) / 100,
-          conversion: s.visitors ? Math.round((o.orders / s.visitors) * 1000) / 10 : 0,
+          // conversion (delivered): delivered website orders ÷ visitors of the source (orders by order date)
+          conversion: s.visitors ? Math.round((o.delivered / s.visitors) * 1000) / 10 : 0,
         }
       }),
       // order sources with no visits in the top list (for example orders placed before tracking)
       ...Object.entries(ordersBySource)
         .filter(([name]) => !sources.some((s) => (s._id || 'direct') === name))
-        .map(([name, o]) => ({ name, visitors: 0, orders: o.orders, revenue: Math.round(o.revenue * 100) / 100, conversion: null })),
+        .map(([name, o]) => ({ name, visitors: 0, orders: o.orders, delivered: o.delivered, revenue: Math.round(o.revenue * 100) / 100, conversion: null })),
     ],
     devices: devices.map((d) => ({ name: d._id || 'unknown', visitors: d.visitors })),
     products: productHits.map((p) => ({ slug: p._id, name: nameOf[p._id] || p._id, visitors: p.visitors })),

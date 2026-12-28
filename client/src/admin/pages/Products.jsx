@@ -108,7 +108,7 @@ export default function Products() {
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-bold">Products</h1>
         <button onClick={() => setForm('new')}
-          className="flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-white hover:bg-gray-700">
+          className="flex items-center gap-2 rounded-lg px-4 py-2 nx-btn-primary">
           <Plus size={18} /> Add product
         </button>
       </div>
@@ -131,7 +131,7 @@ export default function Products() {
       </div>
 
       <BatchInfo />
-      <div className="relative overflow-x-auto rounded-2xl border bg-white shadow-sm">
+      <div className="nx-card p-0 relative overflow-x-auto">
         <table className="w-full min-w-[84rem] text-sm">
           <thead>
             <tr className="border-b text-xs text-gray-500">

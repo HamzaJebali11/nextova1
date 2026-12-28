@@ -89,7 +89,7 @@ export function FailedDialog({ count = 1, title, onCancel, onConfirm }) {
       onClick={() => !busy && onCancel()} onKeyDown={(e) => e.key === 'Escape' && !busy && onCancel()}>
       <motion.form ref={ref} role="dialog" aria-modal="true" aria-labelledby="failed-title" onSubmit={submit}
         onClick={(e) => e.stopPropagation()} initial={{ y: 12 }} animate={{ y: 0 }}
-        className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+        className="nx-modal w-full max-w-md p-5">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
             <h2 id="failed-title" className="text-lg font-bold">{title || 'Delivery failed'}</h2>
@@ -119,7 +119,7 @@ export function FailedDialog({ count = 1, title, onCancel, onConfirm }) {
         {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onCancel} disabled={busy} className="h-10 rounded-lg border px-4 text-sm hover:bg-gray-100">Cancel</button>
-          <button disabled={busy} className="h-10 rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-60">
+          <button disabled={busy} className="h-10 rounded-lg px-4 text-sm font-semibold disabled:opacity-60 nx-btn-primary">
             {busy ? 'Saving…' : count > 1 ? `Mark ${count} as failed` : 'Mark as failed'}
           </button>
         </div>

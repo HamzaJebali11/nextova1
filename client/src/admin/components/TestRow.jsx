@@ -137,7 +137,7 @@ export default function TestRow({ row, n, data, compact = false, waiting = false
       )}
 
       {confirm && !decided && (
-        <div className="flex flex-col gap-2.5 rounded-xl border border-[#E7E5E4] bg-white p-3.5 shadow-[0_8px_24px_rgba(17,17,17,0.08)]" role="group" aria-label={`Delete ${row.name}?`} data-confirm-lose>
+        <div className="flex flex-col gap-2.5 nx-pop p-3.5" role="group" aria-label={`Delete ${row.name}?`} data-confirm-lose>
           <div className="text-sm font-semibold text-[#111111]">Delete “{row.name}”?</div>
           <p className="text-[13px] leading-relaxed text-[#57534E]">
             The product page and its pictures are hidden now and removed after {data?.settings?.restoreDays || 7} days. You can restore it until then. Orders already received keep all their details.

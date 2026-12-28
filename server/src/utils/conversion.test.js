@@ -1,9 +1,10 @@
-// THE conversion rate (utils/conversion.js): all orders placed (not cancelled) ÷ unique visitors, by order date.
+// THE conversion rate (utils/conversion.js): DELIVERED orders ÷ unique visitors, orders by order date.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rateOf, summarize, parseSources, sourceKey, SOURCES, conversionSheetRows } from './conversion.js'
+import { rateOf, summarize, parseSources, sourceKey, statusKind, SOURCES, conversionSheetRows } from './conversion.js'
 
-const rows = (list) => list.map(([day, source, n]) => ({ _id: { day, source }, n }))
+// [day, source, n, status = delivered]
+const rows = (list) => list.map(([day, source, n, status = 'delivered']) => ({ _id: { day, source, status }, n }))
 
 test('rateOf: one decimal, n/a without visitors, never NaN / infinity / negative, may pass 100', () => {
   assert.equal(rateOf(3, 10), 30)
@@ -74,4 +75,28 @@ test('parseSources is strict', () => {
   for (const bad of [['website'], { $ne: 1 }, 'website,$where', 'nope', ',', 5, 'x'.repeat(200)]) {
     assert.throws(() => parseSources(bad), (e) => e.status === 400)
   }
+})
+
+test('delivered only: 10 visitors, 3 delivered, 1 returned, 1 failed (returned), 2 pending -> 30%, hint 2', () => {
+  // cancelled orders are not read from the database at all; an unknown status is ignored like them
+  const d = '2026-12-01'
+  const c = summarize(d, d, rows([[d, 'website', 3], [d, 'website', 1, 'returned'], [d, 'whatsapp', 1, 'returned'], [d, 'website', 1, 'new'], [d, 'whatsapp', 1, 'confirmed'], [d, 'website', 1, 'cancelled'], [d, 'website', 1, 'weird']]), 10, { [d]: 10 })
+  assert.equal(c.rate, 30)
+  assert.equal(c.orders, 3)
+  assert.equal(c.notDelivered, 2) // pending + confirmed; never returned / failed / cancelled
+  assert.equal(c.placedBySource.website, 5) // 3 delivered + 1 returned + 1 new (not cancelled)
+  assert.equal(c.days[0].open, 2)
+  // switch off: website only, and the hint follows the switch
+  const w = summarize(d, d, rows([[d, 'website', 2], [d, 'whatsapp', 1], [d, 'whatsapp', 4, 'out_for_delivery'], [d, 'website', 1, 'processing']]), 10, {}, ['website'])
+  assert.equal(w.rate, 20)
+  assert.equal(w.notDelivered, 1)
+  assert.equal(w.notDeliveredAll, 5)
+})
+
+test('statusKind: delivered counted; new / on hold / confirmed / processing / out for delivery = open; returned apart; cancelled nothing', () => {
+  assert.equal(statusKind('delivered'), 'delivered')
+  for (const s of ['new', 'on_hold', 'confirmed', 'processing', 'out_for_delivery']) assert.equal(statusKind(s), 'open')
+  assert.equal(statusKind('returned'), 'returned')
+  assert.equal(statusKind('cancelled'), null)
+  assert.equal(statusKind(undefined), null)
 })

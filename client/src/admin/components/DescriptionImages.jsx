@@ -45,7 +45,7 @@ export default function DescriptionImages({ title, images, onChange }) {
     <div className="rounded-xl border p-3">
       <div className="mb-2 flex items-center justify-between">
         <h4 className="text-sm font-semibold">{title}</h4>
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-700">
+        <label className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm nx-btn-primary">
           {uploading
             ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
             : <ImagePlus size={16} />}

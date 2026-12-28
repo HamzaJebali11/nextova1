@@ -220,9 +220,9 @@ export default function ChartsPanel({ range: r }) {
             )}
           </ChartCard>
 
-          <ChartCard title="Visitors vs orders" hint={`Unique visitors per day and orders placed (not cancelled; ${convSrc.manual ? 'website + WhatsApp / manual + recovered' : 'website only'}, by order date). Conversion over the range (unique visitors over the range): ${rateLabel(conv)}.`}
-            legend={[['visitors', 'Visitors', C.visitors], ['shownOrders', convSrc.manual ? 'Orders (all)' : 'Website orders', C.revenue]]}
-            columns={[['full', 'Date'], ['visitors', 'Visitors'], ['shownOrders', 'Orders'], ['conversion', 'Conversion %', (v) => (v === null ? '–' : `${v}%`)]]}
+          <ChartCard title="Visitors vs delivered orders" hint={`Unique visitors per day and DELIVERED orders (${convSrc.manual ? 'website + WhatsApp / manual + recovered' : 'website only'}, by order date). Conversion rate (delivered) over the range (unique visitors over the range): ${rateLabel(conv)}.${data?.conversion?.notDelivered ? ` + ${data.conversion.notDelivered} not delivered yet (not counted).` : ''}`}
+            legend={[['visitors', 'Visitors', C.visitors], ['shownOrders', convSrc.manual ? 'Delivered orders (all)' : 'Delivered website orders', C.revenue]]}
+            columns={[['full', 'Date'], ['visitors', 'Visitors'], ['shownOrders', 'Delivered orders'], ['conversion', 'Conversion (delivered) %', (v) => (v === null ? '–' : `${v}%`)]]}
             rows={convRows}>
             {(hidden) => (
               <div className="flex h-full flex-col">
@@ -234,12 +234,12 @@ export default function ChartsPanel({ range: r }) {
                       <YAxis {...axisProps} axisLine={false} allowDecimals={false} width={36} tickCount={5} />
                       <Tooltip content={<ChartTip format={(v) => v} />} cursor={{ fill: 'rgba(37,99,235,0.06)' }} />
                       <Bar dataKey="visitors" name="Visitors" hide={hidden.has('visitors')} fill={C.visitors} maxBarSize={14} {...draw} />
-                      <Bar dataKey="shownOrders" name="Orders" hide={hidden.has('shownOrders')} fill={C.revenue} maxBarSize={14} {...draw} />
+                      <Bar dataKey="shownOrders" name="Delivered orders" hide={hidden.has('shownOrders')} fill={C.revenue} maxBarSize={14} {...draw} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
                 {/* conversion % on its own small line (one axis per chart) */}
-                <div className="flex items-center gap-2 text-xs text-gray-600"><span className="shrink-0">Conversion %</span><Sparkline values={convRows.map((d) => d.conversion || 0)} color={C.profit} label="Conversion % per step" /></div>
+                <div className="flex items-center gap-2 text-xs text-gray-600"><span className="shrink-0">Conversion (delivered) %</span><Sparkline values={convRows.map((d) => d.conversion || 0)} color={C.profit} label="Conversion (delivered) % per day" /></div>
               </div>
             )}
           </ChartCard>

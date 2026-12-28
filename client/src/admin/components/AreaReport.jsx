@@ -28,7 +28,7 @@ export default function AreaReport({ r }) {
   const top = items.slice(0, 12)
   const stale = data && data._k !== key
   return (
-    <section className="rounded-2xl border bg-white p-4 shadow-sm" aria-labelledby="nx-area-report" data-area-report>
+    <section className="nx-card" aria-labelledby="nx-area-report" data-area-report>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="nx-area-report" className="font-semibold">Orders by area</h2>

@@ -35,9 +35,9 @@ const hours = (h) => (h === null || h === undefined ? NED : h >= 48 ? `${Math.ro
 const pc = (v) => (v === null || v === undefined ? NED : `${v}%`)
 
 // cmp: [now, before, goodWhenUp = true, format] when Compare is on (before null = n/a)
-function Stat({ label, value, hint, bad, cmp }) {
+function Stat({ label, value, hint, bad, cmp, hero = false }) {
   return (
-    <div className="rounded-2xl border bg-white p-4 shadow-sm" data-stat={label}>
+    <div className={`nx-card${hero ? ' nx-card-hero' : ''}`} data-stat={label} data-hero={hero || undefined}>
       <div className="text-xs font-medium text-gray-500">{label}</div>
       <div className={`mt-1 text-xl font-extrabold ${bad ? 'text-red-700' : ''} ${value === NED ? 'text-base font-semibold text-gray-400' : ''}`}>{value}</div>
       {cmp && <Delta now={cmp[0]} before={cmp[1] ?? null} goodWhenUp={cmp[2] !== false} format={cmp[3]} prevLabel="the compared period" />}
@@ -71,8 +71,8 @@ function Delivery({ range }) {
   return (
     <div className="space-y-4">
       <p className="text-sm"><Link to={`?tab=stock&${range.query}#pieces-by-variant`} className="font-semibold text-[#1D4ED8] underline" data-pieces-link>Pieces sold by variant →</Link> <span className="text-xs text-gray-500">(Stock and batches tab, same dates)</span></p>
-      <div className="nx-a-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Delivery success rate" cmp={c('successRate', true, (v) => `${v} pts`)} value={pc(d.successRate)} hint={`${d.delivered} delivered / ${d.delivered + d.failed} finished (orders that reached shipping)`} />
+      <div className="nx-a-stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat hero label="Delivery success rate" cmp={c('successRate', true, (v) => `${v} pts`)} value={pc(d.successRate)} hint={`${d.delivered} delivered / ${d.delivered + d.failed} finished (orders that reached shipping)`} />
         <Stat label="Average delivery time" cmp={c('avgHours', false, (v) => `${Math.round(v * 10) / 10} h`)} value={hours(d.avgHours)} hint={`Confirmed → delivered · median ${hours(d.medianHours)} · ${d.timedOrders} orders with times`} />
         <Stat label="Delivered within the promise" cmp={c('withinPromise', true, (v) => `${v} pts`)} value={pc(d.withinPromise)} hint="Within 48 h of the order (the delivery-sheet rule; no working-day calendar exists)" />
         <Stat label="Cash to collect" value={money(d.cashToCollect.value)} hint={`${d.cashToCollect.orders} order(s) on the way, not delivered yet`} />
@@ -96,7 +96,7 @@ function Delivery({ range }) {
             </BarChart>
           </ResponsiveContainer>)}
         </ChartCard>
-        <section className="rounded-2xl border bg-white p-4 shadow-sm">
+        <section className="nx-card">
           <h2 className="mb-2 font-semibold">Top failure reasons</h2>
           {d.reasons.length === 0 ? <p className="text-sm text-gray-500">No failed deliveries with a reason in this range.</p> : (
             <ul className="space-y-2 text-sm">
@@ -127,7 +127,7 @@ function Funnel({ range }) {
     <div className="space-y-4">
       <ConversionCard r={range} />
       {rc && (
-        <div className="nx-a-stagger grid grid-cols-1 gap-3 sm:grid-cols-3" data-recovery>
+        <div className="nx-a-stagger grid grid-cols-1 gap-4 sm:grid-cols-3" data-recovery>
           <Stat label="Recovered orders" value={rc.recovered} cmp={rp ? [rc.recovered, rp.recovered, true, (v) => v] : null}
             hint={`Unfinished checkouts you converted to an order (${rc.delivered} delivered)`} />
           <Stat label="Recovery rate" value={pc(rc.rate)} cmp={rp && rc.rate !== null ? [rc.rate, rp.rate, true, (v) => `${v}%`] : null}
@@ -136,7 +136,7 @@ function Funnel({ range }) {
             hint="Recovered orders that were delivered" />
         </div>
       )}
-      <section className="rounded-2xl border bg-white p-4 shadow-sm" data-funnel-steps>
+      <section className="nx-card" data-funnel-steps>
         <h2 className="mb-3 font-semibold">From visit to delivery</h2>
         <ol className="space-y-2">
           {d.steps.map((s) => (
@@ -156,7 +156,7 @@ function Funnel({ range }) {
                 <li key={s.step}>
                   <div className="flex flex-wrap justify-between gap-x-2 text-sm">
                     <span className="font-medium">{s.step}</span>
-                    <span><b><CountUp value={s.n} /></b><span className="ms-2 text-xs text-gray-500">{rateLabel(s.pct)} of visitors</span></span>
+                    <span><b><CountUp value={s.n} /></b><span className="ms-2 text-xs text-gray-500">{rateLabel(s.pct)} of visitors{s.placed !== undefined ? ` · ${s.placed} placed` : ''}</span></span>
                   </div>
                   {d.previous && <Delta now={s.n} before={d.previous.branch?.find((x) => x.step === s.step)?.n ?? null} format={(v) => v} prevLabel="the compared period" />}
                   <div className="mt-1 h-3 rounded-full bg-amber-50"><div className="h-3 rounded-full bg-amber-500" style={{ width: `${first ? Math.min(100, Math.max(s.n ? 1 : 0, (s.n / first) * 100)) : 0}%` }} /></div>
@@ -165,8 +165,9 @@ function Funnel({ range }) {
             </ol>
             {cv && (
               <p className="mt-2 text-xs text-gray-600" data-funnel-total>
-                All orders: website {cv.breakdown.website} + WhatsApp/manual {cv.breakdown.manual} + recovered {cv.breakdown.recovered} = {cv.all} ·
-                conversion {rateLabel(cv.rate)} (website only {rateLabel(cv.websiteRate)})
+                Delivered orders: website {cv.breakdown.website} + WhatsApp/manual {cv.breakdown.manual} + recovered {cv.breakdown.recovered} = {cv.all} ·
+                conversion rate (delivered) {rateLabel(cv.rate)} (website only {rateLabel(cv.websiteRate)})
+                {cv.notDelivered > 0 && <span className="text-gray-500"> · + {cv.notDelivered} not delivered yet (not counted)</span>}
               </p>
             )}
           </div>
@@ -174,10 +175,10 @@ function Funnel({ range }) {
         <ul className="mt-3 list-disc space-y-0.5 ps-5 text-xs text-gray-500">{d.notes.map((n) => <li key={n}>{n}</li>)}</ul>
       </section>
       {[['byDevice', 'By device', 'device'], ['byAngle', 'By ad angle', 'angle']].map(([k, title, key]) => (
-        <section key={k} className="overflow-x-auto rounded-2xl border bg-white p-4 shadow-sm">
+        <section key={k} className="nx-card overflow-x-auto">
           <h2 className="mb-2 font-semibold">{title}</h2>
           <table className="w-full min-w-[32rem] text-sm">
-            <thead><tr className="border-b text-xs text-gray-500"><th className="py-2 text-start">{key === 'device' ? 'Device' : 'Angle'}</th><th className="text-end">Visitors</th><th className="text-end">Product views</th><th className="text-end">Orders</th><th className="text-end">Delivered</th><th className="text-end">Conversion</th></tr></thead>
+            <thead><tr className="border-b text-xs text-gray-500"><th className="py-2 text-start">{key === 'device' ? 'Device' : 'Angle'}</th><th className="text-end">Visitors</th><th className="text-end">Product views</th><th className="text-end">Orders</th><th className="text-end">Delivered</th><th className="text-end" title="Delivered orders divided by visitors">Conversion (delivered)</th></tr></thead>
             <tbody className="nx-a-rows divide-y">
               {d[k].map((r) => <tr key={r[key]}><td className="py-2">{r[key]}</td><td className="text-end">{r.visitors}</td><td className="text-end">{r.viewers}</td><td className="text-end">{r.placed}</td><td className="text-end">{r.delivered}</td><td className="text-end">{pc(r.conversion)}</td></tr>)}
               {d[k].length === 0 && <tr><td colSpan={6} className="py-4 text-center text-gray-500">{NED}</td></tr>}
@@ -197,7 +198,7 @@ function Customers({ range }) {
   const c = (k, up = true, fmt = (v) => v) => (p ? [d[k], p[k], up, fmt] : null)
   return (
     <div className="space-y-4">
-      <div className="nx-a-stagger grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <div className="nx-a-stagger grid grid-cols-2 gap-4 lg:grid-cols-3">
         <Stat label="Repeat customer rate (all time)" value={pc(d.repeatRate)} hint={`${d.repeatCustomers} of ${d.customers} customers with a delivered order came back`} />
         <Stat label="Average order value" cmp={c('aov', true, money)} value={d.aov === null ? NED : money(d.aov)} hint="Delivered orders of the range" />
         <Stat label="Orders per customer" cmp={c('ordersPerCustomer')} value={d.ordersPerCustomer ?? NED} hint="Delivered orders of the range ÷ customers" />
@@ -205,7 +206,7 @@ function Customers({ range }) {
         <Stat label="Returning customers" cmp={c('returningCustomers')} value={d.returningCustomers} hint="Delivered before the range too" />
         <Stat label="Repeat refusers" value={d.repeatRefusers} hint="Phones with 2 or more failed deliveries" bad={d.repeatRefusers > 0} />
       </div>
-      <section className="overflow-x-auto rounded-2xl border bg-white p-4 shadow-sm">
+      <section className="nx-card overflow-x-auto">
         <h2 className="mb-2 font-semibold">Top customers by delivered revenue</h2>
         <table className="w-full min-w-[28rem] text-sm">
           <thead><tr className="border-b text-xs text-gray-500"><th className="py-2 text-start">Customer</th><th className="text-end">Delivered orders</th><th className="text-end">Revenue (delivered)</th></tr></thead>
@@ -226,7 +227,7 @@ function Stock({ range }) {
   if (!d) return <Loading />
   return (
     <div className="space-y-4">
-    <section className="overflow-x-auto rounded-2xl border bg-white p-4 shadow-sm">
+    <section className="nx-card overflow-x-auto">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold">Stock and batches</h2>
         <p className="text-xs text-gray-500">Low stock = fewer than {d.settings.lowStockDays} days left or fewer than {d.settings.lowStockUnits} units (<Link to="/admin/settings" className="underline">Settings</Link>). Days left = stock ÷ average daily units of the last 14 days (else 30 days).</p>
@@ -263,11 +264,11 @@ function Stock({ range }) {
 }
 
 function Loading() {
-  return <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Loading">{[0, 1, 2, 3].map((i) => <div key={i} className="nx-a-skel h-24 rounded-2xl" />)}</div>
+  return <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Loading">{[0, 1, 2, 3].map((i) => <div key={i} className="nx-a-skel h-24 rounded-2xl" />)}</div>
 }
 
 function NoData() {
-  return <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period.</p>
+  return <p className="nx-card p-6 text-center text-sm text-gray-500" data-no-data>No data for this period.</p>
 }
 
 export default function Insights() {

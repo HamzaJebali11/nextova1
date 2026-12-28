@@ -37,8 +37,16 @@ export function useConvSources() {
   }
 }
 
+// the name and the info tooltip of the rate on every screen (English and Arabic)
+export const RATE_NAME = 'Conversion rate (delivered)'
+export const RATE_INFO = 'Delivered orders divided by unique visitors.'
+export const RATE_INFO_AR = 'الطلبات المُسلَّمة مقسومة على عدد الزوار الفريدين.'
+// "+ 7 orders not delivered yet (not counted)": open orders of the same days (never returned / failed / cancelled)
+export const notDeliveredText = (n) => (n > 0 ? `+ ${n} order${n === 1 ? '' : 's'} not delivered yet (not counted)` : '')
+export const notDeliveredTextAr = (n) => (n > 0 ? (n === 1 ? '+ طلب واحد لم يُسلَّم بعد (غير محسوب)' : `+ ${n} طلبات لم تُسلَّم بعد (غير محسوبة)`) : '')
+
 // 12.5 -> "12.5%"; null -> "n/a" (no visitors); above 100 -> "100%+" (the real number goes in the tooltip)
 export const rateLabel = (x) => (x === null || x === undefined ? 'n/a' : x > 100 ? '100%+' : `${x}%`)
 export const rateTip = (x, orders, visitors) => (x === null || x === undefined
   ? 'No visitors in this period, so there is no rate.'
-  : `${orders} orders ÷ ${visitors} unique visitors = ${x}%.${x > 100 ? ' More orders than visitors: WhatsApp or phone customers who never opened the site, or a low visitor count.' : ''}`)
+  : `${orders} delivered orders ÷ ${visitors} unique visitors = ${x}%.${x > 100 ? ' More delivered orders than visitors: WhatsApp or phone customers who never opened the site, or a low visitor count.' : ''}`)

@@ -62,9 +62,9 @@ export function LiveNowCard() {
   const viewing = live?.viewing || (live?.top || []).map((t) => ({ ...t, key: t.id, name: t.name?.en }))
   const onProducts = live?.byPage?.product || 0
   return (
-    <section className="rounded-2xl border bg-white p-5 shadow-sm" aria-label="Live now">
-      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-[12rem_1fr_1fr_1.4fr]">
-        <div>
+    <section className="nx-card" aria-label="Live now">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[12rem_1fr_1fr_1.4fr]">
+        <div className="nx-card-hero rounded-2xl p-4" data-hero>
           <div className="flex items-center gap-2 text-sm font-semibold text-gray-600"><LiveDot /> Live now</div>
           <div className="mt-2 text-5xl font-extrabold tabular-nums">{live ? total : '–'}</div>
           <div className="mt-1 text-xs text-gray-500">visitors in the last {Math.round((live?.windowSeconds || 300) / 60) || 1} min · updates every 15 s</div>

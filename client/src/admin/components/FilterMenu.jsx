@@ -36,7 +36,7 @@ export function FilterMenu({ label, value, active, badge, align = 'start', width
       </button>
       {open && (
         <div role="dialog" aria-label={label}
-          className={`absolute top-full z-30 mt-2 rounded-xl border bg-white p-2 text-ink shadow-e2 ${width} ${align === 'end' ? 'end-0' : 'start-0'}`}>
+          className={`absolute top-full z-30 mt-2 nx-pop p-2 text-ink ${width} ${align === 'end' ? 'end-0' : 'start-0'}`}>
           {children({ close: () => setOpen(false) })}
         </div>
       )}

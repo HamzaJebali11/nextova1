@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { Info } from 'lucide-react'
 import { api } from '../../lib/api'
 import { Delta } from './ChartKit'
-import { MANUAL, rateLabel, rateTip, useConvSources } from '../conversion'
+import { MANUAL, RATE_INFO, RATE_INFO_AR, RATE_NAME, notDeliveredText, notDeliveredTextAr, rateLabel, rateTip, useConvSources } from '../conversion'
 import { rangeText } from '../dateRange'
 
 // CONVERSION RATE card (Dashboard, Insights, Visitors, Reports, Business health): the server's ONE definition
-// (/insights/conversion): orders placed (not cancelled, every source by default) ÷ unique visitors, by order date.
+// (/insights/conversion): DELIVERED orders (every source by default) ÷ unique visitors, orders by order date.
+// Under the rate: "+ N orders not delivered yet (not counted)" (open orders of the same days, same sources).
 // Shows the breakdown (website / WhatsApp-manual / recovered), the website-only rate, and the remembered switch
 // "Include manual (WhatsApp) orders". Fetches again at once after a new order (nx:new-order) or any order change you
 // make (nx:numbers-changed), so a manual order you register counts immediately.
@@ -45,12 +46,14 @@ export default function ConversionCard({ r, className = '' }) {
   const manualText = ready ? manualIn.filter(([k]) => data.bySource[k] > 0).map(([k, name]) => `${name} ${data.bySource[k]}`).join(', ') : ''
 
   return (
-    <section className={`rounded-2xl border bg-white p-4 shadow-sm ${className}`} data-conversion-card aria-busy={!ready}>
+    <section className={`nx-card ${className}`} data-conversion-card aria-busy={!ready}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <h2 className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
-            Conversion rate
-            <span title={ready ? data.label : ''} className="inline-flex"><Info size={13} aria-hidden="true" /><span className="sr-only">{ready ? data.label : ''}</span></span>
+            {RATE_NAME}
+            <span title={`${RATE_INFO}\n${RATE_INFO_AR}${ready ? `\n\n${data.label}` : ''}`} className="inline-flex min-h-6 min-w-6 cursor-help items-center justify-center" tabIndex={0} data-conv-info>
+              <Info size={13} aria-hidden="true" /><span className="sr-only">{RATE_INFO} <span lang="ar" dir="rtl">{RATE_INFO_AR}</span></span>
+            </span>
           </h2>
           {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
           {!ready && !error && <div className="mt-2 h-8 w-28 animate-pulse rounded bg-gray-200" />}
@@ -59,15 +62,18 @@ export default function ConversionCard({ r, className = '' }) {
               <div className="mt-1 text-2xl font-extrabold" title={rateTip(data.rate, data.orders, data.visitors)} data-conversion-rate={data.rate ?? 'na'}>
                 {rateLabel(data.rate)}
               </div>
+              {data.notDelivered > 0 && (
+                <p className="mt-0.5 text-xs text-gray-500" title={notDeliveredTextAr(data.notDelivered)} data-not-delivered={data.notDelivered}>{notDeliveredText(data.notDelivered)}</p>
+              )}
               {p && <Delta now={data.rate ?? 0} before={p.rate ?? null} format={(v) => `${Math.round(v * 10) / 10} pts`} prevLabel={prevLabel} />}
               <p className="mt-1 text-xs text-gray-600" data-conversion-breakdown>
-                {data.orders} orders ÷ {data.visitors} unique visitors · website {b.website}
+                {data.orders} delivered orders ÷ {data.visitors} unique visitors · website {b.website}
                 {conv.manual && <>, WhatsApp/manual {manualN}{manualText ? ` (${manualText})` : ''}</>}
                 {conv.manual && data.sources.includes('recovered') && <>, recovered {b.recovered}</>}
               </p>
               {!r.from && <p className="mt-0.5 text-xs text-gray-500">{data.range.label} (all time is too long for visitors: the last 30 days)</p>}
               <p className="mt-0.5 text-xs text-gray-500" title={data.websiteLabel} data-website-rate={data.websiteRate ?? 'na'}>
-                Website-only conversion: <b>{rateLabel(data.websiteRate)}</b>{p ? ` (before: ${rateLabel(p.websiteRate)})` : ''}
+                Website-only conversion (delivered): <b>{rateLabel(data.websiteRate)}</b>{p ? ` (before: ${rateLabel(p.websiteRate)})` : ''}
               </p>
             </>
           )}

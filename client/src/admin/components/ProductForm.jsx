@@ -372,7 +372,7 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
     <motion.div className="fixed inset-0 z-50 flex justify-end bg-black/40"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
       <motion.form onSubmit={submit} onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-2xl flex-col bg-white shadow-xl"
+        className="flex h-full w-full max-w-2xl flex-col bg-white shadow-[var(--a-modal-shadow)]"
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
         transition={SPRING}>
         <div className="flex items-center justify-between border-b p-5">
@@ -380,7 +380,7 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
           <button type="button" onClick={close} aria-label="Close" className="rounded-lg p-2 hover:bg-gray-100"><X size={18} /></button>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto p-5">
+        <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
 
           <section className="grid gap-4 sm:grid-cols-2">
@@ -477,7 +477,7 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
           <section>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="font-semibold">Photos <span className="text-xs font-normal text-gray-500">(gallery at the top of the page)</span></h3>
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-700">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm nx-btn-primary">
                 {uploading ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
                 {uploading ? 'Uploading…' : 'Add photos'}
                 <input type="file" accept="image/*" multiple hidden onChange={addFiles} disabled={uploading} />

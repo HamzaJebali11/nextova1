@@ -15,6 +15,8 @@ import Order from '../orders/order.model.js'
 import { AREA_BY_KEY, MUNICIPALITIES, OTHER } from '../../config/areas.js'
 import { piecesByVariant, addPiecesSheet } from '../insights/variants.js'
 import { conversionData, conversionSheetRows } from '../../utils/conversion.js'
+import { bestPeriods, parseQuery as parseBestQuery, FORMULA as BEST_FORMULA } from '../../utils/bestPeriods.js'
+import { cached } from '../analytics/charts.js'
 
 const router = Router()
 router.use(protect)
@@ -206,6 +208,49 @@ router.get('/by-area', asyncHandler(async (req, res) => {
   })).sort((a, b) => (a.key === 'none') - (b.key === 'none') || b.orders - a.orders || b.revenue - a.revenue)
   res.set('Cache-Control', 'no-store')
   res.json({ group, items, range: rangeInfo(range, 'orders placed in the range (revenue: the delivered ones)') })
+}))
+
+// ---- BEST PERIODS (utils/bestPeriods.js): delivered orders by delivered date, Qatar months / quarters / weeks / days ----
+// view=year&year=2026 | view=month&month=2026-12 | view=all. Cached like the other numbers (emptied after every order
+// change), keyed by the Qatar day too so "in progress" moves at midnight.
+const bestFor = (sel, full = false) => cached(`best:${sel.view}:${sel.year || sel.month || ''}:${qToday()}:${full}`, () => bestPeriods(sel, { full }), 30000)
+
+router.get('/best-periods', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  res.json(await bestFor(parseBestQuery(req.query)))
+}))
+
+router.get('/best-periods.xlsx', asyncHandler(async (req, res) => {
+  const sel = parseBestQuery(req.query)
+  const r = await bestFor(sel, true)
+  const label = `Best periods | ${sel.view === 'year' ? `year ${sel.year}` : sel.view === 'month' ? `month ${sel.month}` : `all time (${r.range?.from || '-'} to ${r.range?.to || '-'})`} | delivered orders by delivered date, Qatar time`
+  const wb = new ExcelJS.Workbook()
+  const state = (p) => [p.partial ? 'partial' : '', p.status === 'current' ? 'in progress' : p.status === 'future' ? 'not started' : ''].filter(Boolean).join(', ')
+  const sheet = (name, list) => {
+    const ws = wb.addWorksheet(name)
+    ws.columns = [
+      { header: 'Period', key: 'label', width: 26 }, { header: 'From', key: 'from', width: 12 }, { header: 'To', key: 'to', width: 12 },
+      { header: 'Note', key: 'note', width: 18 }, { header: 'Revenue (delivered, QAR)', key: 'revenue', width: 16 }, { header: 'Profit (QAR)', key: 'profit', width: 14 },
+      { header: 'Delivered orders', key: 'orders', width: 12 }, { header: 'Pieces sold', key: 'pieces', width: 10 },
+      { header: 'Base cost (QAR)', key: 'baseCost', width: 14 }, { header: 'Delivery costs (QAR)', key: 'deliveryCost', width: 14 }, { header: 'Ad spend (QAR)', key: 'adSpend', width: 12 },
+    ]
+    for (const p of list) ws.addRow({ ...p, note: state(p) })
+    ws.addRow({})
+    ws.addRow({ label: BEST_FORMULA })
+    ws.spliceRows(1, 0, [label])
+    ws.getRow(1).font = { bold: true, color: { argb: 'FF1E3A8A' } }
+    ws.getRow(2).font = { bold: true }
+  }
+  const P = r.periods
+  sheet('Months', P.months || [])
+  sheet('Quarters', P.quarters || [])
+  sheet('Weeks', P.weeks || [])
+  sheet('Days', P.days || [])
+  if (P.years) sheet('Years', P.years)
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  res.setHeader('Content-Disposition', `attachment; filename="best-periods-${sel.view}${sel.year ? `-${sel.year}` : sel.month ? `-${sel.month}` : ''}.xlsx"`)
+  await wb.xlsx.write(res)
+  res.end()
 }))
 
 export default router

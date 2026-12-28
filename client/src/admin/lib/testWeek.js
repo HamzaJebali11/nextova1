@@ -140,3 +140,29 @@ export function defaultTab(data) {
 export const pillBlue = (data) => !!data?.week?.blueDot || adDue(data)
 // everything done (3 slots decided and no week of ad spend left to enter): the card folds to one line
 export const routineDone = (data) => !!data?.resolved && !(data?.adSpend?.pending?.length)
+
+// THE CLOSABLE BAR (Dashboard "Weekly routine", option C1): open / closed is remembered on this device
+const CHOICE = 'nx_routine_open' // { open: true | false, day: 'YYYY-MM-DD' (Qatar day of the choice) }
+const qNow = (now = Date.now()) => new Date(now + 3 * 3600 * 1000)
+export const qDay = (now = Date.now()) => qNow(now).toISOString().slice(0, 10)
+export function readChoice() {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHOICE) || 'null')
+    return v && typeof v === 'object' && typeof v.open === 'boolean' ? { open: v.open, day: typeof v.day === 'string' ? v.day : '' } : null
+  } catch { return null } // no storage, private mode, broken value
+}
+export function saveChoice(open, now = Date.now()) {
+  try { localStorage.setItem(CHOICE, JSON.stringify({ open: !!open, day: qDay(now) })) } catch { /* not kept: this visit only */ }
+}
+// it opens by itself only: on Sunday while ad spend is due; on Thursday, Friday or Saturday while fewer than 3 tests run
+export function autoOpen(data, now = Date.now()) {
+  const wd = qNow(now).getUTCDay()
+  return (wd === 0 && adDue(data)) || (wd >= 4 && (data?.running ?? 0) < 3)
+}
+// the first state: a choice made TODAY wins (closed today = stays closed today); else the automatic rule; else the last
+// choice on this device; else closed
+export function firstOpen(data, choice = readChoice(), now = Date.now()) {
+  if (choice && choice.day === qDay(now)) return choice.open
+  if (autoOpen(data, now)) return true
+  return choice ? choice.open : false
+}

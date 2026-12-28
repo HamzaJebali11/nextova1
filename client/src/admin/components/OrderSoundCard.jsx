@@ -12,7 +12,7 @@ export default function OrderSoundCard() {
     playSound(s.sound, s.volume)
   }
   return (
-    <section className="space-y-4 rounded-2xl border bg-white p-5 shadow-sm" aria-labelledby="nx-sound-title" data-sound-card>
+    <section className="nx-card space-y-4" aria-labelledby="nx-sound-title" data-sound-card>
       <div className="flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gray-100" aria-hidden="true">{s.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}</span>
         <div>

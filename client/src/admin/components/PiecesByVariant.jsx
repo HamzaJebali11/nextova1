@@ -49,12 +49,12 @@ export default function PiecesByVariant({ range, product = '', compact = false, 
       .sort(by)
   }, [d, pick, q, sort])
 
-  if (err) return <p className="rounded-2xl border bg-white p-4 text-sm text-red-600" role="alert">{err}</p>
+  if (err) return <p className="nx-card text-sm text-red-600" role="alert">{err}</p>
   const file = `pieces-by-variant-${range.from}_to_${range.to}${range.prev ? `-vs-${range.prev.from}_to_${range.prev.to}` : ''}.xlsx`
   const T = d?.totals
 
   return (
-    <section className={`rounded-2xl border bg-white p-3 shadow-sm md:p-4 transition-opacity duration-200 ease-out motion-reduce:transition-none ${d && !ready ? 'opacity-60' : ''}`}
+    <section className={`nx-card p-3 md:p-4 transition-opacity duration-200 ease-out motion-reduce:transition-none ${d && !ready ? 'opacity-60' : ''}`}
       data-pieces-by-variant aria-busy={!ready}>
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">

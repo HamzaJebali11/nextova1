@@ -444,6 +444,85 @@ body:has(.nx-overlay:not([inert])) .nx-toast { visibility: hidden; }
 }
 @keyframes nx-a-in-fade { from { opacity: 0; } to { opacity: 1; } }
 
+/* ---- BOX STYLE "B2" for the whole admin (Round 14, Part 1): every block is a white box with a soft blue shadow on a
+   grey-blue page, so each chart and component stands apart. ONE place: these tokens and classes. The storefront is not
+   touched (everything is inside .nx-admin or an nx- admin class). The admin has no dark mode, so there is none here.
+     .nx-card        the card: white, 1px #E7EAF3, radius 16px (20px from 768px), shadow, padding 16px (20px desktop)
+     .nx-card-hero   ONE key number per page: blue gradient, white text
+     .nx-inset       a soft grey-blue box inside a card (stat boxes, segmented controls), no shadow
+     .nx-pop         dropdowns, chart tooltips, small pop-ups: same radius, stronger shadow (z-index unchanged)
+     .nx-modal       dialogs: radius 20px, the strongest shadow (z-index unchanged)
+   A card inside a card loses its shadow and gets the soft page colour (no "cards in cards").
+   Third colour (good news only: growth, goal reached, "Ads running" tick, positive changes): mint. ---- */
+.nx-admin {
+  --a-page: #F1F4FA;
+  --a-card: #FFFFFF;
+  --a-card-border: #E7EAF3;
+  --a-card-shadow: 0 10px 28px rgba(30, 64, 175, 0.10);
+  --a-hero-bg: linear-gradient(145deg, #2F6BFF, #1D4ED8);
+  --a-hero-shadow: 0 14px 30px rgba(37, 99, 235, 0.35);
+  --a-pop-shadow: 0 16px 40px rgba(30, 64, 175, 0.18);
+  --a-modal-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  --a-row-hover: #F8FAFF;
+  --a-row-border: #EEF2FA;
+  --a-grid: #EEF2FA;
+  --a-bar: #BFD3FB;
+  --a-mint: #10B981;
+  --a-mint-soft: #D1FAE5;
+  --a-mint-text: #047857;
+  --a-gap: 15px;
+}
+@layer components {
+  .nx-admin { background-color: var(--a-page); }
+  .nx-card {
+    background: var(--a-card);
+    border: 1px solid var(--a-card-border);
+    border-radius: 16px;
+    box-shadow: var(--a-card-shadow);
+    padding: 16px;
+    min-width: 0;
+  }
+  @media (min-width: 768px) {
+    .nx-card { border-radius: 20px; padding: 20px; }
+  }
+  /* a card inside a card: no second shadow, the soft page colour instead */
+  .nx-card .nx-card { box-shadow: none; background: var(--a-page); border-color: var(--a-card-border); }
+  .nx-card-hero {
+    background: var(--a-hero-bg);
+    border-color: transparent;
+    color: #FFFFFF;
+    box-shadow: var(--a-hero-shadow);
+    border-radius: 20px;
+  }
+  .nx-inset { background: var(--a-page); }
+  .nx-pop {
+    background: var(--a-card);
+    border: 1px solid var(--a-card-border);
+    border-radius: 14px;
+    box-shadow: var(--a-pop-shadow);
+  }
+  .nx-modal {
+    background: var(--a-card);
+    border-radius: 20px;
+    box-shadow: var(--a-modal-shadow);
+  }
+  /* tables: soft row lines, a light blue row hover, the header stays on top while the card scrolls */
+  .nx-admin table :is(thead, tbody, tfoot, tr, th, td) { border-color: var(--a-row-border); }
+  .nx-admin table tbody tr:hover > td { background-color: var(--a-row-hover); }
+  .nx-admin .nx-card table thead th { position: sticky; top: 0; z-index: 1; background: var(--a-card); }
+  .nx-admin .nx-card .nx-card table thead th { background: var(--a-page); }
+  /* primary button: solid blue with a small shadow; secondary: white with a border (admin/components/listStyles.js) */
+  .nx-btn-primary { background-color: #2563EB; color: #FFFFFF; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28); }
+  .nx-btn-primary:hover:not(:disabled) { background-color: #1D4ED8; }
+}
+/* inside the blue hero card: every text white (4.5:1 at the light corner #2F6BFF, 6.7:1 at #1D4ED8) */
+.nx-admin .nx-card-hero :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-gray-700, .text-red-700, .text-ink) { color: #FFFFFF; }
+.nx-admin .nx-card-hero :is([data-delta], [data-bp-change], [data-delta] *, [data-bp-change] *) { color: #FFFFFF; }
+@media print {
+  .nx-admin :is(.nx-card, .nx-pop, .nx-modal, .nx-card-hero) { box-shadow: none; }
+  .nx-admin .nx-card-hero { background: #FFFFFF; color: #111111; border-color: #E7EAF3; }
+}
+
 /* ---- Storefront motion (Task 7): one set of tokens, the same curve as the admin (EASE in admin/motion.js) ----
    Rules: only opacity / transform (no layout shift), nothing on the first screen of the first load (LCP untouched),
    everything off with "reduce motion". */

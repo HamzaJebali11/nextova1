@@ -165,7 +165,7 @@ export async function chartData(fromKey, toKey) {
         { $group: { _id: { $ifNull: ['$customer.zone', '?'] }, orders: { $sum: 1 }, delivered: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } }, failed: { $sum: { $cond: [{ $eq: ['$status', 'returned'] }, 1, 0] } } } },
         { $sort: { orders: -1 } }, { $limit: 15 },
       ]),
-      // orders and visitors per day: THE conversion definition (utils/conversion.js), every source
+      // delivered orders (by order date) and visitors per day: THE conversion definition (utils/conversion.js)
       conversionData(from, to),
       Order.aggregate([
         { $match: { ...placedIn, source: 'website' } },
@@ -178,7 +178,7 @@ export async function chartData(fromKey, toKey) {
         { $sort: { revenue: -1 } }, { $limit: 10 },
       ]),
     ])
-    // per day: orders = every source (not cancelled), websiteOrders = website only, visitors = unique that day
+    // per day: orders = DELIVERED, every source (by order date), websiteOrders = delivered website only, visitors = unique that day
     const days = conv.days.map((d) => ({ day: d.day, orders: d.all, websiteOrders: d.website, visitors: d.visitors, conversion: d.rate, websiteConversion: d.websiteRate }))
     const cashDays = new Map(cash.days.map((d) => [d.day, d]))
     const f = funnel[0] || { placed: 0, confirmed: 0, shipped: 0, delivered: 0, failed: 0, cancelled: 0 }
@@ -207,7 +207,7 @@ export async function chartData(fromKey, toKey) {
       campaigns: campaigns.map((c) => ({ name: c._id, orders: c.orders, revenue: r2(c.revenue) })),
       roasProducts,
       // the whole range (unique visitors over the range, not added up per day): the same number as every screen
-      conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, breakdown: conv.breakdown, label: conv.label },
+      conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, breakdown: conv.breakdown, notDelivered: conv.notDeliveredAll, name: conv.name, label: conv.label },
     }
   })
 }

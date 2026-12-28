@@ -17,6 +17,7 @@ import BestSellerCard from '../components/BestSellerCard'
 import ChartsPanel from '../components/ChartsPanel'
 import ConversionCard from '../components/ConversionCard'
 import TodayPanel from '../components/TodayPanel'
+import GoalCard from '../components/GoalCard'
 import { useFirstDraw } from '../motion'
 import { RangeHeader } from '../components/DateRange'
 import { useDateRange } from '../useDateRange'
@@ -36,7 +37,7 @@ const KEYS = ['placed', 'delivered', 'revenue', 'cogs', 'adCost', 'shipping', 'a
 
 function Snapshot({ title, k }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border bg-white p-4 shadow-sm">
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="nx-card">
       <div className="text-xs font-medium text-gray-500">{title}</div>
       <div className={`mt-1 text-xl font-extrabold ${k.profit < 0 ? 'text-red-700' : ''}`}>{money(k.profit)}</div>
       <div className="text-[11px] text-gray-500">profit</div>
@@ -52,12 +53,12 @@ function Snapshot({ title, k }) {
 function Skeleton() {
   return (
     <div className="animate-pulse space-y-4" aria-label="Loading charts">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => <div key={i} className="h-24 rounded-2xl bg-gray-200" />)}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="nx-card h-24"><div className="nx-a-skel h-full rounded-lg" /></div>)}
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
         {[0, 1].map((i) => (
-          <div key={i} className="rounded-2xl border bg-white p-5">
+          <div key={i} className="nx-card">
             <div className="mb-4 h-4 w-40 rounded bg-gray-200" />
             <div className="flex h-56 items-end gap-2">
               {[40, 65, 50, 80, 60, 90, 70, 55, 85, 75].map((h, j) => (
@@ -147,13 +148,17 @@ export default function Dashboard() {
     : []
 
   return (
-    <div className="space-y-6">
-      <RangeHeader title={<>Dashboard <LiveChip /></>} subtitle="Revenue, profit and orders." r={r} basis={BASIS} note={NOTE} />
-
-      {/* G1: the greeting, then W1: the weekly test card (always open), above everything else */}
+    <div className="space-y-4">
+      {/* the order (Part 3): greeting, the Weekly routine bar (closed by default), Today, the Goal card, then the rest */}
       <Greeting />
       <WeeklyTestsCard onAddNew={() => setAdding(true)} />
-      {editId && editError?.id === editId && <p className="rounded-xl border border-[#E7E5E4] bg-white px-4 py-3 text-sm text-[#57534E]" role="status">{editError.message}</p>}
+      {/* what needs you today (Task 6a): visible without scrolling */}
+      <TodayPanel />
+      {/* monthly and yearly goal (Part 2) */}
+      <GoalCard />
+
+      <RangeHeader title={<>Dashboard <LiveChip /></>} subtitle="Revenue, profit and orders." r={r} basis={BASIS} note={NOTE} />
+      {editId && editError?.id === editId && <p className="nx-card px-4 py-3 text-sm text-[#57534E]" role="status">{editError.message}</p>}
       {/* drawn in document.body: inside this page's space-y list the full-screen backdrop got a 24px bottom margin */}
       {createPortal(<AnimatePresence>
         {formOpen && cats && !editId && (
@@ -169,7 +174,7 @@ export default function Dashboard() {
       </AnimatePresence>, document.body)}
 
       {data?.missingCost > 0 && (
-        <div className="flex items-start gap-3 rounded-2xl border border-gray-300 bg-white p-4 text-sm text-ink">
+        <div className="nx-card flex items-start gap-3 border-gray-300 text-sm text-ink">
           <AlertTriangle size={18} className="mt-0.5 shrink-0" />
           <div>
             {data.missingCost} active product(s) have no base cost, so profit looks higher than it really is.{' '}
@@ -179,24 +184,21 @@ export default function Dashboard() {
       )}
       {error && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</div>}
 
-      {/* what needs you today (Task 6a) */}
-      <TodayPanel />
-
       {/* best seller of the range (Task 5c, Part 1) */}
       <BestSellerCard range={r} />
 
-      {/* conversion rate: all orders (WhatsApp / manual included, switchable) ÷ unique visitors, by order date */}
+      {/* conversion rate (delivered): delivered orders (WhatsApp / manual included, switchable) ÷ unique visitors, by order date */}
       <ConversionCard r={r} />
 
       {!ready && !error && <Skeleton />}
 
-      {empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed, delivered or ad spend in these dates.</p>}
+      {empty && <p className="nx-card p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed, delivered or ad spend in these dates.</p>}
 
       {ready && !empty && (
         <div className={`space-y-6 transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-50' : 'opacity-100'}`} aria-busy={stale} data-stale={stale || undefined}>
           {/* Period totals with comparison */}
-          <div className="nx-a-stagger grid grid-cols-2 gap-3 lg:grid-cols-4" data-kpis>
-            <Kpi title="Revenue (delivered)" value={cur.revenue} now={cur.revenue} before={prev.revenue} prevLabel={prevLabel} spark={spark('revenue')} sparkColor={C.revenue} />
+          <div className="nx-a-stagger grid grid-cols-2 gap-4 lg:grid-cols-4" data-kpis>
+            <Kpi hero title="Revenue (delivered)" value={cur.revenue} now={cur.revenue} before={prev.revenue} prevLabel={prevLabel} spark={spark('revenue')} sparkColor={C.revenue} />
             <Kpi title="Profit" value={cur.profit} now={cur.profit} before={prev.profit} prevLabel={prevLabel} negative={cur.profit < 0} spark={spark('profit')} sparkColor={C.profit} />
             <Kpi title="Orders placed" value={cur.placed} format={(v) => Math.round(v).toLocaleString('en-US')} now={cur.placed} before={prev.placed} prevLabel={prevLabel} spark={spark('placed')} sparkColor={C.orders} />
             <Kpi title="Margin" value={margin(cur)} format={(v) => `${Math.round(v * 10) / 10}%`} now={margin(cur)} before={cmp ? margin(prev) : undefined} prevLabel={prevLabel} />
@@ -299,19 +301,19 @@ export default function Dashboard() {
             </ChartCard>
           </div>
 
-          <h2 className="-mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">Fixed periods (not the range above)</h2>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-fixed-periods>
+          <h2 className="pt-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Fixed periods (not the range above)</h2>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" data-fixed-periods>
             <Snapshot title="Today" k={data.kpis.today} />
             <Snapshot title="This week" k={data.kpis.week} />
             <Snapshot title="This month" k={data.kpis.month} />
-            <div className="rounded-2xl border bg-white p-4 shadow-sm">
+            <div className="nx-card">
               <div className="text-xs font-medium text-gray-500">In progress</div>
               <div className="mt-1 text-xl font-extrabold">{money(data.inProgress.value)}</div>
               <div className="text-[11px] text-gray-500">{data.inProgress.count} order(s) not delivered yet</div>
             </div>
           </div>
 
-          <details className="rounded-2xl border bg-white p-4 text-sm shadow-sm">
+          <details className="nx-card text-sm">
             <summary className="cursor-pointer font-semibold">How profit is calculated</summary>
             <ul className="mt-2 list-disc space-y-1 ps-5 text-gray-600">
               <li><b>Revenue</b> = total of DELIVERED orders only (including the delivery fee), on the day they were delivered. Orders not delivered yet are never revenue.</li>
@@ -329,8 +331,8 @@ export default function Dashboard() {
       {/* batch profit (all time) per product: the Task 2 definitions */}
       <BatchSection />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border bg-white p-5 shadow-sm">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="nx-card">
           <h2 className="mb-4 font-semibold">Recent orders</h2>
           {recent.length === 0 && <p className="text-sm text-gray-500">No orders yet.</p>}
           <ul className="divide-y">
@@ -349,7 +351,7 @@ export default function Dashboard() {
           </ul>
         </section>
 
-        <section className="rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="nx-card">
           <h2 className="mb-4 flex items-center gap-2 font-semibold">
             <AlertTriangle size={18} className="text-ink" /> Low stock
           </h2>

@@ -1,12 +1,13 @@
 // ONE CHART STYLE for the whole admin (Dashboard, Reports, Business health, Insights...).
 // Blues for data (#2563EB and lighter / darker), neutral greys for the frame, red ONLY for losses and failures,
-// green only where success is already shown. Colours follow the entity (revenue is always #2563EB).
+// mint (#10B981) only for good news (goal reached, best / growth). Colours follow the entity (revenue is always #2563EB).
+// Box style B2: light bars #BFD3FB with the important bar #2563EB, grid lines #EEF2FA, dashed lines for goals.
 export const C = {
   revenue: '#2563EB',
   profit: '#1E3A8A', // dashed line
-  orders: '#93C5FD',
+  orders: '#BFD3FB',
   visitors: '#BFDBFE',
-  placed: '#93C5FD',
+  placed: '#BFD3FB',
   delivered: '#2563EB',
   cogs: '#1E3A8A',
   adCost: '#2563EB',
@@ -14,8 +15,10 @@ export const C = {
   ads: '#BFDBFE',
   profitBar: '#2563EB',
   loss: '#DC2626',
-  success: '#15803D',
-  grid: '#E7E5E4',
+  success: '#10B981', // mint: good news only
+  successText: '#047857',
+  grid: '#EEF2FA',
+  bar: '#BFD3FB', // the other bars (light blue); the important / selected bar is #2563EB
   // the comparison period (Compare on): the same blues, lighter, always dashed / thin
   prevRevenue: '#93C5FD',
   prevProfit: '#A5B4FC',

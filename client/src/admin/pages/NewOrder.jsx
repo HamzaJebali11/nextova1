@@ -439,7 +439,7 @@ export default function NewOrder() {
       )}
 
       {!editing && !converting && (
-        <section className="grid gap-3 rounded-2xl border bg-white p-5 shadow-sm sm:grid-cols-3">
+        <section className="nx-card grid gap-3 sm:grid-cols-3">
           <Field label="Where did it come from?">
             <select className={inputCls} value={source} onChange={(e) => setSource(e.target.value)}>
               {SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -463,7 +463,7 @@ export default function NewOrder() {
       )}
 
       <fieldset disabled={!!locked} className="contents">
-        <section className="space-y-3 rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="nx-card space-y-3">
           <h2 className="font-semibold">Customer</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Name *"><input required maxLength={80} className={inputCls} value={customer.name} onChange={(e) => setC('name', e.target.value)} data-customer-name /></Field>
@@ -510,7 +510,7 @@ export default function NewOrder() {
           </div>
         </section>
 
-        <section className="space-y-3 rounded-2xl border bg-white p-5 shadow-sm">
+        <section className="nx-card space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">Items</h2>
             <button type="button" onClick={() => setItems((l) => [...l, blankItem()])} data-add-line
@@ -652,7 +652,7 @@ export default function NewOrder() {
           <p className="text-xs text-gray-500">Prices follow the product: packs (the cheapest combination of the packs for any quantity), an option&apos;s own price, add-ons and free gifts, exactly as the storefront.{!editing && !converting && ' Your unit cost is filled from the product.'}{editing && ' Lines you keep keep the cost saved with the order; new or changed lines save today’s cost.'}</p>
         </section>
 
-        <section className="space-y-3 rounded-2xl border bg-white p-5 shadow-sm" data-order-totals>
+        <section className="nx-card space-y-3" data-order-totals>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Discount (amount)"><input type="number" min="0" className={inputCls} value={discount} onChange={(e) => setDiscount(e.target.value)} data-discount /></Field>
             {!editing && <Field label="Your delivery cost"><input type="number" min="0" className={inputCls} value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} /></Field>}

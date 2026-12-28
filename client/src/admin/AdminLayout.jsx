@@ -97,11 +97,11 @@ export default function AdminLayout() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="nx-admin min-h-screen bg-gray-50 md:flex print:bg-white">
+      <div className="nx-admin min-h-screen md:flex print:bg-white">
         <OrderToasts onNew={onNewOrders} />
         <QuickSearch />
         {/* Desktop sidebar: the menu in groups */}
-        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-white p-3 md:flex print:hidden">
+        <aside className="sticky top-0 z-[2] hidden h-screen w-60 shrink-0 flex-col border-e border-[#E7EAF3] bg-white p-3 shadow-[6px_0_24px_rgba(30,64,175,0.06)] md:flex print:hidden rtl:shadow-[-6px_0_24px_rgba(30,64,175,0.06)]">
           <div className="mb-4 flex items-center justify-between gap-2 ps-3 pt-1">
             <span className="text-xl font-bold tracking-tight">Nextova <span className="text-xs font-normal text-gray-400">admin</span></span>
             {/* B1: the weekly tests pill, left of the bell */}
@@ -113,7 +113,7 @@ export default function AdminLayout() {
           <div className="nx-noscrollbar flex-1 overflow-y-auto pe-1">
             <AdminNav counts={counts} />
           </div>
-          <div className="border-t pt-3 text-sm">
+          <div className="border-t border-[#E7EAF3] pt-3 text-sm">
             <div className="truncate px-3 text-gray-500">{admin?.email}</div>
             <button onClick={logout}
               className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-gray-600 hover:bg-gray-100">
@@ -125,7 +125,7 @@ export default function AdminLayout() {
         <div className="min-w-0 flex-1">
           <SoundBanner />
           {/* Phones: top bar with the menu button (the same grouped menu in a drawer) */}
-          <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b bg-white px-3 py-2 md:hidden print:hidden">
+          <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[#E7EAF3] bg-white px-3 py-2 shadow-[0_4px_16px_rgba(30,64,175,0.06)] md:hidden print:hidden">
             <button ref={burger} type="button" onClick={() => { setDrawerFor(pathname); setDrawer(true) }} aria-label="Open the menu" aria-expanded={drawer} aria-controls="nx-admin-drawer"
               className="relative grid h-11 w-11 place-items-center rounded-lg hover:bg-gray-100">
               <Menu size={20} />
@@ -146,7 +146,7 @@ export default function AdminLayout() {
                 <motion.div className="absolute inset-0 bg-black/40" aria-hidden="true" onClick={() => setDrawer(false)}
                   initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.enter, ease: EASE }} />
                 <motion.div ref={panel} id="nx-admin-drawer" role="dialog" aria-modal="true" aria-label="Admin menu"
-                  className="absolute inset-y-0 start-0 flex w-[min(19rem,85vw)] flex-col bg-white p-3 shadow-xl"
+                  className="absolute inset-y-0 start-0 flex w-[min(19rem,85vw)] flex-col bg-white p-3 shadow-[var(--a-modal-shadow)]"
                   initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={SPRING}>
                   <div className="mb-3 flex items-center justify-between px-2">
                     <span className="text-lg font-bold">Nextova <span className="text-xs font-normal text-gray-400">admin</span></span>
@@ -162,7 +162,7 @@ export default function AdminLayout() {
 
           <main className="p-4 md:p-8 print:p-0">
             <motion.div key={pathname} {...pageIn}>
-              <Suspense fallback={<div className="animate-pulse space-y-4"><div className="h-8 w-48 rounded bg-gray-200" /><div className="h-64 rounded-2xl bg-gray-200" /></div>}>
+              <Suspense fallback={<div className="animate-pulse space-y-4"><div className="h-8 w-48 rounded bg-gray-200" /><div className="nx-card h-64" /></div>}>
                 <Outlet />
               </Suspense>
             </motion.div>

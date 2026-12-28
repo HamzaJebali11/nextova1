@@ -21,7 +21,7 @@ export default function BatchSection({ data = null }) {
   const rows = (d?.rows || []).filter((r) => r.unitsDelivered > 0 || r.fullCost > 0).sort((a, b) => b.revenue - a.revenue || a.fullProfit - b.fullProfit)
   const T = d?.totals
   const card = (label, node, hint) => (
-    <div className="rounded-2xl border bg-white p-4 shadow-sm">
+    <div className="nx-card">
       <div className="text-xs font-medium text-gray-500">{label}</div>
       <div className="mt-1 text-xl font-extrabold">{node}</div>
       {hint && <div className="text-[11px] text-gray-500">{hint}</div>}
@@ -39,7 +39,7 @@ export default function BatchSection({ data = null }) {
         {card('Full profit', d ? <Signed value={T.fullProfit} /> : '…', 'Revenue (delivered) − full cost')}
         {card('Pending orders value', d ? money(d.pending.value) : '…', d && `${d.pending.count} open orders · information only, not revenue`)}
       </div>
-      <div className="overflow-x-auto rounded-2xl border bg-white shadow-sm">
+      <div className="nx-card p-0 overflow-x-auto">
         <table className="w-full min-w-[56rem] text-sm">
           <thead>
             <tr className="border-b text-xs text-gray-500">

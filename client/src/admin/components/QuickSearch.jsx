@@ -85,7 +85,7 @@ export default function QuickSearch() {
           <motion.div className="absolute inset-0 bg-black/40" aria-hidden="true" onClick={close}
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.press, ease: EASE }} />
           <motion.div ref={box} role="dialog" aria-modal="true" aria-label="Quick search" data-quick-search
-            className="relative w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="nx-modal relative w-full max-w-xl overflow-hidden"
             initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }} transition={SPRING}>
             <div className="flex items-center gap-2 border-b px-4">
               <Search size={18} className="text-gray-400" aria-hidden="true" />

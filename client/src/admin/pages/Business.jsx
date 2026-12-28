@@ -18,7 +18,7 @@ const rate = (v) => (v === null || v === undefined ? '–' : `${v}%`)
 // cmp (Compare on): [now, before, goodWhenUp = true, format]
 function Card({ title, value, hint, cmp }) {
   return (
-    <div className="rounded-2xl border bg-white p-4 shadow-sm">
+    <div className="nx-card">
       <div className="text-2xl font-extrabold">{value}</div>
       <div className="text-sm font-medium">{title}</div>
       {cmp && <Delta now={cmp[0]} before={cmp[1] ?? null} goodWhenUp={cmp[2] !== false} format={cmp[3] || ((v) => v)} prevLabel="the compared period" />}
@@ -29,7 +29,7 @@ function Card({ title, value, hint, cmp }) {
 
 function Chart({ title, data }) {
   return (
-    <section className="rounded-2xl border bg-white p-5 shadow-sm">
+    <section className="nx-card">
       <h2 className="mb-3 font-semibold">{title}</h2>
       <div className="h-56">
         <ResponsiveContainer width="100%" height="100%">
@@ -48,7 +48,7 @@ function Chart({ title, data }) {
 
 function Table({ title, rows, overall }) {
   return (
-    <section className="rounded-2xl border bg-white p-5 shadow-sm">
+    <section className="nx-card">
       <h2 className="mb-3 font-semibold">{title}</h2>
       {rows.length === 0 && <p className="text-sm text-gray-500">No orders in this period.</p>}
       {rows.length > 0 && (
@@ -112,24 +112,25 @@ export default function Business() {
   const pctOf = (n) => (f && f.visitors ? Math.round((n / f.visitors) * 1000) / 10 : null)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <RangeHeader title="Business health" subtitle="What really happens to your orders, and where you lose customers." r={r} basis={BASIS} note={NOTE} quick={['week', 'month', 'last30']} />
 
       {error && <div className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</div>}
-      {!ready && !error && <div className="rounded-2xl border bg-white p-10 text-center text-gray-500">Loading…</div>}
+      {!ready && !error && <div className="nx-card p-10 text-center text-gray-500">Loading…</div>}
 
-      {empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed and no visitors in these dates.</p>}
+      {empty && <p className="nx-card p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no orders placed and no visitors in these dates.</p>}
       {ready && !empty && (
         <>
           <ConversionCard r={r} />
 
-          <section className="rounded-2xl border bg-white p-5 shadow-sm">
+          <section className="nx-card">
             <h2 className="mb-4 font-semibold">From visit to order (website)</h2>
             <div className="space-y-4">
               {[
                 ['Visitors', f.visitors],
                 ['Looked at a product', f.viewers],
                 ['Placed an order', f.websiteOrders],
+                ...(f.websiteDelivered !== undefined ? [['Delivered (counted in the conversion rate)', f.websiteDelivered]] : []),
               ].map(([label, n], i) => (
                 <div key={label}>
                   <div className="mb-1 flex justify-between text-sm">
@@ -142,10 +143,10 @@ export default function Business() {
                 </div>
               ))}
             </div>
-            {/* orders that did not use the website checkout (counted in the conversion rate, not in this website funnel) */}
+            {/* delivered orders that did not use the website checkout (counted in the conversion rate, not in this website funnel) */}
             {(f.manualOrders > 0 || f.recoveredOrders > 0) && (
               <p className="mt-3 text-sm" data-business-manual>
-                + {f.manualOrders} WhatsApp / manual orders and {f.recoveredOrders} recovered checkouts ({rateLabel(pctOf(f.manualOrders + f.recoveredOrders))} of visitors).
+                + {f.manualOrders} delivered WhatsApp / manual orders and {f.recoveredOrders} delivered recovered checkouts ({rateLabel(pctOf(f.manualOrders + f.recoveredOrders))} of visitors).
               </p>
             )}
             <p className="mt-3 text-xs text-gray-500">
@@ -175,7 +176,7 @@ export default function Business() {
           <Table title="By ad campaign" rows={data.byCampaign} overall={p.deliveryRate} />
           <Table title="By area" rows={data.byArea} overall={p.deliveryRate} />
 
-          <section className="rounded-2xl border bg-white p-5 shadow-sm">
+          <section className="nx-card">
             <h2 className="mb-3 font-semibold">Running out soon</h2>
             {data.stockRisk.length === 0 && <p className="text-sm text-gray-500">Nothing will run out in the next 10 days at the current speed.</p>}
             <ul className="divide-y text-sm">
@@ -190,7 +191,7 @@ export default function Business() {
             </ul>
           </section>
 
-          <details className="rounded-2xl border bg-white p-5 text-sm shadow-sm">
+          <details className="nx-card text-sm">
             <summary className="cursor-pointer font-semibold">How to read this page</summary>
             <ul className="mt-3 list-disc space-y-1 ps-5 text-gray-600">
               <li>A campaign or area shown in <b className="text-red-600">red</b> delivers far less than your average: its orders cost more than they look.</li>

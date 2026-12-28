@@ -88,7 +88,7 @@ export default function Categories() {
     <div>
       <h1 className="mb-4 text-2xl font-bold">Categories</h1>
 
-      <form onSubmit={submit} className="mb-6 rounded-2xl border bg-white p-5 shadow-sm">
+      <form onSubmit={submit} className="nx-card mb-6">
         <h2 className="mb-3 font-semibold">{editId ? 'Edit category' : 'Add category'}</h2>
         {error && <div className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</div>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -130,7 +130,7 @@ export default function Categories() {
         </div>
       </form>
 
-      <div className="overflow-hidden rounded-2xl border bg-white shadow-sm">
+      <div className="nx-card p-0 overflow-hidden">
         {list.length === 0 && <div className="p-6 text-gray-500">No categories yet.</div>}
         <ul className="divide-y">
           {list.map((c) => (

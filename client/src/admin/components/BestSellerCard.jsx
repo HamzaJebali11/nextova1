@@ -27,7 +27,7 @@ export default function BestSellerCard({ range = null }) {
   const stale = ready && data._ask !== ask
   const top = ready ? data.rows[0] : null
   return (
-    <section className={`rounded-2xl border bg-white p-4 shadow-sm md:p-5 transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-60' : 'opacity-100'}`} data-best-seller aria-busy={!ready || stale}>
+    <section className={`nx-card transition-opacity duration-200 ease-out motion-reduce:transition-none ${stale ? 'opacity-60' : 'opacity-100'}`} data-best-seller aria-busy={!ready || stale}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold">
           <Trophy size={18} className="text-accent" aria-hidden="true" /> Best seller
@@ -35,7 +35,7 @@ export default function BestSellerCard({ range = null }) {
             <button type="button" className="grid h-7 w-7 place-items-center rounded-full text-gray-500 hover:bg-gray-100" aria-label="How this is calculated"
               aria-describedby="nx-best-help"><Info size={15} /></button>
             <span id="nx-best-help" role="tooltip"
-              className="pointer-events-none absolute start-0 top-full z-10 mt-1 hidden w-[min(18rem,calc(100vw-4rem))] rounded-xl border bg-white p-3 text-xs font-normal text-gray-700 shadow-lg group-focus-within:block group-hover:block">
+              className="pointer-events-none absolute start-0 top-full z-10 mt-1 hidden w-[min(18rem,calc(100vw-4rem))] nx-pop p-3 text-xs font-normal text-gray-700 shadow-lg group-focus-within:block group-hover:block">
               Pieces = units of DELIVERED orders in the period (a 2-pack counts 2). Ties: higher delivered revenue.
               Profit on units sold = delivered revenue of the period − unit cost × units delivered (unit cost = real cost
               per unit, product ads included). Add-ons are shown apart, not counted as pieces. The all-time batch profit is

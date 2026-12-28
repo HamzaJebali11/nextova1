@@ -151,3 +151,21 @@ export async function announceOrders(ids, { quietWhenHidden = false } = {}) {
     return false
   }
 }
+
+// ---- goal alerts (Dashboard goal 50 / 80 / 100 %): the default sound ONCE per alert, on this device and in one tab.
+// Like new orders it needs the first tap (browsers block sound before it): until then nothing is played or marked,
+// so the next check after the tap plays it. Muted = marked as played, no sound.
+export async function announceGoal(ids) {
+  try {
+    const list = [...new Set((ids || []).map((id) => `goal:${id}`))]
+    if (!list.length) return false
+    const s = getSoundSettings()
+    if (s.muted) { claim(list); return false }
+    if (!audioReady()) return false
+    const run = () => (claim(list) ? playSound(DEFAULT_SOUND, s.volume) : false)
+    if (navigator.locks?.request) return await navigator.locks.request('nx-order-sound', run)
+    return run()
+  } catch {
+    return false
+  }
+}

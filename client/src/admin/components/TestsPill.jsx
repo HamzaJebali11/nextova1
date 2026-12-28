@@ -129,7 +129,7 @@ export default function TestsPill({ compact = false, align = 'start' }) {
         {open && !phone && pos && (
           <motion.div ref={panel} role="dialog" aria-modal="false" aria-label="Weekly routine" tabIndex={-1} data-tests-panel
             style={{ top: pos.top, left: pos.left, width: pos.width }}
-            className="fixed z-[var(--z-dropdown)] max-h-[calc(100vh-5rem)] overflow-y-auto rounded-xl border border-[#E7E5E4] bg-white p-3 shadow-[0_10px_28px_rgba(17,17,17,0.12)]"
+            className="fixed z-[var(--z-dropdown)] max-h-[calc(100vh-5rem)] overflow-y-auto nx-pop p-3"
             initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: DUR.press, ease: EASE }}>
             {body || <p className="p-2 text-sm text-[#78716C]">Loading…</p>}
           </motion.div>
@@ -139,7 +139,7 @@ export default function TestsPill({ compact = false, align = 'start' }) {
             <motion.div className="absolute inset-0 bg-black/30" aria-hidden="true" onClick={() => setOpen(false)}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.enter, ease: EASE }} />
             <motion.div ref={panel} role="dialog" aria-modal="true" aria-label="Weekly routine" tabIndex={-1} data-tests-panel data-sheet
-              className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl bg-white px-4 pt-2 shadow-[0_-10px_28px_rgba(17,17,17,0.12)]"
+              className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-[20px] bg-white px-4 pt-2 shadow-[0_-10px_32px_rgba(30,64,175,0.18)]"
               style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={SPRING}>
               <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#E7E5E4]" aria-hidden="true" />

@@ -20,7 +20,7 @@ const rate = (v) => (v === null || v === undefined ? '–' : `${v}%`)
 function Tip({ active, payload, label: title }) {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-xl border bg-white px-3 py-2 text-xs shadow-lg">
+    <div className="nx-pop px-3 py-2 text-xs">
       <div className="font-semibold">{title}</div>
       {payload.map((p) => <div key={p.dataKey}>{p.name}: <b>{p.value}</b></div>)}
     </div>
@@ -29,7 +29,7 @@ function Tip({ active, payload, label: title }) {
 
 function DayChart({ title, rows, dataKey, name, color, cmp }) {
   return (
-    <section className="rounded-2xl border bg-white p-4 shadow-sm md:p-5">
+    <section className="nx-card">
       <h2 className="font-semibold">{title}</h2>
       {cmp && <p className="text-xs text-gray-500"><span aria-hidden="true" className="me-1 inline-block h-2.5 w-1 rounded-sm bg-[#A5B4FC] align-middle" />thin bar = the compared period, same day number</p>}
       <div className="mt-2 h-52">
@@ -86,7 +86,7 @@ export default function Visitors() {
         </div>
       )}
 
-      {empty && <p className="rounded-2xl border bg-white p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no visits and no website orders in these dates.</p>}
+      {empty && <p className="nx-card p-6 text-center text-sm text-gray-500" data-no-data>No data for this period: no visits and no website orders in these dates.</p>}
       {ready && !empty && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -95,7 +95,7 @@ export default function Visitors() {
               ['Page views', t.pageViews, t.range ? `${Math.round((t.pageViews / t.range) * 10) / 10} per visitor` : '', 'pageViews'],
               ['Website orders', t.orders, 'placed in the range', 'orders'],
             ].map(([name, value, hint, k]) => (
-              <div key={name} className="rounded-2xl border bg-white p-4 shadow-sm">
+              <div key={name} className="nx-card">
                 <div className="text-xs font-medium text-gray-500">{name}</div>
                 <div className="mt-1 text-2xl font-extrabold">{value}</div>
                 {cmp && <Delta now={t[k]} before={pt[k] ?? null} format={k === 'conversion' ? (v) => `${v} pts` : (v) => v} prevLabel="the compared period" />}
@@ -104,7 +104,7 @@ export default function Visitors() {
             ))}
           </div>
 
-          {/* the conversion rate: the same number and switch as every screen (all orders ÷ unique visitors) */}
+          {/* the conversion rate (delivered): the same number and switch as every screen (delivered orders ÷ unique visitors) */}
           <ConversionCard r={r} />
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -112,9 +112,9 @@ export default function Visitors() {
             <DayChart title={`Website orders per ${r.granularity === 'day' ? 'day' : r.granularity === 'week' ? 'week' : 'month'}`} rows={rows} dataKey="orders" name="Orders" color={C.orders} cmp={cmp} />
           </div>
 
-          <section className="rounded-2xl border bg-white p-5 shadow-sm">
+          <section className="nx-card">
             <h2 className="mb-1 font-semibold">Sources and conversion</h2>
-            <p className="mb-3 text-xs text-gray-500">Visitors per source, the website orders that came from it, and its conversion rate (website orders only: WhatsApp / manual orders have no visit source, see the conversion rate above).</p>
+            <p className="mb-3 text-xs text-gray-500">Visitors per source, the website orders that came from it, and its conversion rate (delivered) = delivered website orders ÷ visitors (WhatsApp / manual orders have no visit source, see the conversion rate above).</p>
             {data.sources.length === 0 && <p className="text-sm text-gray-500">No data yet.</p>}
             {data.sources.length > 0 && (
               <div className="relative overflow-x-auto">
@@ -124,8 +124,9 @@ export default function Visitors() {
                       <th className="py-2 text-start">Source</th>
                       <th className="text-start">Visitors</th>
                       <th className="text-end">Orders</th>
+                      <th className="text-end">Delivered</th>
                       <th className="text-end">Revenue (delivered)</th>
-                      <th className="text-end">Conversion</th>
+                      <th className="text-end" title="Delivered orders divided by visitors">Conversion (delivered)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -141,6 +142,7 @@ export default function Visitors() {
                           </div>
                         </td>
                         <td className="text-end">{s.orders}</td>
+                        <td className="text-end">{s.delivered ?? '–'}</td>
                         <td className="text-end">{money(s.revenue)}</td>
                         <td className="text-end font-semibold">{rate(s.conversion)}</td>
                       </tr>
@@ -152,7 +154,7 @@ export default function Visitors() {
           </section>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-2xl border bg-white p-5 shadow-sm">
+            <section className="nx-card">
               <h2 className="mb-3 font-semibold">Phone or computer</h2>
               {deviceTotal === 0 && <p className="text-sm text-gray-500">No data yet.</p>}
               <ul className="space-y-3 text-sm">
@@ -168,7 +170,7 @@ export default function Visitors() {
               </ul>
             </section>
 
-            <section className="rounded-2xl border bg-white p-5 shadow-sm">
+            <section className="nx-card">
               <h2 className="mb-3 font-semibold">Most viewed products</h2>
               {data.products.length === 0 && <p className="text-sm text-gray-500">No data yet.</p>}
               <ul className="space-y-3 text-sm">

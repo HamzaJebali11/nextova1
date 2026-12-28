@@ -4,7 +4,7 @@ import { money } from '../../lib/constants'
 import { pctChange } from '../chartStyle'
 import CountUp from './CountUp'
 
-// change versus the comparison period: arrow + % (blue = better, red = worse, grey = equal; goodWhenUp=false for
+// change versus the comparison period: arrow + % (mint = better, red = worse, grey = equal; goodWhenUp=false for
 // costs, failures and refusals). With `format`: also the previous value and the difference. A previous value of 0
 // (or none) shows "n/a", never infinity or a fake 100%.
 export function Delta({ now, before, prevLabel, goodWhenUp = true, format }) {
@@ -15,7 +15,7 @@ export function Delta({ now, before, prevLabel, goodWhenUp = true, format }) {
   const up = diff > 0
   const Icon = same ? Minus : up ? ArrowUpRight : ArrowDownRight
   const bad = !same && (up !== goodWhenUp)
-  const tone = same ? 'text-gray-600' : bad ? 'text-red-700' : 'text-[#1D4ED8]'
+  const tone = same ? 'text-gray-600' : bad ? 'text-red-700' : 'text-[#047857]'
   const verdict = same ? 'no change' : bad ? 'worse' : 'better'
   return (
     <div className={`mt-1 flex flex-wrap items-center gap-x-1 text-xs font-semibold ${tone}`} data-delta={verdict}>
@@ -41,14 +41,15 @@ export function Sparkline({ values = [], color = '#2563EB', label = 'trend' }) {
   )
 }
 
-// KPI card: value counts up once, sparkline, change versus the previous period
-export function Kpi({ title, value, format = money, now, before, prevLabel, negative, spark, sparkColor, goodWhenUp = true }) {
+// KPI card: value counts up once, sparkline, change versus the previous period. hero: the ONE key number of the page
+// (blue gradient card, white text and sparkline)
+export function Kpi({ title, value, format = money, now, before, prevLabel, negative, spark, sparkColor, goodWhenUp = true, hero = false }) {
   return (
-    <div className="rounded-2xl border bg-white p-4 shadow-sm" data-kpi>
+    <div className={`nx-card${hero ? ' nx-card-hero' : ''}`} data-kpi data-hero={hero || undefined}>
       <div className="text-xs font-medium text-gray-500">{title}</div>
       <div className={`mt-1 text-2xl font-extrabold ${negative ? 'text-red-700' : ''}`}><CountUp value={value} format={format} /></div>
       <Delta now={now} before={before} prevLabel={prevLabel} goodWhenUp={goodWhenUp} format={format} />
-      {spark && <Sparkline values={spark} color={sparkColor} label={title} />}
+      {spark && <Sparkline values={spark} color={hero ? '#FFFFFF' : sparkColor} label={title} />}
     </div>
   )
 }
@@ -80,7 +81,7 @@ export function Legend({ items, hidden = new Set(), onToggle }) {
 export function ChartTip({ active, payload, label: title, format = money, titleFormat = (t) => t }) {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-xl border border-line bg-white px-3 py-2 text-xs shadow-[0_8px_24px_rgba(17,17,17,0.12)]">
+    <div className="nx-pop px-3 py-2 text-xs">
       <div className="mb-1 font-semibold">{titleFormat(title)}</div>
       {payload.filter((p) => p.type !== 'none').map((p) => (
         <div key={p.dataKey} className="flex items-center justify-between gap-4">
@@ -102,7 +103,7 @@ export function ChartCard({ title, hint, legend, columns, rows, children, height
   const [hidden, setHidden] = useState(() => new Set())
   const toggle = (k) => setHidden((h) => { const n = new Set(h); if (n.has(k)) n.delete(k); else n.add(k); return n })
   return (
-    <section className="min-w-0 rounded-2xl border bg-white p-4 shadow-sm md:p-5" data-chart-card>
+    <section className="nx-card min-w-0" data-chart-card>
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="font-semibold">{title}</h2>
@@ -111,10 +112,10 @@ export function ChartCard({ title, hint, legend, columns, rows, children, height
         <div className="flex items-center gap-2">
           {action}
           {columns && (
-            <div className="flex rounded-full border p-0.5 text-xs" role="group" aria-label="View">
+            <div className="flex rounded-full border border-[#E7EAF3] p-0.5 text-xs" role="group" aria-label="View">
               {[['Chart', false], ['Table', true]].map(([txt, v]) => (
                 <button key={txt} type="button" onClick={() => setTable(v)} aria-pressed={table === v}
-                  className={`rounded-full px-3 py-1 ${table === v ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{txt}</button>
+                  className={`min-h-8 rounded-full px-3 py-1 ${table === v ? 'bg-[#2563EB] text-white' : 'text-gray-600 hover:bg-[#F1F4FA]'}`}>{txt}</button>
               ))}
             </div>
           )}
@@ -152,7 +153,7 @@ export function ChartCard({ title, hint, legend, columns, rows, children, height
 // loading placeholder with the size of a chart card
 export function ChartSkeleton({ height = 'h-64 md:h-72' }) {
   return (
-    <div className="rounded-2xl border bg-white p-4 shadow-sm md:p-5" aria-label="Loading chart">
+    <div className="nx-card" aria-label="Loading chart">
       <div className="nx-a-skel mb-4 h-4 w-40 rounded" />
       <div className={`nx-a-skel rounded-xl ${height}`} />
     </div>
