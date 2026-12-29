@@ -22,6 +22,7 @@ import { batchReport, purchaseDayOf } from '../../utils/batch.js'
 import { profitReport } from '../../utils/reportData.js'
 import { parseRange, rangeInfo, qToday, qDayOf, addDays, daysIn, isDayKey, startOf } from '../../utils/dateRange.js'
 import { clearChartsCache } from '../analytics/charts.js'
+import { PURCHASE_FIELDS, REAL_ADS, countsInCost, purchaseParts } from '../../utils/realCost.js'
 
 const router = Router({ mergeParams: true })
 const DAY = 86400000
@@ -69,20 +70,22 @@ function once(req, key) {
   if (recent.has(k)) throw httpError(409, 'This change was just saved. Wait a moment before sending it again.')
   recent.set(k, now)
 }
+// the cost changes this page lists in its log
+const LOGGED = ['cost.purchase', 'cost.purchaseAdd', 'cost.purchaseDelete', 'cost.countsInCost', 'adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'adspend.manualTotal']
 const audit = (req, action, pid, name, details) => AuditLog.create({ action, by: who(req), product: pid, name: String(name || '').slice(0, 300), details })
 // every page reads the new numbers at once (the analytics answers are cached for 45 s)
 const changed = () => clearChartsCache()
 
 async function productOf(pid) {
   if (!isId(pid) || !mongoose.isValidObjectId(pid)) throw bad('Invalid product')
-  const p = await Product.findById(pid).select('+costPrice +unitsPurchased +batchPurchasedOn name images price stock soldCount isActive lifecycle bundleOnly createdAt').lean()
+  const p = await Product.findById(pid).select(`${PURCHASE_FIELDS} name images price stock soldCount isActive lifecycle bundleOnly createdAt`).lean()
   if (!p) throw httpError(404, 'Product not found')
   return p
 }
 const SOURCE = (a) => (a.source === 'weekly' ? 'weekly' : a.source === 'manual-total' ? 'manual-total' : 'manual')
 const entryOut = (a) => ({
   id: String(a._id), date: qDayOf(a.startDate), days: a.days || 1, amount: r2(a.amount || 0), platform: a.platform || '', note: a.note || '',
-  source: SOURCE(a), ...(a.source === 'manual-total' ? { costType: a.costType || 'ads', periodFrom: a.periodFrom, periodTo: a.periodTo, reason: a.reason || '', by: a.by || '', calculated: a.calculated, total: a.total, at: a.updatedAt } : {}),
+  source: SOURCE(a), countsInCost: countsInCost(a), ...(a.source === 'manual-total' ? { costType: a.costType || 'ads', periodFrom: a.periodFrom, periodTo: a.periodTo, reason: a.reason || '', by: a.by || '', calculated: a.calculated, total: a.total, at: a.updatedAt } : {}),
   createdAt: a.createdAt, updatedAt: a.updatedAt,
 })
 
@@ -91,12 +94,12 @@ async function calculatedTotal(pid, type, from, to, batch) {
   const others = { product: new mongoose.Types.ObjectId(pid), source: 'manual-total', costType: type, $nor: [{ periodFrom: from, periodTo: to }] }
   if (type === 'base') {
     // base cost = unit cost x units purchased (the batch) + the other base corrections already made
-    const adj = await AdSpend.find(others).lean()
+    const adj = await AdSpend.find({ ...others, ...REAL_ADS }).lean()
     return r2(batch.baseCostTotal + adj.reduce((s, a) => s + (a.amount || 0), 0))
   }
   // ad spend entries of the product dated in the period (every source, the other manual totals included)
   const rows = await AdSpend.find({
-    product: new mongoose.Types.ObjectId(pid), startDate: { $gte: startOf(from), $lt: startOf(addDays(to, 1)) },
+    ...REAL_ADS, product: new mongoose.Types.ObjectId(pid), startDate: { $gte: startOf(from), $lt: startOf(addDays(to, 1)) },
     $nor: [{ source: 'manual-total', costType: 'base' }, { source: 'manual-total', costType: 'ads', periodFrom: from, periodTo: to }],
   }).lean()
   return r2(rows.reduce((s, a) => s + (a.amount || 0), 0))
@@ -135,17 +138,24 @@ router.get('/', asyncHandler(async (req, res) => {
     profitReport({ from: r.from, to: r.to, all }),
     AdSpend.find({ product: oid }).sort({ startDate: -1, _id: -1 }).limit(1000).lean(),
     showDeleted ? AdSpendTrash.find({ product: oid, restoredAt: null, deletedAt: { $gte: new Date(Date.now() - TRASH_DAYS * DAY) } }).sort({ deletedAt: -1 }).limit(200).lean() : [],
-    AuditLog.find({ product: oid, action: { $in: ['cost.purchase', 'adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'adspend.manualTotal'] } }).sort({ at: -1 }).limit(100).lean(),
+    AuditLog.find({ product: oid, action: { $in: [...LOGGED] } }).sort({ at: -1 }).limit(100).lean(),
   ])
   const b = batch.rows[0]
   const row = report.products.find((x) => x.id === pid) || { units: 0, revenue: 0, baseCost: 0, batchCost: 0, addonCost: 0, adSpend: 0, deliveredOrders: 0, profit: 0, hasPurchase: false }
   const fullCost = r2(row.baseCost + row.adSpend)
   // the base corrections are summed with the ad spend by the cost functions: shown apart here
-  const baseAdj = r2(entries.filter((a) => a.source === 'manual-total' && a.costType === 'base').reduce((s, a) => s + (a.amount || 0), 0))
+  const baseAdj = r2(entries.filter((a) => a.source === 'manual-total' && a.costType === 'base' && countsInCost(a)).reduce((s, a) => s + (a.amount || 0), 0))
+  // Round 19: every purchase of the batch, real or test only (test only: listed, never counted)
+  const pp = purchaseParts(p)
+  const testAds = entries.filter((a) => !countsInCost(a))
   res.set('Cache-Control', 'no-store')
   res.json({
     product: { id: pid, name: p.name?.en || '', nameAr: p.name?.ar || '', image: p.images?.[0]?.url || '', price: p.price, stock: p.stock || 0, active: p.isActive !== false },
-    purchase: { unitCost: r2(Number(p.costPrice) || 0), units: Number(p.unitsPurchased) || 0, unitsIsDefault: b.unitsPurchasedIsDefault, effectiveUnits: b.unitsPurchased, purchasedOn: p.batchPurchasedOn || '', baseCost: b.baseCostTotal, estimated: b.estimated },
+    purchase: { unitCost: r2(Number(p.costPrice) || 0), units: Number(p.unitsPurchased) || 0, unitsIsDefault: b.unitsPurchasedIsDefault, effectiveUnits: b.unitsPurchased, purchasedOn: p.batchPurchasedOn || '', baseCost: b.baseCostTotal, estimated: b.estimated, countsInCost: p.purchaseCountsInCost !== false, mainUnits: pp.parts[0].units, mainUnitsIsDefault: pp.parts[0].isDefault },
+    // Round 19: the purchases added on this page (each real or test only); the main one above is purchases[0] of the batch
+    purchases: pp.parts.filter((x) => !x.main).map((x) => ({ id: x.id, units: x.units, unitCost: r2(x.unitCost), total: r2(x.base), purchasedOn: x.day, countsInCost: x.counts, addedToStock: x.addedToStock, note: x.note, by: x.by, at: x.at })),
+    // Round 19: what is recorded but NOT counted (test only), all time; never in a total of this page
+    notCounted: { purchases: r2(pp.testBase), units: pp.testUnits, ads: r2(testAds.reduce((s, a) => s + (a.amount || 0), 0)), adEntries: testAds.length, total: r2(pp.testBase + testAds.reduce((s, a) => s + (a.amount || 0), 0)), noRealPurchase: !(pp.units > 0) },
     batch: { ...b, baseAdjustments: baseAdj, adsOnly: r2(b.adSpendTotal - baseAdj), baseWithAdjustments: r2(b.baseCostTotal + baseAdj) },
     // Reports' numbers for this product in the range (Round 17): base cost = the WHOLE batch (unit cost x units
     // purchased) when it was bought in the range, else 0; + delivered add-on costs; + the range's ads
@@ -155,7 +165,7 @@ router.get('/', asyncHandler(async (req, res) => {
       purchasedOn: purchaseDayOf(p), purchasedOnSet: isDayKey(p.batchPurchasedOn),
       // information only (never taken off the profit): what is still on the shelf, at the unit cost
       stockLeft: Number(p.stock) || 0, stockValue: r2((Number(p.stock) || 0) * (Number(p.costPrice) || 0)),
-      adSpend: row.adSpend, fullCost, revenue: row.revenue, profit: row.profit,
+      adSpend: row.adSpend, fullCost, revenue: row.revenue, profit: row.profit, excludedCost: row.excludedCost || 0,
       costPerPiece: row.units ? r2(fullCost / row.units) : null, adPerOrder: row.deliveredOrders ? r2(row.adSpend / row.deliveredOrders) : null,
     },
     range: { ...rangeInfo(r, 'revenue by delivery date, stock by purchase date, ad spend by entry date'), all, firstDay: def.from },
@@ -186,7 +196,7 @@ router.get('/history', asyncHandler(async (req, res) => {
       } },
     ]),
     AdSpend.aggregate([
-      { $match: { product: oid } },
+      { $match: { product: oid, ...REAL_ADS } },
       { $group: { _id: { $dateToString: { date: '$startDate', format: '%Y-%m-%d', timezone: 'Asia/Qatar' } }, amount: { $sum: '$amount' } } },
     ]),
   ])
@@ -252,8 +262,10 @@ router.patch('/purchase', asyncHandler(async (req, res) => {
 // add: one day (from = to) or a range split evenly per day; the cents are shared so the parts add up EXACTLY
 router.post('/ads', asyncHandler(async (req, res) => {
   const { pid } = req.params
-  const body = only(req.body, ['from', 'to', 'amount', 'platform', 'note'])
+  const body = only(req.body, ['from', 'to', 'amount', 'platform', 'note', 'countsInCost'])
   const p = await productOf(pid)
+  // Round 19: "Real ad spend" (default) or "Test only"
+  const counts = body.countsInCost === undefined ? true : flag(body.countsInCost)
   const from = day(body.from, 'From')
   const to = body.to === undefined || body.to === '' ? from : day(body.to, 'To')
   if (from > to) throw bad('From must not be after To')
@@ -270,9 +282,10 @@ router.post('/ads', asyncHandler(async (req, res) => {
   const docs = Array.from({ length: n }, (_, i) => ({
     startDate: startOf(addDays(from, i)), days: 1, amount: (each + (i < extra ? 1 : 0)) / 100, platform, product: p._id,
     note: n > 1 ? `${note ? `${note} · ` : ''}split of ${amount.toFixed(2)} over ${n} days` : note || undefined,
+    ...(counts ? {} : { countsInCost: false }),
   })).filter((d) => d.amount > 0)
   const made = await AdSpend.insertMany(docs, { ordered: true })
-  await audit(req, 'adspend.create', p._id, p.name?.en, { new: { from, to, amount, days: n, entries: made.length, platform }, note })
+  await audit(req, 'adspend.create', p._id, p.name?.en, { new: { from, to, amount, days: n, entries: made.length, platform, countsInCost: counts }, note })
   changed()
   res.status(201).json({ ok: true, entries: made.map((d) => entryOut(d.toObject())) })
 }))
@@ -390,6 +403,172 @@ router.delete('/manual-total/:id', asyncHandler(async (req, res) => {
   once(req, `undo:${id}`)
   await trashEntry(req, pid, id, 'Undo manual total')
   res.json({ ok: true })
+}))
+
+
+// ---------------------------------------------------------------- Round 19: real purchase or test only
+// "Real purchase (money spent)" / "Test only (no money spent)", for every purchase and every ad spend entry. A test-only
+// one is listed (grey "Test only") but never summed as cost, and its units never count as units purchased
+// (utils/realCost.js). Old records have no field and stay real. Switching back to real REMOVES the field again, so the
+// record is exactly as it was. Every change is logged (who, when, old and new value) and can be undone.
+const flag = (v, name = 'countsInCost') => {
+  if (typeof v !== 'boolean') throw bad(`${name} must be true or false`)
+  return v
+}
+const setFlag = (v) => (v ? { $unset: { countsInCost: 1 } } : { $set: { countsInCost: false } })
+const setMainFlag = (v) => (v ? { $unset: { purchaseCountsInCost: 1 } } : { $set: { purchaseCountsInCost: false } })
+
+// add a purchase to the batch (units x unit cost on a day), real or test only; addToStock: its units go into the stock
+router.post('/purchases', asyncHandler(async (req, res) => {
+  const { pid } = req.params
+  const body = only(req.body, ['units', 'unitCost', 'purchasedOn', 'countsInCost', 'addToStock', 'note'])
+  const p = await productOf(pid)
+  const u = Number(body.units)
+  if (!(typeof body.units === 'number' || (typeof body.units === 'string' && /^\d+$/.test(body.units.trim()))) || !Number.isInteger(u) || u < 1) throw bad('Units: a whole number, at least 1')
+  if (u > MAX_UNITS) throw bad(`Units: at most ${MAX_UNITS.toLocaleString('en')}`)
+  const unitCost = money(body.unitCost, 'Unit cost', { max: MAX_UNIT_COST })
+  const purchasedOn = day(body.purchasedOn, 'Purchase date')
+  const counts = body.countsInCost === undefined ? true : flag(body.countsInCost)
+  const addToStock = body.addToStock === undefined ? true : flag(body.addToStock, 'addToStock')
+  const note = text(body.note, 300, 'Note')
+  once(req, `purchaseAdd:${pid}:${u}:${unitCost}:${purchasedOn}:${counts}`)
+  const entry = { units: u, unitCost, purchasedOn, countsInCost: counts, addedToStock: addToStock, by: who(req), at: new Date(), ...(note ? { note } : {}) }
+  const doc = await Product.findOneAndUpdate({ _id: p._id }, { $push: { purchases: entry }, ...(addToStock ? { $inc: { stock: u } } : {}) },
+    { returnDocument: 'after', runValidators: true, projection: { purchases: 1 } }).lean()
+  if (!doc) throw httpError(404, 'Product not found')
+  const made = doc.purchases.at(-1)
+  await audit(req, 'cost.purchaseAdd', p._id, p.name?.en, { new: { id: String(made._id), units: u, unitCost, purchasedOn, countsInCost: counts, addedToStock: addToStock }, stockBefore: p.stock || 0, note })
+  changed()
+  res.status(201).json({ ok: true, id: String(made._id) })
+}))
+
+// remove an added purchase (logged with its values). removeFromStock: take its units off the stock again (never below 0)
+router.delete('/purchases/:id', asyncHandler(async (req, res) => {
+  const { pid, id } = req.params
+  if (!isId(id)) throw bad('Invalid purchase')
+  const removeFromStock = req.body?.removeFromStock === undefined ? false : flag(req.body.removeFromStock, 'removeFromStock')
+  const note = text(req.body?.note, 300, 'Note')
+  const p = await productOf(pid)
+  const x = (p.purchases || []).find((y) => String(y._id) === id)
+  if (!x) throw httpError(404, 'Purchase not found')
+  once(req, `purchaseDelete:${id}`)
+  const stock = removeFromStock ? Math.max(0, (Number(p.stock) || 0) - (Number(x.units) || 0)) : null
+  const r = await Product.updateOne({ _id: p._id, 'purchases._id': x._id }, { $pull: { purchases: { _id: x._id } }, ...(stock !== null ? { $set: { stock } } : {}) })
+  if (!r.modifiedCount) throw httpError(409, 'This purchase was changed meanwhile. Reload and try again.')
+  await audit(req, 'cost.purchaseDelete', p._id, p.name?.en, { old: { id, units: x.units, unitCost: x.unitCost, purchasedOn: x.purchasedOn, countsInCost: countsInCost(x), addedToStock: !!x.addedToStock }, stock: stock !== null ? { old: p.stock || 0, new: stock } : null, note })
+  changed()
+  res.json({ ok: true })
+}))
+
+// one record: { target: 'main' | 'purchase' | 'ad', id (purchase / ad entry), countsInCost }
+async function flipOne(req, p, target, id, v) {
+  if (target === 'main') {
+    const old = p.purchaseCountsInCost !== false
+    if (old === v) return null
+    await Product.updateOne({ _id: p._id }, setMainFlag(v))
+    return { target, id: 'main', old, new: v }
+  }
+  if (!isId(id)) throw bad('Invalid entry')
+  if (target === 'purchase') {
+    const x = (p.purchases || []).find((y) => String(y._id) === id)
+    if (!x) throw httpError(404, 'Purchase not found')
+    const old = countsInCost(x)
+    if (old === v) return null
+    await Product.updateOne({ _id: p._id, 'purchases._id': x._id }, { $set: { 'purchases.$.countsInCost': v } })
+    return { target, id, old, new: v }
+  }
+  if (target === 'ad') {
+    const a = await AdSpend.findOne({ _id: id, product: p._id }).lean()
+    if (!a) throw httpError(404, 'Entry not found')
+    const old = countsInCost(a)
+    if (old === v) return null
+    await AdSpend.updateOne({ _id: a._id }, setFlag(v))
+    return { target, id, old, new: v, date: qDayOf(a.startDate), amount: r2(a.amount || 0), source: SOURCE(a) }
+  }
+  throw bad('target: main, purchase or ad')
+}
+router.patch('/counts', asyncHandler(async (req, res) => {
+  const { pid } = req.params
+  const body = only(req.body, ['target', 'id', 'countsInCost', 'note'])
+  const v = flag(body.countsInCost)
+  const note = text(body.note, 300, 'Note')
+  const p = await productOf(pid)
+  once(req, `counts:${pid}:${body.target}:${body.id}:${v}`)
+  const c = await flipOne(req, p, body.target, body.id === undefined ? undefined : String(body.id), v)
+  if (c) {
+    await audit(req, 'cost.countsInCost', p._id, p.name?.en, { changes: [c], old: { countsInCost: c.old }, new: { countsInCost: c.new }, note })
+    changed()
+  }
+  res.json({ ok: true, changed: c ? 1 : 0 })
+}))
+
+// "Mark all as test" / "Mark all as real": every purchase and ad spend entry of the product. The log keeps each old value:
+// POST /counts/undo/<log id> puts them back exactly as they were.
+router.post('/counts-all', asyncHandler(async (req, res) => {
+  const { pid } = req.params
+  const body = only(req.body, ['countsInCost', 'note'])
+  const v = flag(body.countsInCost)
+  const note = text(body.note, 300, 'Note')
+  const p = await productOf(pid)
+  once(req, `countsAll:${pid}:${v}`)
+  const changes = []
+  const main = await flipOne(req, p, 'main', null, v)
+  if (main) changes.push(main)
+  for (const x of p.purchases || []) {
+    const c = await flipOne(req, p, 'purchase', String(x._id), v)
+    if (c) changes.push(c)
+  }
+  const ads = await AdSpend.find({ product: p._id, ...(v ? { countsInCost: false } : REAL_ADS) }).select('_id startDate amount source').lean()
+  if (ads.length) {
+    await AdSpend.updateMany({ _id: { $in: ads.map((a) => a._id) } }, setFlag(v))
+    for (const a of ads) changes.push({ target: 'ad', id: String(a._id), old: !v, new: v, date: qDayOf(a.startDate), amount: r2(a.amount || 0), source: SOURCE(a) })
+  }
+  let log = null
+  if (changes.length) {
+    log = await AuditLog.create({ action: 'cost.countsInCost', by: who(req), product: p._id, name: String(p.name?.en || '').slice(0, 300), details: { all: true, changes, old: { countsInCost: !v }, new: { countsInCost: v }, note } })
+    changed()
+  }
+  res.json({ ok: true, changed: changes.length, logId: log ? String(log._id) : null })
+}))
+
+// undo one logged switch change (one row or "Mark all"): each record goes back to its old value (logged again)
+router.post('/counts/undo/:logId', asyncHandler(async (req, res) => {
+  const { pid, logId } = req.params
+  if (!isId(logId)) throw bad('Invalid log entry')
+  const p = await productOf(pid)
+  const l = await AuditLog.findOne({ _id: logId, product: p._id, action: 'cost.countsInCost' }).lean()
+  if (!l) throw httpError(404, 'Log entry not found')
+  if (l.details?.undone) throw httpError(409, 'This change was already undone')
+  once(req, `countsUndo:${logId}`)
+  const fresh = await productOf(pid)
+  const back = []
+  const all = (l.details?.changes || []).filter((c) => c && typeof c.old === 'boolean')
+  // ad entries in one read and at most two writes (a "Mark all" can hold many); a deleted entry has nothing to put back
+  const adIds = all.filter((c) => c.target === 'ad' && isId(c.id)).map((c) => c.id)
+  if (adIds.length) {
+    const want = new Map(all.filter((c) => c.target === 'ad').map((c) => [c.id, c.old]))
+    const live = await AdSpend.find({ _id: { $in: adIds }, product: p._id }).select('_id startDate amount source countsInCost').lean()
+    const moving = live.filter((a) => countsInCost(a) !== want.get(String(a._id)))
+    for (const v of [true, false]) {
+      const ids = moving.filter((a) => want.get(String(a._id)) === v).map((a) => a._id)
+      if (ids.length) await AdSpend.updateMany({ _id: { $in: ids } }, setFlag(v))
+    }
+    for (const a of moving) { const v = want.get(String(a._id)); back.push({ target: 'ad', id: String(a._id), old: !v, new: v, date: qDayOf(a.startDate), amount: r2(a.amount || 0), source: SOURCE(a) }) }
+  }
+  for (const c of all.filter((x) => x.target !== 'ad')) {
+    try {
+      const r = await flipOne(req, fresh, c.target, c.id === 'main' ? null : c.id, c.old)
+      if (r) back.push(r)
+    } catch (e) {
+      if (e?.status !== 404 && e?.statusCode !== 404) throw e // a removed purchase / deleted entry: nothing to put back
+    }
+  }
+  await AuditLog.updateOne({ _id: l._id }, { $set: { 'details.undone': true } })
+  if (back.length) {
+    await audit(req, 'cost.countsInCost', p._id, p.name?.en, { undo: logId, changes: back, note: 'Undo' })
+    changed()
+  }
+  res.json({ ok: true, changed: back.length })
 }))
 
 export { trashEntry }

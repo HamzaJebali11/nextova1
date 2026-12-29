@@ -8,6 +8,7 @@ import { JobRun } from '../system/system.models.js'
 import InsightAlert from './insightAlert.model.js'
 import { sendEmail, esc } from '../../utils/email.js'
 import { profitReport } from '../../utils/reportData.js'
+import { REAL_ADS } from '../../utils/realCost.js'
 import { qToday, addDays, startOf } from '../analytics/charts.js'
 import { _stockRows } from './insights.js'
 
@@ -43,7 +44,7 @@ export async function checkAlerts(settings, now = Date.now()) {
   }
   // 2) ad spend recorded for today but no website order in the last 24 hours
   const todayStart = startOf(today)
-  const ads = await AdSpend.find({ startDate: { $lte: todayStart } }).select('startDate days amount').lean()
+  const ads = await AdSpend.find({ startDate: { $lte: todayStart }, ...REAL_ADS }).select('startDate days amount').lean() // Round 19: real spend only
   const spendingToday = ads.some((a) => a.amount > 0 && new Date(a.startDate).getTime() + a.days * 86400000 > todayStart.getTime())
   if (spendingToday) {
     const orders = await Order.countDocuments({ source: 'website', createdAt: { $gte: new Date(now - 86400000) } })

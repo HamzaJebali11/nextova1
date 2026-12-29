@@ -13,14 +13,29 @@ import AlertsBell from './components/AlertsBell'
 import TestsPill from './components/TestsPill'
 import { usePageMeta } from '../lib/seo'
 import SoundButton from './components/SoundButton'
+import { useAdminLang } from './lib/adminLang'
 import Toasts from './components/Toasts'
 import { refreshPush, setIconBadge } from './lib/push'
 
 // the page direction (the admin is English; an Arabic page sets dir on <html>)
 const rtlPage = () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl'
 
+// Round 19: the top bar's three buttons, the same group on the phone bar and in the sidebar: Tests pill, speaker, bell,
+// 34px high on one centre line, 8px apart, never shrinking (the brand truncates instead). Mirrored in Arabic (RTL).
+function TopButtons() {
+  return (
+    <span className="flex shrink-0 items-center gap-2" data-top-buttons>
+      <TestsPill compact />
+      <SoundButton />
+      <AlertsBell />
+    </span>
+  )
+}
+
 export default function AdminLayout() {
   const { admin, logout } = useAuth()
+  // the bar follows the Arabic switch (?lang=ar) or a right-to-left page; otherwise it inherits the page direction
+  const barDir = useAdminLang() === 'ar' ? 'rtl' : undefined
   usePageMeta({ robots: 'noindex, nofollow' })
   const { pathname } = useLocation()
   const [counts, setCounts] = useState({})
@@ -129,14 +144,12 @@ export default function AdminLayout() {
         <Toasts />
         {/* Desktop sidebar (from 1024 px): the menu in groups. Narrower: the same menu in a drawer (never beside the page) */}
         <aside className="sticky top-0 z-[2] hidden h-screen w-60 shrink-0 flex-col border-e border-[#E7EAF3] bg-white p-3 shadow-[6px_0_24px_rgba(30,64,175,0.06)] lg:flex print:hidden rtl:shadow-[-6px_0_24px_rgba(30,64,175,0.06)]">
-          <div className="mb-4 flex items-center justify-between gap-2 ps-3 pt-1">
-            <span className="text-xl font-bold tracking-tight">Nextova <span className="text-xs font-normal text-gray-400">admin</span></span>
-            {/* B1: the weekly tests pill, then the order sound speaker (Round 17), then the bell */}
-            <span className="ms-auto flex items-center gap-1">
-              <TestsPill compact />
-              <SoundButton />
-              <AlertsBell />
-            </span>
+          {/* Round 19: the sidebar is 240px: the brand on its own line (min-width 0, ellipsis if ever too long), the three
+              buttons on the line under it, so neither is cut off */}
+          <div className="mb-4 min-w-0 ps-3 pe-2 pt-1" dir={barDir} data-topbar>
+            <div className="min-w-0 truncate text-xl font-bold tracking-tight" data-brand>Nextova <span className="text-xs font-normal text-gray-400">admin</span></div>
+            {/* B1: the weekly tests pill, then the order sound speaker (Round 17), then the bell: 34px each, 8px apart */}
+            <div className="mt-2 flex"><TopButtons /></div>
           </div>
           <div className="nx-noscrollbar flex-1 overflow-y-auto pe-1">
             <AdminNav counts={counts} />
@@ -152,18 +165,16 @@ export default function AdminLayout() {
 
         <div className="min-w-0 flex-1">
           {/* Under 1024 px: top bar with the menu button (the same grouped menu in a drawer) */}
-          <header className="sticky top-0 z-[var(--z-header)] flex min-w-0 items-center gap-1 border-b border-[#E7EAF3] bg-white px-2 py-1.5 shadow-[0_4px_16px_rgba(30,64,175,0.06)] sm:gap-2 sm:px-3 lg:hidden print:hidden">
+          <header dir={barDir} className="sticky top-0 z-[var(--z-header)] flex min-w-0 items-center gap-1 border-b border-[#E7EAF3] bg-white py-1.5 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] shadow-[0_4px_16px_rgba(30,64,175,0.06)] sm:gap-2 lg:hidden print:hidden">
             <button ref={burger} type="button" onClick={() => { setDrawerFor(pathname); setDrawer(true) }} aria-label="Open the menu" aria-expanded={drawer} aria-controls="nx-admin-drawer"
-              className="relative grid h-11 w-11 shrink-0 place-items-center rounded-lg hover:bg-gray-100">
+              className="relative grid h-11 w-10 shrink-0 place-items-center rounded-lg hover:bg-gray-100">
               <Menu size={20} />
               {total > 0 && <span className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-hidden="true" />}
             </button>
-            <span className="flex min-w-0 items-center gap-2 truncate font-bold">Nextova <LiveDot /></span>
-            {/* B1: the weekly tests pill ("1/3" on the phone), the order sound speaker, the bell and logout */}
-            <span className="ms-auto shrink-0"><TestsPill compact /></span>
-            <SoundButton />
-            <AlertsBell />
-            <button onClick={logout} aria-label="Log out" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-gray-100">
+            <span className="flex min-w-0 flex-1 items-center gap-2 font-bold" data-brand><span className="min-w-0 truncate" dir="ltr">Nextova</span> <LiveDot /></span>
+            {/* B1: the weekly tests pill ("1/3" on the phone), the order sound speaker, the bell (34px, 8px apart), then logout */}
+            <TopButtons />
+            <button onClick={logout} aria-label="Log out" className="grid h-11 w-10 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-gray-100">
               <LogOut size={18} />
             </button>
           </header>

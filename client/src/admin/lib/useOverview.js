@@ -27,7 +27,7 @@ export function useOverview(r, enabled = true) {
   const rows = useMemo(() => (ready ? bucketize(data.daily, data.range.from, data.range.to, KEYS, { prevRows: data.prevDaily, prevFrom: data.range.prev?.from }) : []), [ready, data])
   const cur = ready ? data.current : null
   const prev = cmp ? data.previous : {} // compare off: no "before" value, no arrow
-  const empty = ready && !cur.placed && !cur.delivered && !cur.revenue && !cur.ads
+  const empty = ready && !cur.placed && !cur.delivered && !cur.revenue && !cur.ads && !cur.cogs && !cur.shipping // a purchase alone is a real cost: shown
   const products = useMemo(() => (ready
     ? [...data.products].sort((a, b) => b.profit - a.profit).map((p) => ({ ...p, short: p.name?.length > 22 ? `${p.name.slice(0, 21)}…` : p.name }))
     : []), [ready, data])

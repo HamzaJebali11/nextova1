@@ -175,7 +175,8 @@ async function collect(sinceKey, untilKey, topFrom, topTo, all = false) {
   placed.forEach((p) => { const d = daily.get(p._id); if (d) d.placed += p.orders })
   for (const c of cash.days) {
     const d = daily.get(c.day)
-    if (d) { d.delivered += c.delivered; d.revenue += c.revenue; d.cogs += c.baseCost; d.shipping += c.delivery; d.ads += c.adSpend; d.purchases += c.purchases }
+    const x = c.raw || c // Round 19: the unrounded amounts (rounded once, in finish): the Reports cents exactly
+    if (d) { d.delivered += c.delivered; d.revenue += x.revenue; d.cogs += x.baseCost; d.shipping += x.delivery; d.ads += x.adSpend; d.purchases += c.purchases }
   }
   // best products of the list's days: the Reports product rows (profit = revenue - base cost of a batch bought then - ads)
   const topProducts = (topCash || cash).products.filter((p) => p.units > 0)
@@ -252,6 +253,18 @@ router.get('/first-day', protect, asyncHandler(async (req, res) => {
   const cap = (k) => (k && k > today ? today : k || null) // a record dated in the future never moves 'to' past today
   const bought = b.filter((x) => x.base > 0 && x.day).map((x) => x.day).sort()[0]
   res.json({ orders: cap(o && dayKey(o.createdAt)), visits: cap(v?.day), ads: cap(a && dayKey(a.startDate)), purchases: cap(bought), today })
+}))
+
+// Round 19: the Profit card's "Details" (Dashboard, Insights, Reports): what the profit of a range is made of. The SAME
+// function and call as the number on the card (profitReport), so the lines add up exactly to it.
+router.get('/profit-breakdown', protect, asyncHandler(async (req, res) => {
+  const r = parseRange(req.query, { fallback: (t) => ({ from: t, to: t }) })
+  const out = await cached(`profitbd:${r.from}:${r.to}:${r.all ? 1 : 0}:${qTodayKey()}`, async () => {
+    const rep = await profitReport({ from: r.from, to: r.to, all: !!r.all })
+    return { range: { from: r.from, to: r.to, all: !!r.all }, totals: rep.totals, breakdown: rep.breakdown }
+  })
+  res.set('Cache-Control', 'no-store')
+  res.json(out)
 }))
 
 router.get('/batch', protect, asyncHandler(async (req, res) => {

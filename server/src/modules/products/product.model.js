@@ -107,6 +107,26 @@ const productSchema = new mongoose.Schema({
   // Part 1 (optional): the day the current batch was bought (Qatar day YYYY-MM-DD). It ONLY selects the dates of the
   // "Since last restock" range in product views; no profit or cost definition uses it. No default: old products stay as they are.
   batchPurchasedOn: { type: String, select: false, validate: [(v) => v === '' || isDayKey(v), 'Batch purchased on must be a date (YYYY-MM-DD)'] },
+  // Round 19: "Real purchase (money spent)" / "Test only (no money spent)" for the purchase above (unit cost x units
+  // purchased). No default on purpose: an older product without the field is a REAL purchase (utils/realCost.js counts()).
+  purchaseCountsInCost: { type: Boolean, select: false },
+  // Round 19: purchases added on the Product costs page ("Add purchase"), each real or test only. Together with the purchase
+  // above they make the current batch: only the real ones count in base cost and units purchased (utils/realCost.js).
+  // No default: older products have no such list and are read exactly as before.
+  purchases: {
+    type: [{
+      units: { type: Number, required: true, min: 1 },
+      unitCost: { type: Number, required: true, min: 0 },
+      purchasedOn: { type: String, required: true, validate: [(v) => isDayKey(v), 'Purchase date must be a date (YYYY-MM-DD)'] },
+      countsInCost: { type: Boolean, default: true },
+      addedToStock: Boolean, // its units were added to the stock when it was recorded
+      note: { type: String, maxlength: 300 },
+      by: { type: String, maxlength: 120 },
+      at: { type: Date, default: Date.now },
+    }],
+    select: false,
+    default: undefined,
+  },
   sku: String,
   stock: { type: Number, default: 0, min: 0 },
   lowStockAlert: { type: Number, default: 5 },

@@ -76,6 +76,10 @@ const qarAr = (n, d = 0) => `${fmt(n, d)} ر.ق`
 export function verdictOf(m, rulesIn) {
   const R = rulesOf(rulesIn)
   const out = (verdict, key, en, ar) => ({ verdict, key, reason: { en, ar } })
+  // Round 19: only test-only purchases (no money spent): a reason of its own, the same verdict
+  if (m.noPurchase && m.onlyTest) {
+    return out('add_cost', 'only_test', 'Only test purchases recorded', 'لا توجد سوى مشتريات تجريبية مسجلة')
+  }
   if (m.noPurchase) {
     return out('add_cost', 'no_purchase', 'No purchase recorded, so cost and profit cannot be judged', 'لا يوجد شراء مسجل، لذلك لا يمكن تقييم التكلفة والربح')
   }

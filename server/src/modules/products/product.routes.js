@@ -5,7 +5,8 @@ import Category from '../categories/category.model.js'
 import { asyncHandler } from '../../utils/asyncHandler.js'
 import { protect } from '../../middleware/auth.js'
 import { uniqueSlug } from '../../utils/slug.js'
-import { adTotalsByProduct, realCostOf } from '../../utils/realCost.js'
+import { adTotalsByProduct, realCostOf, PURCHASE_FIELDS } from '../../utils/realCost.js'
+import AuditLog from '../system/audit.model.js'
 import Order from '../orders/order.model.js'
 import Review from '../reviews/review.model.js'
 import Visit from '../stats/stats.model.js'
@@ -62,7 +63,7 @@ const SORTS = {
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // admin view of a product: private cost fields + the real cost per unit (base cost + ads per unit)
-const PRIVATE = `+costPrice +unitsPurchased +batchPurchasedOn +variants.cost +addons.cost ${TEST_FIELDS}`
+const PRIVATE = `${PURCHASE_FIELDS} +variants.cost +addons.cost ${TEST_FIELDS}`
 async function adminView(id) {
   const [p, ads] = await Promise.all([
     Product.findById(id).select(PRIVATE).populate('category', 'name slug').lean(),
@@ -410,7 +411,19 @@ function presetProblem(body) {
 // the weekly test fields are changed only by the /test-products routes (and testProduct below), never by the form body
 const NEVER = new Set(['_id', '__v', 'createdAt', 'updatedAt', 'soldCount', 'ratingAvg', 'ratingCount',
   'isTest', 'testWeekStart', 'testAddedAt', 'testFrom', 'adsRunning', 'adsRunningAt', 'testResult', 'testResultAt', 'testResultBy',
-  'prevVisibility', 'lifecycle', 'deleteAfter', 'deletingAt', 'archivedAt', 'testProduct'])
+  'prevVisibility', 'lifecycle', 'deleteAfter', 'deletingAt', 'archivedAt', 'testProduct',
+  // Round 19: the purchases list is only changed on the Product costs page; the real / test switch is read below
+  'purchases', 'purchaseCountsInCost'])
+
+// Round 19: the product form's "Real purchase (I paid for this stock)" / "Test only (no money spent)" switch for its purchase
+// (unit cost x units purchased). A boolean or nothing; real = no field (older products have none), test = false.
+function purchaseFlagOf(body) {
+  const v = body?.purchaseCountsInCost
+  if (v === undefined) return undefined
+  if (typeof v !== 'boolean') throw httpError(400, 'purchaseCountsInCost must be true or false')
+  return v
+}
+const flagLog = (req, doc, old, v) => AuditLog.create({ action: 'cost.countsInCost', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120), product: doc._id, name: String(doc.name?.en || '').slice(0, 300), details: { changes: [{ target: 'main', id: 'main', old, new: v }], old: { countsInCost: old }, new: { countsInCost: v }, note: 'Product form' } })
 
 // visibility from the form: isActive true / false and adsOnly true / false / null ("Hidden (ads only)"); the switch
 // "New test product" (testProduct true / false). Anything else is refused.
@@ -436,13 +449,16 @@ router.post('/', protect, asyncHandler(async (req, res) => {
     || bundleRules(req.body, null) || maxBundlesProblem(req.body) || visibilityProblem(req.body) || presetProblem(req.body)
   if (bad) throw httpError(400, bad)
   const testProduct = req.body.testProduct === true
+  const counts = purchaseFlagOf(req.body)
   const body = cleanBody(req.body, bundleOnly)
+  if (counts === false) body.purchaseCountsInCost = false // real: no field, as every product before Round 19
   if (!bundleOnly || body.presetBundle === null) delete body.presetBundle
   if (body.adsOnly !== true) delete body.adsOnly // no field on a normal new product (as before)
   const slug = await uniqueSlug(Product, body.slug || body.name?.en)
   if (Array.isArray(body.addons)) body.addons = body.addons.length ? cleanAddons(body.addons) : undefined
   else delete body.addons
   const doc = await Product.create({ ...body, slug })
+  if (counts === false) await flagLog(req, doc, true, false)
   // "New test product" switch ON: one of this week's test products (week start and time set by the server)
   if (testProduct) await attach(String(doc._id))
   invalidateSearch(); refreshBestSellers(); visibilityChanged()
@@ -452,14 +468,17 @@ router.post('/', protect, asyncHandler(async (req, res) => {
 router.put('/:id', protect, asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Product not found' })
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) throw httpError(400, 'Invalid product')
-  const current = await Product.findById(req.params.id).select('bundleOnly packs variants lifecycle adsOnly +isTest').lean()
+  const current = await Product.findById(req.params.id).select('bundleOnly packs variants lifecycle adsOnly +isTest +purchaseCountsInCost').lean()
   if (!current) return res.status(404).json({ message: 'Product not found' })
   const bundleOnly = req.body.bundleOnly !== undefined ? req.body.bundleOnly === true : current.bundleOnly === true
   const bad = variantsProblem(req.body, bundleOnly) || optionTypesProblem(req.body) || variantCostProblem(req.body) || addonsProblem(req.body)
     || bundleRules(req.body, current) || maxBundlesProblem(req.body) || visibilityProblem(req.body) || presetProblem(req.body)
   if (bad) throw httpError(400, bad)
   const testProduct = req.body.testProduct
+  const counts = purchaseFlagOf(req.body)
   const update = cleanBody(req.body, bundleOnly)
+  const countsBefore = current.purchaseCountsInCost !== false
+  const countsChange = counts !== undefined && counts !== countsBefore
   // preselected bundle: null (or no longer bundle-only) clears it; not sent = unchanged
   const clearPreset = update.presetBundle === null || (!bundleOnly && update.presetBundle !== undefined)
   delete update.presetBundle
@@ -472,6 +491,8 @@ router.put('/:id', protect, asyncHandler(async (req, res) => {
     delete update.adsOnly
   }
   if (clearPreset) update.$unset = { ...(update.$unset || {}), presetBundle: 1 }
+  if (countsChange && counts === false) update.purchaseCountsInCost = false
+  if (countsChange && counts === true) update.$unset = { ...(update.$unset || {}), purchaseCountsInCost: 1 } // back to exactly as before
   // the "New test product" switch: ON makes it one of this week's test products, OFF (a mistake) only while no result
   if (testProduct === true && !current.isTest) await attach(String(current._id))
   if (testProduct === false && current.isTest) await detach(String(current._id))
@@ -481,6 +502,7 @@ router.put('/:id', protect, asyncHandler(async (req, res) => {
   if (update.slug) update.slug = await uniqueSlug(Product, update.slug, req.params.id)
   const doc = await Product.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after', runValidators: true })
   if (!doc) return res.status(404).json({ message: 'Product not found' })
+  if (countsChange) await flagLog(req, doc, countsBefore, counts)
   invalidateSearch(); refreshBestSellers(); visibilityChanged()
   res.json(await adminView(doc._id))
 }))

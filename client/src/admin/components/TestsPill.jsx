@@ -109,8 +109,9 @@ export default function TestsPill({ compact = false }) {
     <div ref={wrap} className="relative" data-tests-pill-wrap>
       <button ref={btn} type="button" onClick={toggle} aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? 'nx-tests-panel' : undefined}
         aria-label={`Weekly routine: ${running} of 3 tests with ads running${due ? ', ad spend due' : blue ? ', behind this week' : ''}`} data-tests-pill data-blue={blue ? '1' : '0'}
-        className="flex min-h-11 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] lg:min-h-10">
-        <span className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E7EAF3] bg-white px-2.5 text-xs font-semibold text-[#111111] transition-colors duration-150 hover:bg-[#F8FAFF]">
+        className="flex min-h-10 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+        {/* Round 19: 34px high like the speaker and the bell (the button around it keeps a 40px tap area) */}
+        <span className="flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E7EAF3] bg-white px-3 text-xs font-semibold text-[#111111] shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-colors duration-150 hover:bg-[#F8FAFF]" data-pill-face>
           <span className={`h-1.5 w-1.5 rounded-full transition-colors duration-150 ${blue ? 'bg-[#2563EB]' : 'bg-[#A8A29E]'}`} aria-hidden="true" data-dot />
           {!compact && <span>Tests</span>}
           <span className="tabular-nums">{label}</span>

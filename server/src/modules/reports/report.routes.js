@@ -79,6 +79,10 @@ router.get('/profit.xlsx', asyncHandler(async (req, res) => {
   for (const [name, key] of lines) sum.addRow({ k: name, a: T[key], b: r.previous ? P[key] : '', c: r.previous ? (r.change[key] ?? 'n/a') : '' })
   sum.addRow({})
   sum.addRow({ k: 'Net profit = revenue - base cost of the stock bought in the period (unit cost x units purchased, on the purchase date; a piece still in stock was already paid) - delivery costs - ad spend' })
+  // Round 19: test-only purchases and ad spend of the period: listed, NOT in any number above
+  sum.addRow({ k: 'Not counted (test entries, QAR)', a: T.excluded || 0, b: r.previous ? P.excluded || 0 : '' })
+  for (const x of r.breakdown?.excluded?.purchases || []) sum.addRow({ k: `  Test purchase: ${x.name}, ${x.day}, ${x.units} x ${Number(x.unitCost).toFixed(2)}`, a: Math.round(x.total * 100) / 100 })
+  for (const x of r.breakdown?.excluded?.ads || []) sum.addRow({ k: `  Test ad spend: ${x.name || 'Not assigned'}, ${x.from}${x.to !== x.from ? ` to ${x.to}` : ''}`, a: Math.round(x.amount * 100) / 100 })
   // conversion rate: orders by ORDER date (not delivery date), the same number as every screen
   sum.addRow({})
   sum.addRow({ k: r.conversion.label })

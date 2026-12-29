@@ -113,3 +113,24 @@ test('purchaseDayOf: the purchase date, else the day the product was added (Qata
   assert.equal(purchaseDayOf({ createdAt: new Date('2026-11-30T22:30:00Z') }), '2026-12-01') // 01:30 in Qatar
   assert.equal(purchaseDayOf({}), null)
 })
+
+// ---- Round 19: "Real purchase" / "Test only" ----
+test('R19: a mixed batch counts only the real purchase (A 10 x 10.56 real, B 100 x 7 test only)', () => {
+  const p = { price: 50, costPrice: 10.56, unitsPurchased: 10, stock: 110, purchases: [{ _id: 'b', units: 100, unitCost: 7, purchasedOn: '2026-01-02', countsInCost: false, addedToStock: true }] }
+  const b = batchOf(p, 40, { units: 3, revenue: 150 })
+  assert.deepEqual([b.unitsPurchased, Math.round(b.baseCostTotal * 100) / 100, b.fullCost, b.fullProfit, b.excludedBaseCost, b.excludedUnits, b.onlyTest], [10, 105.6, 145.6, 4.4, 700, 100, false])
+})
+test('R19: no flag = real (older records); a real added purchase counts with its own unit cost', () => {
+  assert.equal(batchBaseOf({ costPrice: 2, unitsPurchased: 5 }).baseBatch, 10)
+  const b = batchBaseOf({ costPrice: 2, unitsPurchased: 5, purchases: [{ _id: 'x', units: 3, unitCost: 4, purchasedOn: '2026-01-02' }] })
+  assert.deepEqual([b.baseBatch, b.units, b.testBase], [22, 8, 0])
+})
+test('R19: only test purchases: 0 units, 0 base cost, never NaN; the tracker says no purchase', () => {
+  const b = batchOf({ price: 30, costPrice: 20, unitsPurchased: 5, purchaseCountsInCost: false }, 0, { units: 0, revenue: 0 })
+  assert.deepEqual([b.unitsPurchased, b.baseCostTotal, b.onlyTest, Number.isFinite(b.fullProfit)], [0, 0, true, true])
+  assert.equal(trackerOf(b, { price: 30 }).status, 'no-purchase')
+})
+test('R19: the stock + sold estimate never counts the units an added purchase put into the stock', () => {
+  const b = batchBaseOf({ costPrice: 1, stock: 105, soldCount: 5, purchases: [{ _id: 'x', units: 100, unitCost: 7, purchasedOn: '2026-01-02', countsInCost: false, addedToStock: true }] })
+  assert.deepEqual([b.units, b.baseBatch, b.testUnits], [10, 10, 100])
+})

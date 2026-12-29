@@ -6,6 +6,8 @@ import { useAdminLang } from '../lib/adminLang'
 import { EASE, useReducedMotion } from '../lib/motion'
 
 // ORDER SOUND ON / OFF (Round 17, option S1): the speaker in the top bar, between the Tests pill and the bell.
+//   Round 19: a 34px circle (17px icon, border #E7EAF3, a very soft shadow) like the pill and the bell; the tap area
+//   stays 40px (an invisible ::before ring) without changing the size you see.
 //   OFF: white circle, grey speaker with a cross. ON: blue circle, white speaker with sound waves.
 //   Turning it ON is the tap browsers require: the audio starts inside the click and the chosen sound plays once.
 //   Locked (ON, but the browser still blocks audio: after a reload, or suspended again on iPhone): a blue pulse ring;
@@ -59,9 +61,9 @@ export default function SoundButton() {
     <button type="button" onClick={toggle} aria-pressed={on} aria-label={on ? t.on : t.off} title={tip}
       data-sound-button data-on={on || undefined} data-locked={locked || undefined}
       style={{ transitionDuration: reduce ? '0ms' : '220ms' }}
-      className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-full border shadow-[0_2px_8px_rgba(30,64,175,0.08)] outline-none transition-colors ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 motion-reduce:transition-none print:hidden ${on ? 'border-[#2563EB] bg-[#2563EB] text-white hover:bg-[#1D4ED8]' : 'border-[#E7EAF3] bg-white text-[#78716C] hover:bg-gray-50'}`}>
+      className={`relative grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border shadow-[0_1px_2px_rgba(16,24,40,0.05)] outline-none transition-colors ease-[cubic-bezier(0.22,1,0.36,1)] before:absolute before:-inset-[4px] before:rounded-full before:content-[''] focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 motion-reduce:transition-none print:hidden ${on ? 'border-[#E7EAF3] bg-[#2563EB] text-white hover:bg-[#1D4ED8]' : 'border-[#E7EAF3] bg-white text-[#78716C] hover:bg-gray-50'}`}>
       {locked && <span className="nx-sound-pulse pointer-events-none absolute inset-0 rounded-full" aria-hidden="true" data-sound-pulse />}
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" fill={on ? 'currentColor' : 'none'} />
         <AnimatePresence initial={false} mode="popLayout">
           {on ? (

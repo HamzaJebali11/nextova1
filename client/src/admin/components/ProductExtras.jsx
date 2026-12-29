@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react'
 import BatchInfo, { Signed } from './BatchInfo'
 import { money } from '../../lib/constants'
+import { CountsSwitch } from './CountsSwitch'
 
 const inputCls = 'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
@@ -54,6 +55,11 @@ export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits =
               Units bought for the current batch. Empty = stock + sold ({defaultUnits}).
             </span>
           </label>
+          {/* Round 19: next to the units: was this stock really paid for? */}
+          <div className="block sm:col-span-2">
+            <span className="mb-1 block text-sm font-medium">This purchase</span>
+            <CountsSwitch name="purchaseCountsInCost" value={f.purchaseCountsInCost !== false} onChange={(v) => set('purchaseCountsInCost', v)} />
+          </div>
           <label className="block">
             <span className="mb-1 block text-sm font-medium">Batch purchased on (optional)</span>
             <input type="date" className={inputCls} value={f.batchPurchasedOn || ''} onChange={(e) => set('batchPurchasedOn', e.target.value)} data-batch-date />

@@ -20,7 +20,7 @@ export function Widget({ id, ctx: { r, o } }) {
     case 'goal': return <GoalCard />
     case 'bestSeller': return <BestSellerCard range={r} />
     case 'conversion': return <ConversionCard r={r} />
-    case 'kpis': return <KpiRow o={o} />
+    case 'kpis': return <KpiRow o={o} query={o.data?.forQuery || r.query} /> // the range of the number shown
     case 'revenueChart': return <RevenueChart o={o} />
     case 'ordersChart': return <OrdersChart o={o} />
     case 'productProfit': return <ProductProfit o={o} />

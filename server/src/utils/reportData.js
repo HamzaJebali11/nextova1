@@ -5,6 +5,7 @@ import Settings from '../modules/settings/settings.model.js'
 import { lineAddonsCost, lineAddonsTotal } from './addons.js'
 import { archivedLabels } from './visibility.js'
 import { baseCostIn } from './batch.js'
+import { REAL_ADS, countsInCost } from './realCost.js'
 
 // All dates are Qatar calendar days (UTC+3). Keys are 'YYYY-MM-DD'.
 const OFFSET = 3 * 60 * 60 * 1000
@@ -38,17 +39,19 @@ const deliveredDate = { $ifNull: ['$deliveredAt', '$updatedAt'] }
 const failedDate = { $ifNull: ['$failure.at', '$updatedAt'] }
 
 // ad spend per day (each entry spread evenly over the days it covers), split by product (null = not assigned)
-// (also used by Best periods: utils/bestPeriods.js)
-export async function adSpendByDay(from, to) {
-  const entries = await AdSpend.find().lean()
-  const out = [] // { day, product, amount }
+// (also used by Best periods: utils/bestPeriods.js). Round 19: REAL entries only (an entry without the flag is real);
+// withTest: the test-only entries too, marked test: true (the Profit breakdown lists them as "Not counted").
+// Deleted entries are in the trash collection, never here.
+export async function adSpendByDay(from, to, { withTest = false } = {}) {
+  const entries = await AdSpend.find(withTest ? {} : REAL_ADS).lean()
+  const out = [] // { day, product, amount, entry, source, test }
   for (const a of entries) {
     const start = qKey(a.startDate)
     const per = (a.amount || 0) / (a.days || 1)
     for (let i = 0; i < (a.days || 1); i++) {
       const k = addDays(start, i)
       if (k < from || k > to) continue
-      out.push({ day: k, product: a.product ? String(a.product) : null, amount: per })
+      out.push({ day: k, product: a.product ? String(a.product) : null, amount: per, entry: String(a._id), source: a.source || 'manual', platform: a.platform || '', start, days: a.days || 1, test: !countsInCost(a) })
     }
   }
   return out
@@ -78,11 +81,11 @@ export async function profitReport(period) {
       { $match: { status: 'returned', $or: [{ 'failure.at': { $gte: start, $lt: end } }, { 'failure.at': null, updatedAt: { $gte: start, $lt: end } }] } },
       { $project: { 'items.product': 1, _d: failedDate } },
     ]),
-    adSpendByDay(from, to),
-    baseCostIn(period), // THE base cost rule (whole batch, on its purchase day)
+    adSpendByDay(from, to, { withTest: true }), // the test-only ones are only LISTED (breakdown.excluded), never summed
+    baseCostIn(period), // THE base cost rule (whole batch, on its purchase day; real purchases only)
   ])
 
-  const ids = [...new Set([...delivered, ...failed].flatMap((o) => (o.items || []).map((i) => String(i.product))).concat(ads.map((a) => a.product)).filter((x) => x && x !== 'undefined' && x !== 'null'))]
+  const ids = [...new Set([...delivered, ...failed].flatMap((o) => (o.items || []).map((i) => String(i.product))).concat(ads.map((a) => a.product), bases.excluded.map((x) => x.product)).filter((x) => x && x !== 'undefined' && x !== 'null'))]
   const products = await Product.find({ _id: { $in: ids } }).select('name lifecycle').lean().then(archivedLabels)
   const prod = new Map(products.map((p) => [String(p._id), p]))
 
@@ -93,6 +96,8 @@ export async function profitReport(period) {
 
   let revenue = 0
   let baseCost = 0
+  let addonCost = 0
+  const bought = [] // breakdown: the real purchases booked in the period
   // the batches bought in the period: their whole base cost, on the purchase day (a piece still in stock is paid for)
   for (const [id, b] of bases.byProduct) {
     const r = row(id, prod.get(id)?.name?.en || b.name || 'Deleted product')
@@ -100,7 +105,10 @@ export async function profitReport(period) {
     r.batchCost += b.base
     r.batch = { purchasedOn: b.day, purchasedOnSet: b.daySet, bookedOn: b.bookedOn, units: b.units, unitsIsDefault: b.unitsIsDefault, unitCost: r2(b.unitCost), estimated: b.estimated, stock: b.stock, stockValue: r2(b.stock * b.unitCost) }
     baseCost += b.base
-    if (days[b.bookedOn]) { days[b.bookedOn].baseCost += b.base; days[b.bookedOn].purchases += 1 }
+    for (const x of b.bought) {
+      if (days[x.bookedOn]) { days[x.bookedOn].baseCost += x.base; days[x.bookedOn].purchases += 1 }
+      bought.push({ product: id, name: r.name, day: x.day, bookedOn: x.bookedOn, units: x.units, unitCost: x.unitCost, total: x.base, main: x.main, unitsIsDefault: x.isDefault, estimated: x.main && b.estimated })
+    }
   }
   for (const o of delivered) {
     const d = days[qKey(o._d)]
@@ -114,6 +122,7 @@ export async function profitReport(period) {
       // paid add-ons of the line: their cost saved on the order (their price is already in the order total)
       const c = lineAddonsCost(it)
       baseCost += c
+      addonCost += c
       if (d) d.baseCost += c
       const r = row(id, p?.name?.en || it.name || 'Deleted product')
       r.units += it.qty || 0
@@ -132,7 +141,18 @@ export async function profitReport(period) {
   }
   let adSpend = 0
   let adUnassigned = 0
+  const adEntries = new Map() // breakdown: entry id -> its part in the period
+  const testAds = new Map()
+  const nameOf = (id) => (id ? prod.get(id)?.name?.en || 'Deleted product' : null)
   for (const a of ads) {
+    const list = a.test ? testAds : adEntries
+    const e = list.get(a.entry) || { id: a.entry, product: a.product, name: nameOf(a.product), from: a.day, to: a.day, days: 0, amount: 0, tag: a.source === 'weekly' ? 'weekly' : a.source === 'manual-total' ? 'manual-total' : 'manual', platform: a.platform }
+    e.amount += a.amount
+    e.days += 1
+    if (a.day < e.from) e.from = a.day
+    if (a.day > e.to) e.to = a.day
+    list.set(a.entry, e)
+    if (a.test) continue // Test only: listed, never summed
     adSpend += a.amount
     if (days[a.day]) days[a.day].adSpend += a.amount
     if (a.product) {
@@ -142,10 +162,30 @@ export async function profitReport(period) {
   const deliveryCost = delivered.length * perDelivery + failed.length * perFailed
   const net = revenue - baseCost - deliveryCost - adSpend
 
+  // ---- Round 19: what the profit is made of (the SAME numbers as the totals below, from this one function) ----
+  // Every line is the unrounded amount; the totals are rounded once. `rounding` = what makes the rounded lines add up
+  // EXACTLY to the rounded profit (shown as the last line when it is not 0). The excluded (test-only) entries are only
+  // listed: they are never part of any total.
+  const byDate = (a, b) => (a.day || a.from || '').localeCompare(b.day || b.from || '') || (a.name || '').localeCompare(b.name || '')
+  const excludedPurchases = bases.excluded.map((x) => ({ product: x.product, name: nameOf(x.product) || x.name, day: x.day, units: x.units, unitCost: x.unitCost, total: x.base, main: x.main, addedToStock: x.addedToStock })).sort(byDate)
+  const excludedAds = [...testAds.values()].sort(byDate)
+  const excludedTotal = bases.excludedTotal + excludedAds.reduce((s, e) => s + e.amount, 0)
+  const breakdown = {
+    revenue, deliveredOrders: delivered.length,
+    baseCost, purchases: bought.sort(byDate), purchasesTotal: bases.total, addonCost,
+    deliveryCost, delivered: delivered.length, perDelivery, failed: failed.length, perFailed,
+    adSpend, ads: [...adEntries.values()].sort(byDate),
+    net,
+    rounding: r2(r2(net) - (r2(revenue) - r2(baseCost) - r2(deliveryCost) - r2(adSpend))),
+    excluded: { total: excludedTotal, purchases: excludedPurchases, ads: excludedAds },
+  }
+
   const productRows = Object.values(per).map((r) => {
     const finished = r.deliveredOrders + r.failedOrders
     return {
       ...r, revenue: r2(r.revenue), baseCost: r2(r.baseCost), batchCost: r2(r.batchCost), addonCost: r2(r.addonCost), adSpend: r2(r.adSpend),
+      // Round 19: test-only cost of this product in the period (listed as "Not counted", never in its profit)
+      excludedCost: r2(excludedPurchases.filter((x) => x.product === r.id).reduce((s, x) => s + x.total, 0) + excludedAds.filter((x) => x.product === r.id).reduce((s, x) => s + x.amount, 0)),
       profit: r2(r.revenue - r.baseCost - r.adSpend),
       hasPurchase: !!r.batch, // a batch bought in the period: its whole cost is in this profit
       failedRate: finished ? Math.round((r.failedOrders / finished) * 1000) / 10 : 0,
@@ -163,11 +203,15 @@ export async function profitReport(period) {
       adUnassigned: r2(adUnassigned), net: r2(net),
       // batches bought in the period (their whole base cost is inside baseCost)
       purchases: bases.byProduct.size, batchCost: r2(bases.total),
+      excluded: r2(excludedTotal), // Round 19: test-only entries in the period: NOT in any number above
     },
+    breakdown,
     products: productRows,
     best: ranked[0] || null,
     worst: ranked.length > 1 ? ranked[ranked.length - 1] : null,
-    days: Object.values(days).map((d) => ({ ...d, revenue: r2(d.revenue), baseCost: r2(d.baseCost), delivery: r2(d.delivery), adSpend: r2(d.adSpend), profit: r2(d.revenue - d.baseCost - d.delivery - d.adSpend) })),
+    // `raw` (not sent: not enumerable) keeps the unrounded amounts, so a page that adds days up (Dashboard) rounds once
+    // and gets the SAME cents as the totals above
+    days: Object.values(days).map((d) => Object.defineProperty({ ...d, revenue: r2(d.revenue), baseCost: r2(d.baseCost), delivery: r2(d.delivery), adSpend: r2(d.adSpend), profit: r2(d.revenue - d.baseCost - d.delivery - d.adSpend) }, 'raw', { value: d, enumerable: false })),
   }
 }
 

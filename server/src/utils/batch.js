@@ -18,7 +18,7 @@
 import mongoose from 'mongoose'
 import Order from '../modules/orders/order.model.js'
 import Product from '../modules/products/product.model.js'
-import { adTotalsByProduct, effectiveUnits, r2 } from './realCost.js'
+import { PURCHASE_FIELDS, adTotalsByProduct, effectiveUnits, purchaseParts, r2 } from './realCost.js'
 import { ownCost } from './options.js'
 import { archivedLabels } from './visibility.js'
 import { bundleFor, bundlesFor, isBundleOnly } from './pricing.js'
@@ -42,20 +42,25 @@ const addonSum = (field) => ({
 // THE base cost of a product's batch: unit cost x UNITS PURCHASED (never the pieces delivered or sold). Every page gets
 // its base cost from here (batchOf below, and baseCostIn for date ranges), so they all agree. Not rounded here: money is
 // rounded only when it is shown / returned (10.56 x 100 = 1,056).
+// Round 19: only REAL purchases (utils/realCost.js purchaseParts): a test-only purchase adds neither cost nor units.
 export function batchBaseOf(p, variantUnits = {}) {
   const base = Number(p?.costPrice) || 0
-  const { units, isDefault } = effectiveUnits(p)
+  const { units } = effectiveUnits(p)
   const own = (p?.variants || []).filter((v) => ownCost(v) !== null)
-  if (!own.length) return { baseBatch: base * units, units, isDefault, estimated: false }
+  const of = (unitCost, estimated) => {
+    const pp = purchaseParts(p, unitCost)
+    return { baseBatch: pp.base, units: pp.units, isDefault: pp.isDefault, estimated: estimated && pp.parts[0].counts && units > 0, testBase: pp.testBase, testUnits: pp.testUnits, onlyTest: pp.onlyTest, parts: pp.parts }
+  }
+  if (!own.length) return of(base, false)
   // weights: stock + units ordered of each variant (equal weights when there is nothing yet)
   const list = (p.variants || []).map((v) => ({ cost: ownCost(v) ?? base, w: Math.max(0, (Number(v.stock) || 0) + (Number(variantUnits[v.name]) || 0)) }))
   const total = list.reduce((s, x) => s + x.w, 0)
   const avg = total > 0 ? list.reduce((s, x) => s + x.cost * x.w, 0) / total : list.reduce((s, x) => s + x.cost, 0) / list.length
-  return { baseBatch: avg * units, units, isDefault, estimated: true }
+  return of(avg, true)
 }
 
 export function batchOf(p, adTotal = 0, sale = {}, variantUnits = {}) {
-  const { baseBatch, units, isDefault, estimated } = batchBaseOf(p, variantUnits)
+  const { baseBatch, units, isDefault, estimated, testBase, testUnits, onlyTest } = batchBaseOf(p, variantUnits)
   const revenue = (Number(sale.revenue) || 0) + (Number(sale.addonRevenue) || 0)
   const addonCost = Number(sale.addonCost) || 0
   const fullCost = baseBatch + adTotal + addonCost
@@ -77,6 +82,8 @@ export function batchOf(p, adTotal = 0, sale = {}, variantUnits = {}) {
     stock: Number(p?.stock) || 0,
     estimated,
     needsUnits: adTotal > 0 && units <= 0,
+    // Round 19: test-only purchases, listed but never counted (grey "Not counted (test)")
+    excludedBaseCost: r2(testBase || 0), excludedUnits: testUnits || 0, onlyTest: !!onlyTest,
   }
 }
 
@@ -133,7 +140,7 @@ export async function batchReport(ids) {
   const valid = ids ? [...new Set(ids.map(String))].filter((id) => mongoose.isValidObjectId(id)).map((id) => new mongoose.Types.ObjectId(id)) : null
   const match = valid ? { 'items.product': { $in: valid } } : {}
   const [products, ads, sales, variantRows, orderLevel, pending, openRows] = await Promise.all([
-    Product.find(valid ? { _id: { $in: valid } } : {}).select('+costPrice +unitsPurchased +variants.cost name lifecycle price stock soldCount images isActive variants.name variants.stock bundleOnly packs presetBundle').lean().then(archivedLabels),
+    Product.find(valid ? { _id: { $in: valid } } : {}).select(`${PURCHASE_FIELDS} +variants.cost name lifecycle price stock soldCount images isActive variants.name variants.stock bundleOnly packs presetBundle`).lean().then(archivedLabels),
     adTotalsByProduct(),
     Order.aggregate([
       { $match: { status: 'delivered', ...match } },
@@ -192,7 +199,7 @@ export const purchaseDayOf = (p) => (isDayKey(p?.batchPurchasedOn) ? p.batchPurc
 export async function batchBases(ids) {
   const valid = ids ? [...new Set(ids.map(String))].filter((id) => mongoose.isValidObjectId(id)).map((id) => new mongoose.Types.ObjectId(id)) : null
   const products = await Product.find(valid ? { _id: { $in: valid } } : {})
-    .select('+costPrice +unitsPurchased +batchPurchasedOn +variants.cost name lifecycle stock soldCount createdAt variants.name variants.stock')
+    .select(`${PURCHASE_FIELDS} +variants.cost name lifecycle stock soldCount createdAt variants.name variants.stock`)
     .lean().then(archivedLabels)
   const withOwn = products.filter((p) => (p.variants || []).some((v) => ownCost(v) !== null)).map((p) => p._id)
   const variantsOf = {}
@@ -200,25 +207,44 @@ export async function batchBases(ids) {
   return products.map((p) => {
     const id = String(p._id)
     const b = batchBaseOf(p, variantsOf[id] || {})
+    const day = purchaseDayOf(p)
     return {
-      id, name: p.name?.en || '', day: purchaseDayOf(p), daySet: isDayKey(p.batchPurchasedOn),
+      id, name: p.name?.en || '', day, daySet: isDayKey(p.batchPurchasedOn),
       base: b.baseBatch, unitCost: Number(p.costPrice) || 0, units: b.units, unitsIsDefault: b.isDefault,
       estimated: b.estimated, stock: Number(p.stock) || 0,
+      // Round 19: every purchase of the batch with its own day (the main one: "Batch purchased on"), real or test
+      parts: b.parts.map((x) => ({ ...x, day: x.main ? day : x.day })),
     }
   })
 }
 
-// the batches whose base cost belongs to the range: { total, byProduct: Map(id -> batch + bookedOn), byDay: Map(day -> amount) }
+// the purchases whose base cost belongs to the range (each purchase on its own day; Round 19: REAL ones only):
+//   { total, byProduct: Map(id -> batch + base in range + bought: [purchases in range] + bookedOn), byDay: Map(day -> amount),
+//     excluded: [test-only purchases in the range], excludedTotal } (the excluded ones are listed, never summed as cost)
 export async function baseCostIn({ from, to, all = false }, ids) {
-  const rows = (await batchBases(ids)).filter((b) => b.base > 0 && b.day && b.day <= to && (all || b.day >= from))
+  const inRange = (d) => !!d && d <= to && (all || d >= from)
   const byProduct = new Map()
   const byDay = new Map()
+  const excluded = []
   let total = 0
-  for (const b of rows) {
-    const bookedOn = b.day < from ? from : b.day
-    byProduct.set(b.id, { ...b, bookedOn })
-    byDay.set(bookedOn, (byDay.get(bookedOn) || 0) + b.base)
-    total += b.base
+  let excludedTotal = 0
+  for (const b of await batchBases(ids)) {
+    for (const part of b.parts) {
+      if (!(part.base > 0) || !inRange(part.day)) continue
+      const bookedOn = part.day < from ? from : part.day
+      if (!part.counts) {
+        excluded.push({ product: b.id, name: b.name, ...part, bookedOn })
+        excludedTotal += part.base
+        continue
+      }
+      const e = byProduct.get(b.id) || { ...b, base: 0, bought: [], bookedOn }
+      e.base += part.base
+      e.bought.push({ ...part, bookedOn })
+      if (bookedOn < e.bookedOn) e.bookedOn = bookedOn
+      byProduct.set(b.id, e)
+      byDay.set(bookedOn, (byDay.get(bookedOn) || 0) + part.base)
+      total += part.base
+    }
   }
-  return { total, byProduct, byDay }
+  return { total, byProduct, byDay, excluded, excludedTotal }
 }

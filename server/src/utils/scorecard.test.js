@@ -87,3 +87,8 @@ test('sorting: n/a always last in both directions; default = verdict priority th
   assert.deepEqual(view.counts, { stop: 1, restock: 0, scale: 0, keep: 1, add_cost: 1 })
   assert.equal(viewOf(rows, { archived: true, verdicts: ['scale'] }).list[0].name, 'e')
 })
+
+test('R19: only test purchases recorded -> Add purchase cost, with its own reason', () => {
+  const v = verdictOf({ ...base, noPurchase: true, onlyTest: true }, DEFAULT_RULES)
+  assert.deepEqual([v.verdict, v.key, v.reason.en], ['add_cost', 'only_test', 'Only test purchases recorded'])
+})

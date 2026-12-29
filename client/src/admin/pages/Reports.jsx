@@ -15,6 +15,9 @@ import AreaReport from '../components/AreaReport'
 import { btn } from '../components/listStyles'
 import { useBatchTrackers, sortByTracker } from '../lib/useBatch'
 import { PerPieceCell, RecoveredCell, SortTh } from '../components/BatchCells'
+import ProfitDetails, { ProfitZeroNote } from '../components/ProfitDetails'
+import { PROFIT_TIP } from '../lib/profitText'
+import { useAdminLang } from '../lib/adminLang'
 
 // Qatar calendar helpers
 const qToday = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10)
@@ -32,13 +35,14 @@ function Change({ v, goodWhenUp = true, prev, on }) {
   return <span className={`text-xs font-semibold ${good === null ? 'text-gray-500' : good ? 'text-[#047857]' : 'text-red-700'}`} data-delta={good === null ? 'no change' : good ? 'better' : 'worse'}>{arrow} {pctTxt(v)} <span className="font-normal text-gray-500">vs {prev}</span></span>
 }
 
-function Kpi({ label, value, change, goodWhenUp, strong, prev, on, note = '' }) {
+function Kpi({ label, value, change, goodWhenUp, strong, prev, on, note = '', tip = '', extra = null }) {
   return (
     <div className={`nx-card ${strong ? 'nx-card-hero' : ''}`} data-hero={strong || undefined}>
-      <div className="text-xs text-gray-500" title={note || undefined}>{label}</div>
+      <div className="text-xs text-gray-500" title={tip || note || undefined} data-kpi-title>{label}</div>
       {note && <div className="text-[11px] leading-snug opacity-80" data-kpi-note>{note}</div>}
       <div className={`mt-0.5 text-xl font-extrabold ${strong && typeof value === 'string' && value.includes('-') ? 'text-red-700' : ''}`}>{value}</div>
       <Change v={change} goodWhenUp={goodWhenUp} prev={prev} on={on} />
+      {extra}
     </div>
   )
 }
@@ -105,6 +109,7 @@ function ProfitChart({ days, cmp }) {
 const PROFIT_BASIS = 'by delivery date'
 function ProfitTab({ r }) {
   const [data, setData] = useState(null)
+  const lang = useAdminLang()
   const trackers = useBatchTrackers() // Round 16: the batch tracker columns (all time, not money of this period)
   const [sort, setSort] = useState(null)
   const [error, setError] = useState('')
@@ -134,7 +139,8 @@ function ProfitTab({ r }) {
   const on = !!rep?.previous
   const P = rep?.previous?.totals || {}
   const pv = (k, fmt = (v) => v) => (on ? fmt(P[k]) : '')
-  const empty = T && !T.placed && !T.delivered && !T.failed && !T.adSpend
+  // a period with only a purchase (a real cost, no order) is not empty: its loss is shown; so is one with only test entries (profit 0 + Details)
+  const empty = T && !T.placed && !T.delivered && !T.failed && !T.adSpend && !T.baseCost && !T.excluded
   const days = rep ? bucketize(rep.days, rep.period.from, rep.period.to, ['revenue', 'baseCost', 'delivery', 'adSpend', 'profit', 'delivered', 'failed'], { prevRows: rep.previous?.days, prevFrom: rep.previous?.period.from }) : []
   const prevProduct = new Map((rep?.previous?.products || []).map((p) => [p.id, p]))
   const label = rangeLabelText(r, PROFIT_BASIS)
@@ -185,7 +191,8 @@ function ProfitTab({ r }) {
           </div>
           <div className="mt-3 grid gap-4 md:grid-cols-[1fr_2fr]">
             <Kpi label="Net profit" value={money(T.net)} change={C.net} on={on} prev={pv('net', money)} strong
-              note={T.purchases > 0 ? 'Includes the full cost of stock bought in this period' : ''} />
+              note={T.purchases > 0 ? 'Includes the full cost of stock bought in this period' : ''} tip={PROFIT_TIP[lang]}
+              extra={<><ProfitZeroNote revenue={T.revenue} costs={T.baseCost + T.deliveryCost + T.adSpend} /><ProfitDetails query={rep._q} light /></>} />
             <div className="flex gap-2 rounded-2xl border bg-gray-50 p-4 text-xs text-gray-600">
               <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
               <p>

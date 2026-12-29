@@ -202,7 +202,7 @@ export default function DeliverySheet() {
         lastArea = g.area
         const inArea = list.filter((x) => { const y = areaGroup(x); return y.muni === g.muni && y.area === g.area })
         rows.push(
-          <div key={`area-${g.muni}-${g.area}`} className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white print:static print:rounded-none print:border print:border-ink print:bg-white print:text-ink" data-sheet-area>
+          <div key={`area-${g.muni}-${g.area}`} className="sticky top-[57px] z-10 flex flex-wrap items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white lg:top-0 print:static print:rounded-none print:border print:border-ink print:bg-white print:text-ink" data-sheet-area>
             {g.area || 'Not named'} - {inArea.length} order{inArea.length === 1 ? '' : 's'} - {money(sum(inArea))}
           </div>,
         )
@@ -210,7 +210,7 @@ export default function DeliverySheet() {
         lastArea = '~none'
         const inArea = list.filter((x) => areaGroup(x).muni === '~none')
         rows.push(
-          <div key="area-none" className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white print:static print:rounded-none print:border print:border-ink print:bg-white print:text-ink" data-sheet-area>
+          <div key="area-none" className="sticky top-[57px] z-10 flex flex-wrap items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white lg:top-0 print:static print:rounded-none print:border print:border-ink print:bg-white print:text-ink" data-sheet-area>
             No area - {inArea.length} order{inArea.length === 1 ? '' : 's'} - {money(sum(inArea))}
           </div>,
         )
@@ -221,7 +221,7 @@ export default function DeliverySheet() {
       const inZone = list.filter((x) => zoneKey(x) === z)
       const late = inZone.filter((x) => isOverdue(x, now)).length
       rows.push(
-        <div key={`zone-${z}`} className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white print:static print:break-after-avoid print:rounded-none print:border print:border-ink print:bg-white print:text-ink">
+        <div key={`zone-${z}`} className="sticky top-[57px] z-10 flex flex-wrap items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-bold text-white lg:top-0 print:static print:break-after-avoid print:rounded-none print:border print:border-ink print:bg-white print:text-ink">
           {z ? `Zone ${z}` : 'No zone'} · {inZone.length} order(s) · {money(sum(inZone))}
           {late > 0 && <Tag tone="alert" className="ms-auto">{late} overdue</Tag>}
         </div>,

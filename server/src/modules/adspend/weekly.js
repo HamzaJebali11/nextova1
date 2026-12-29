@@ -248,11 +248,14 @@ export async function saveWeek(key, { rows = [], noAds = false, confirmManual = 
     if (noAds) await AdSpend.deleteMany(flagged)
     for (const x of list) {
       const pid = new mongoose.Types.ObjectId(x.product)
+      // Round 19: a week you marked "Test only" stays test only when it is saved again (its entries are replaced)
+      const before = noAds ? [] : await AdSpend.find({ ...flagged, product: pid }).select('countsInCost').lean()
+      const test = before.length > 0 && before.every((a) => a.countsInCost === false)
       if (!noAds) await AdSpend.deleteMany({ ...flagged, product: pid })
       if (x.amount <= 0) continue
       await AdSpend.insertMany(splitWeek(x.amount).map((amount, i) => ({
         startDate: new Date(w.start.getTime() + i * DAY), days: 1, amount, product: pid,
-        note: 'Weekly reminder', source: 'weekly', week: w.start,
+        note: 'Weekly reminder', source: 'weekly', week: w.start, ...(test ? { countsInCost: false } : {}),
       })))
     }
     const total = r2(list.reduce((s, x) => s + x.amount, 0))

@@ -142,7 +142,9 @@ async function healthData(fromKey, toKey, all = false) {
     conversion: { rate: conv.allRate, websiteRate: conv.websiteRate, visitors: conv.visitors, all: conv.all, breakdown: conv.breakdown, notDelivered: conv.notDeliveredAll, name: conv.name, label: conv.label },
     // Round 17: the profit of the card is the Reports profit of the same days (whole batches bought in the range,
     // all ad spend, delivery costs), so it matches every other page. The campaign / area rows keep their margin.
-    pipeline: { ...summarize(orders, costs), profit: money.totals.net },
+    pipeline: { ...summarize(orders, costs), profit: money.totals.net,
+      // Round 19: for the card's one line when nothing was delivered (the profit is then only the costs of the period)
+      profitRevenue: money.totals.revenue, profitCosts: Math.round((money.totals.baseCost + money.totals.deliveryCost + money.totals.adSpend) * 100) / 100 },
     aov,
     avgDeliveryHours,
     returning: { customers: phones.length, returning: earlier.length, rate: pct(earlier.length, phones.length) },

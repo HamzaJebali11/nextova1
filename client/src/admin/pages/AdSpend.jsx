@@ -8,6 +8,7 @@ import { RangeHeader } from '../components/DateRange'
 import { useDateRange } from '../useDateRange'
 import { useBatchTrackers, sortByTracker } from '../lib/useBatch'
 import { PerPieceCell, RecoveredCell, SortTh } from '../components/BatchCells'
+import { CountsSwitch, TestTag } from '../components/CountsSwitch'
 
 const inputCls =
   'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
@@ -37,7 +38,7 @@ const addDays = (key, n) => {
 }
 
 const dash = (v) => (v === null || v === undefined ? '–' : money(v))
-const emptyForm = () => ({ startDate: qDate(), days: 7, amount: '', platform: 'Facebook', note: '', product: '' })
+const emptyForm = () => ({ startDate: qDate(), days: 7, amount: '', platform: 'Facebook', note: '', product: '', counts: true })
 
 export default function AdSpend() {
   const [list, setList] = useState([])
@@ -114,6 +115,7 @@ export default function AdSpend() {
       platform: a.platform || '',
       note: a.note || '',
       product: a.product?._id || a.product || '',
+      counts: a.countsInCost !== false, // Round 19: no field = real
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -127,7 +129,8 @@ export default function AdSpend() {
     e.preventDefault()
     setError('')
     setSaved('')
-    const body = { ...f, days: Number(f.days), amount: Number(f.amount), product: f.product || '' }
+    const { counts, ...rest } = f
+    const body = { ...rest, days: Number(f.days), amount: Number(f.amount), product: f.product || '', countsInCost: counts !== false }
     try {
       if (editing) {
         await api(`/adspend/${editing}`, { method: 'PUT', body })
@@ -162,7 +165,7 @@ export default function AdSpend() {
   const month = qDate().slice(0, 7)
   const thisMonth = list.reduce((sum, a) => {
     const start = qDate(a.startDate)
-    if (!start || !a.days || !Number.isFinite(Number(a.amount))) return sum
+    if (!start || !a.days || !Number.isFinite(Number(a.amount)) || a.countsInCost === false) return sum // Round 19: test only: not spent
     let total = 0
     for (let i = 0; i < Number(a.days); i++) {
       if (addDays(start, i).startsWith(month)) total += Number(a.amount) / Number(a.days)
@@ -230,6 +233,9 @@ export default function AdSpend() {
             <span className="mb-1 block text-xs font-medium">Note (optional)</span>
             <input className={inputCls} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
           </label>
+          <div className="lg:col-span-6">
+            <CountsSwitch kind="ads" name="adsCounts" value={f.counts !== false} onChange={(v) => setF({ ...f, counts: v })} />
+          </div>
         </div>
 
         <button type="submit" className="mt-4 rounded-lg px-5 py-2 bg-accent font-bold text-white hover:bg-accent-hover">
@@ -434,10 +440,10 @@ export default function AdSpend() {
           {list.map((a) => {
             const start = qDate(a.startDate)
             return (
-              <li key={a._id} className={`flex items-center justify-between gap-3 p-4 ${editing === a._id ? 'bg-gray-100' : ''}`}>
+              <li key={a._id} className={`flex items-center justify-between gap-3 p-4 ${editing === a._id ? 'bg-gray-100' : a.countsInCost === false ? 'bg-[#F6F7F9] text-gray-500' : ''}`} data-counts={a.countsInCost === false ? 'test' : 'real'}>
                 <div>
                   <div className="font-semibold">
-                    {money(a.amount)}{' '}
+                    <span className={a.countsInCost === false ? 'text-gray-500' : ''}>{money(a.amount)}</span>{a.countsInCost === false && <TestTag />}{' '}
                     <span className="text-sm font-normal text-gray-500">
                       · {a.platform}{a.product?.name?.en ? ` · ${a.product.name.en}` : ' · general'}
                     </span>

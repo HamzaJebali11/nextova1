@@ -18,6 +18,7 @@ import { forgetBatch } from '../lib/useBatch'
 import { ScorecardBadge } from '../components/VerdictBadge'
 import { toast } from '../lib/toast'
 import { adminLangNow, useAdminLang } from '../lib/adminLang'
+import { CountsSwitch, CountsToggle, TestTag } from '../components/CountsSwitch'
 
 // PRODUCT COSTS (Round 16, Parts 4 + 5): /admin/ads-costs/<productId>
 // - the batch tracker (all time): progress to break-even, profit so far, the figures of utils/batch.js trackerOf
@@ -37,6 +38,9 @@ const ACTION = {
   'cost.purchase': ['Purchase edited', 'تعديل الشراء'], 'adspend.create': ['Ad spend added', 'إضافة إنفاق إعلاني'],
   'adspend.edit': ['Ad spend edited', 'تعديل إنفاق إعلاني'], 'adspend.delete': ['Ad spend deleted', 'حذف إنفاق إعلاني'],
   'adspend.restore': ['Ad spend restored', 'استرجاع إنفاق إعلاني'], 'adspend.manualTotal': ['Manual total set', 'تعيين إجمالي يدوي'],
+  // Round 19
+  'cost.purchaseAdd': ['Purchase added', 'إضافة شراء'], 'cost.purchaseDelete': ['Purchase removed', 'حذف شراء'],
+  'cost.countsInCost': ['Counts in cost changed', 'تغيير الحساب في التكلفة'],
 }
 const today = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10)
 
@@ -129,12 +133,13 @@ const splitCents = (amount, n) => {
   return { each: each / 100, extra: cents - each * n }
 }
 function AdForm({ pid, entry, onClose, onSaved }) {
+  const lang = useAdminLang()
   const [f, setF] = useState(() => entry
     ? { from: entry.date, to: entry.date, amount: String(entry.amount), platform: entry.platform || 'Facebook', note: entry.note || '', editNote: '', range: false }
-    : { from: today(), to: today(), amount: '', platform: 'Facebook', note: '', range: false })
+    : { from: today(), to: today(), amount: '', platform: 'Facebook', note: '', range: false, counts: true })
   const s = useSubmit(() => (entry
     ? api(`/adspend/product/${pid}/ads/${entry.id}`, { method: 'PUT', body: { date: f.from, amount: f.amount.trim(), platform: f.platform, note: f.note, ...(f.editNote.trim() ? { editNote: f.editNote.trim() } : {}) } })
-    : api(`/adspend/product/${pid}/ads`, { method: 'POST', body: { from: f.from, to: f.range ? f.to : f.from, amount: f.amount.trim(), platform: f.platform, ...(f.note.trim() ? { note: f.note.trim() } : {}) } })),
+    : api(`/adspend/product/${pid}/ads`, { method: 'POST', body: { from: f.from, to: f.range ? f.to : f.from, amount: f.amount.trim(), platform: f.platform, countsInCost: f.counts !== false, ...(f.note.trim() ? { note: f.note.trim() } : {}) } })),
   () => onSaved(entry ? tx('Entry saved', 'تم حفظ الإدخال') : tx('Ad spend added', 'تمت إضافة الإنفاق')))
   const n = f.range && f.from && f.to && f.from <= f.to ? Math.round((Date.parse(f.to) - Date.parse(f.from)) / 86400000) + 1 : 1
   const sp = splitCents(f.amount, n)
@@ -163,6 +168,7 @@ function AdForm({ pid, entry, onClose, onSaved }) {
             {sp.extra > 0 && tx(` (the first ${sp.extra} get 0.01 more)`, ` (أول ${sp.extra} تزيد 0.01)`)}{tx(': they add up to exactly ', ': مجموعها بالضبط ')}<b>{money(Math.round(Number(f.amount) * 100) / 100)}</b>.
           </p>
         )}
+        {!entry && <CountsSwitch kind="ads" name="adCounts" lang={lang} value={f.counts !== false} onChange={(v) => setF({ ...f, counts: v })} />}
         <Field label={tx('Note (optional)', 'ملاحظة (اختياري)')}><input className={field} maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         {entry && <Field label={tx('Why this change (optional)', 'سبب التعديل (اختياري)')} hint={tx('Saved in the change log with the old and new values.', 'تُحفظ في سجل التغييرات مع القيم القديمة والجديدة.')}>
           <input className={field} maxLength={300} value={f.editNote} onChange={(e) => setF({ ...f, editNote: e.target.value })} /></Field>}
@@ -228,7 +234,7 @@ function ManualTotalForm({ pid, onClose, onSaved }) {
   )
 }
 
-function ConfirmDelete({ title, text, onClose, onConfirm, label }) {
+function ConfirmDelete({ title, text, onClose, onConfirm, label, tone = 'bad' }) {
   const [note, setNote] = useState('')
   const s = useSubmit(() => onConfirm(note.trim()), onClose)
   return (
@@ -239,11 +245,56 @@ function ConfirmDelete({ title, text, onClose, onConfirm, label }) {
         <Field label={tx('Note (optional)', 'ملاحظة (اختياري)')}><input className={field} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={`${btnGhost} flex-1`}>{tx('Cancel', 'إلغاء')}</button>
-          <button type="submit" disabled={s.busy} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60" data-confirm-yes>{label}</button>
+          <button type="submit" disabled={s.busy} className={tone === 'bad' ? 'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60' : `${btnPrimary} flex-1`} data-confirm-yes>{label}</button>
         </div>
       </form>
     </Sheet>
   )
+}
+
+
+// Round 19: add a purchase to the batch, real or test only; "Also add these units to stock" (default on)
+function AddPurchaseForm({ pid, onClose, onSaved }) {
+  const lang = useAdminLang()
+  const [f, setF] = useState({ units: '', unitCost: '', purchasedOn: today(), counts: true, addToStock: true, note: '' })
+  const s = useSubmit(() => api(`/adspend/product/${pid}/purchases`, { method: 'POST', body: {
+    units: f.units.trim(), unitCost: f.unitCost.trim(), purchasedOn: f.purchasedOn, countsInCost: f.counts, addToStock: f.addToStock, ...(f.note.trim() ? { note: f.note.trim() } : {}),
+  } }), () => onSaved(tx('Purchase added', 'تمت إضافة الشراء')))
+  const total = (Number(f.units) || 0) * (Number(f.unitCost) || 0)
+  return (
+    <Sheet title={tx('Add purchase', 'إضافة شراء')} onClose={onClose}>
+      <form onSubmit={s.run} className="space-y-3" data-add-purchase-form>
+        <ErrorBox text={s.error} />
+        <CountsSwitch name="addPurchaseCounts" lang={lang} value={f.counts} onChange={(v) => setF({ ...f, counts: v })} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={tx('Units', 'القطع')}><input className={field} inputMode="numeric" required value={f.units} onChange={(e) => setF({ ...f, units: e.target.value })} data-units /></Field>
+          <Field label={tx('Unit cost (QAR)', 'تكلفة القطعة (ر.ق)')}><input className={field} inputMode="decimal" required value={f.unitCost} onChange={(e) => setF({ ...f, unitCost: e.target.value })} data-unit-cost /></Field>
+          <Field label={tx('Purchase date', 'تاريخ الشراء')}><input type="date" required max={today()} className={field} value={f.purchasedOn} onChange={(e) => setF({ ...f, purchasedOn: e.target.value })} data-date /></Field>
+          <div className={`self-end rounded-xl p-3 text-sm ${f.counts ? 'bg-[#F1F4FA]' : 'bg-[#F6F7F9] text-gray-500'}`}>{f.counts ? tx('Base cost', 'التكلفة الأساسية') : tx('Not counted (test)', 'غير محسوب (تجريبي)')}: <b className="tabular-nums">{money(total)}</b></div>
+        </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" className="h-4 w-4 accent-[#2563EB]" checked={f.addToStock} onChange={(e) => setF({ ...f, addToStock: e.target.checked })} data-add-to-stock />
+          {tx('Also add these units to stock', 'أضف هذه القطع إلى المخزون أيضاً')}
+        </label>
+        <Field label={tx('Note (optional)', 'ملاحظة (اختياري)')}><input className={field} maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+        <button type="submit" disabled={s.busy} className={`${btnPrimary} w-full`} data-save>{s.busy ? tx('Saving…', 'جارٍ الحفظ…') : tx('Add purchase', 'إضافة شراء')}</button>
+      </form>
+    </Sheet>
+  )
+}
+
+// a per-row "Counts in cost" switch: PATCH /counts (logged; Undo in the change log)
+function RowCounts({ pid, target, id, on, onDone }) {
+  const lang = useAdminLang()
+  const [busy, setBusy] = useState(false)
+  const flip = (v) => {
+    setBusy(true)
+    api(`/adspend/product/${pid}/counts`, { method: 'PATCH', body: { target, ...(id ? { id } : {}), countsInCost: v } })
+      .then(() => onDone(v ? tx('Counted in cost again', 'يُحسب في التكلفة مجدداً') : tx('Marked as test only: not counted', 'عُلّم كتجريبي فقط: غير محسوب')))
+      .catch((e) => toast(e.message || 'Error', { tone: 'error' }))
+      .finally(() => setBusy(false))
+  }
+  return <CountsToggle on={on} onChange={flip} busy={busy} lang={lang} />
 }
 
 // ---------------------------------------------------------------- the batch tracker card
@@ -265,7 +316,9 @@ function Tracker({ batch, history }) {
     return (
       <section className={card} data-tracker>
         <h2 className="font-semibold">{tx('Batch to break even', 'الدفعة حتى نقطة التعادل')}</h2>
-        <p className="mt-2 text-sm text-gray-600">{tx('No purchase recorded: enter the units purchased and the unit cost (Purchase, below).', 'لا يوجد شراء مسجّل: أدخل القطع المشتراة وتكلفة القطعة (الشراء، بالأسفل).')}</p>
+        <p className="mt-2 text-sm text-gray-600" data-no-real-purchase={batch.onlyTest || undefined}>{batch.onlyTest
+          ? tx('No real purchase recorded: only test purchases (not counted). Mark a purchase as real, or add one (Purchases, below).', 'لا يوجد شراء حقيقي مسجّل: مشتريات تجريبية فقط (غير محسوبة). علّم شراءً كحقيقي أو أضف واحداً (المشتريات، بالأسفل).')
+          : tx('No purchase recorded: enter the units purchased and the unit cost (Purchase, below).', 'لا يوجد شراء مسجّل: أدخل القطع المشتراة وتكلفة القطعة (الشراء، بالأسفل).')}</p>
       </section>
     )
   }
@@ -377,6 +430,9 @@ export default function ProductCosts() {
   if (error && !data) return <div className={card}><p className="text-sm text-red-700" role="alert">{error}</p><Link to="/admin/ads" className="mt-2 inline-block text-sm underline">{tx('Back to Ads & costs', 'العودة إلى الإعلانات والتكاليف')}</Link></div>
   if (!data) return <div className={`${card} animate-pulse`}><div className="h-6 w-48 rounded bg-[#E7EAF3]" /><div className="mt-4 h-32 rounded bg-[#F1F4FA]" /></div>
   const { product, purchase, batch, summary, entries, deleted, log } = data
+  const purchases = data.purchases || []
+  const nc = data.notCounted || { total: 0, purchases: 0, units: 0, ads: 0, noRealPurchase: false }
+  const r2c = (n) => Math.round((Number(n) || 0) * 100) / 100
   const sm = summary
   const manualTotals = entries.filter((e) => e.source === 'manual-total')
 
@@ -427,22 +483,58 @@ export default function ProductCosts() {
             hint={sm.batchInRange ? tx('Includes the full cost of stock bought in this period', 'يشمل التكلفة الكاملة للمخزون المشترى في هذه الفترة') : ''} />
           <Box data="per-delivered" label={tx('Cost per delivered piece', 'التكلفة لكل قطعة مسلّمة')} value={sm.costPerPiece === null ? tx('n/a', 'غير متاح') : money(sm.costPerPiece)}
             hint={tx('full cost ÷ delivered pieces', 'التكلفة الكاملة ÷ القطع المسلّمة')} />
+          <Box data="not-counted" label={tx('Not counted (test)', 'غير محسوب (تجريبي)')} value={money(sm.excludedCost || 0)} hint={tx('never part of these numbers', 'لا يدخل في هذه الأرقام أبداً')} />
           <Box label={tx('Ad spend per delivered order', 'الإنفاق لكل طلب مسلّم')} value={sm.adPerOrder === null ? tx('n/a', 'غير متاح') : money(sm.adPerOrder)} />
         </div>
       </section>
 
-      {/* purchase: the product's one batch */}
+      {/* purchases: the product's batch (Round 19: each one real or test only; only the real ones count) */}
       <section className={card} data-purchases>
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-semibold">{tx('Purchase', 'الشراء')}</h2>
-          <button type="button" className={btnGhost} onClick={() => setDialog({ kind: 'purchase' })} data-edit-purchase><Pencil size={15} aria-hidden="true" /> {tx('Edit', 'تعديل')}</button>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">{tx('Purchases', 'المشتريات')}</h2>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnPrimary} onClick={() => setDialog({ kind: 'addPurchase' })} data-add-purchase><Plus size={16} aria-hidden="true" /> {tx('Add purchase', 'إضافة شراء')}</button>
+            <button type="button" className={btnGhost} onClick={() => setDialog({ kind: 'purchase' })} data-edit-purchase><Pencil size={15} aria-hidden="true" /> {tx('Edit', 'تعديل')}</button>
+          </div>
         </div>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Box label={tx('Date', 'التاريخ')} value={purchase.purchasedOn || '–'} />
-          <Box label={tx('Units', 'القطع')} value={purchase.units || purchase.effectiveUnits} hint={purchase.unitsIsDefault ? tx('not entered: stock + sold', 'غير مُدخل: المخزون + المباع') : undefined} />
-          <Box label={tx('Unit cost', 'تكلفة القطعة')} value={money(purchase.unitCost)} />
-          <Box label={tx('Base cost total', 'إجمالي التكلفة الأساسية')} value={money(purchase.baseCost)} hint={purchase.estimated ? tx('estimated from option costs', 'تقدير من تكاليف الخيارات') : batch.baseAdjustments ? tx(`+ ${money(batch.baseAdjustments)} manual correction`, `+ ${money(batch.baseAdjustments)} تصحيح يدوي`) : undefined} />
-        </dl>
+        <div className={`rounded-2xl ${purchase.countsInCost ? '' : 'opacity-60'}`} data-main-purchase={purchase.countsInCost ? 'real' : 'test'}>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span className="font-medium">{tx('Main purchase', 'الشراء الرئيسي')}{!purchase.countsInCost && <TestTag lang={lang} />}</span>
+            <RowCounts pid={pid} target="main" on={purchase.countsInCost} onDone={done} />
+          </div>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Box label={tx('Date', 'التاريخ')} value={purchase.purchasedOn || '–'} />
+            <Box label={tx('Units', 'القطع')} value={purchase.units || purchase.mainUnits} hint={purchase.mainUnitsIsDefault ? tx('not entered: stock + sold', 'غير مُدخل: المخزون + المباع') : undefined} />
+            <Box label={tx('Unit cost', 'تكلفة القطعة')} value={money(purchase.unitCost)} />
+            <Box label={purchase.countsInCost ? tx('Base cost total', 'إجمالي التكلفة الأساسية') : tx('Not counted (test)', 'غير محسوب (تجريبي)')} value={money(r2c(purchase.unitCost * (purchase.units || purchase.mainUnits || 0)))} hint={purchase.estimated ? tx('estimated from option costs', 'تقدير من تكاليف الخيارات') : batch.baseAdjustments ? tx(`+ ${money(batch.baseAdjustments)} manual correction`, `+ ${money(batch.baseAdjustments)} تصحيح يدوي`) : undefined} />
+          </dl>
+        </div>
+        {purchases.length > 0 && (
+          <ul className="mt-3 divide-y divide-[#E7EAF3] rounded-2xl border border-[#E7EAF3]" data-purchase-list>
+            {purchases.map((x) => (
+              <li key={x.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm ${x.countsInCost ? '' : 'bg-[#F6F7F9] text-gray-500'}`} data-purchase-row={x.countsInCost ? 'real' : 'test'}>
+                <span className="tabular-nums">{x.purchasedOn}</span>
+                <span className="tabular-nums" dir="ltr">{x.units} × {money(x.unitCost)} = <b>{money(x.total)}</b></span>
+                {!x.countsInCost && <TestTag lang={lang} />}
+                {x.addedToStock && <span className="text-xs text-gray-500">{tx('added to stock', 'أضيف إلى المخزون')}</span>}
+                {x.note && <span className="w-full text-xs text-gray-500">{x.note}</span>}
+                <span className="ms-auto flex items-center gap-1">
+                  <RowCounts pid={pid} target="purchase" id={x.id} on={x.countsInCost} onDone={done} />
+                  <button type="button" onClick={() => setDialog({ kind: 'deletePurchase', entry: x })} aria-label={tx(`Remove purchase of ${x.purchasedOn}`, `حذف شراء ${x.purchasedOn}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F6F7F9] p-3 text-sm text-gray-500" data-not-counted-line>
+          <span>{tx('Not counted (test)', 'غير محسوب (تجريبي)')}: <b className="tabular-nums">{money(nc.total)}</b>
+            <span className="text-xs"> · {tx(`purchases ${money(nc.purchases)} (${nc.units} units), ad spend ${money(nc.ads)}`, `مشتريات ${money(nc.purchases)} (${nc.units} قطعة)، إنفاق إعلاني ${money(nc.ads)}`)}</span></span>
+          <span className="flex flex-wrap gap-2">
+            <button type="button" className={btnGhost} onClick={() => setDialog({ kind: 'markAll', value: false })} data-mark-all-test>{tx('Mark all as test', 'علّم الكل كتجريبي')}</button>
+            <button type="button" className={btnGhost} onClick={() => setDialog({ kind: 'markAll', value: true })} data-mark-all-real>{tx('Mark all as real', 'علّم الكل كحقيقي')}</button>
+          </span>
+        </div>
+        {nc.noRealPurchase && <p className="mt-2 text-sm font-medium text-gray-700" data-no-real-purchase>{tx('No real purchase recorded', 'لا يوجد شراء حقيقي مسجّل')}</p>}
       </section>
 
       {/* ad spend */}
@@ -457,12 +549,13 @@ export default function ProductCosts() {
         {manualTotals.length > 0 && (
           <ul className="mb-3 space-y-2">
             {manualTotals.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[#BFD3FB] bg-[#EFF4FF] p-3 text-sm" data-manual-total={m.id}>
-                <span className="rounded-full bg-[#2563EB] px-2 py-0.5 text-[11px] font-semibold text-white">{tx('Manual total', 'إجمالي يدوي')}</span>
+              <li key={m.id} className={`flex flex-wrap items-center gap-2 rounded-xl border border-[#BFD3FB] bg-[#EFF4FF] p-3 text-sm ${m.countsInCost ? '' : 'opacity-60'}`} data-manual-total={m.id}>
+                <span className="rounded-full bg-[#2563EB] px-2 py-0.5 text-[11px] font-semibold text-white">{tx('Manual total', 'إجمالي يدوي')}</span>{!m.countsInCost && <TestTag lang={lang} />}
                 <span>{m.costType === 'base' ? tx('Base cost', 'التكلفة الأساسية') : tx('Ad spend', 'الإنفاق الإعلاني')} {m.periodFrom} → {m.periodTo}: <b className="tabular-nums">{money(m.total)}</b>
                   <span className="text-gray-600"> ({tx('calculated', 'المحسوب')} {money(m.calculated)}, {tx('adjustment', 'التعديل')} {money(m.amount)})</span></span>
                 <span className="basis-full text-xs text-gray-600 sm:basis-auto">{m.reason} · {m.by}{m.at ? ` · ${new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Qatar' })}` : ''}</span>
-                <button type="button" className={`${btnGhost} ms-auto`} onClick={() => setDialog({ kind: 'undo', entry: m })} data-undo-total><Undo2 size={15} aria-hidden="true" /> {tx('Undo', 'تراجع')}</button>
+                <span className="ms-auto"><RowCounts pid={pid} target="ad" id={m.id} on={m.countsInCost} onDone={done} /></span>
+                <button type="button" className={btnGhost} onClick={() => setDialog({ kind: 'undo', entry: m })} data-undo-total><Undo2 size={15} aria-hidden="true" /> {tx('Undo', 'تراجع')}</button>
               </li>
             ))}
           </ul>
@@ -472,10 +565,11 @@ export default function ProductCosts() {
             {/* phone: stacked cards; wider: a table */}
             <ul className="space-y-2 md:hidden">
               {entries.filter((e) => e.source !== 'manual-total').map((e) => (
-                <li key={e.id} className="rounded-xl border border-[#E7EAF3] p-3" data-entry={e.id}>
-                  <div className="flex items-center justify-between gap-2"><b className="tabular-nums">{money(e.amount)}</b><span className="text-sm text-gray-600">{e.date}{e.days > 1 ? ` +${e.days - 1}d` : ''}</span></div>
+                <li key={e.id} className={`rounded-xl border border-[#E7EAF3] p-3 ${e.countsInCost ? '' : 'bg-[#F6F7F9] text-gray-500'}`} data-entry={e.id} data-counts={e.countsInCost ? 'real' : 'test'}>
+                  <div className="flex items-center justify-between gap-2"><b className="tabular-nums">{money(e.amount)}{!e.countsInCost && <TestTag lang={lang} />}</b><span className="text-sm text-gray-600">{e.date}{e.days > 1 ? ` +${e.days - 1}d` : ''}</span></div>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-600"><span className="rounded-full bg-[#F1F4FA] px-2 py-0.5">{tx(...SOURCE[e.source])}</span>{e.platform}{e.note && <span className="w-full">{e.note}</span>}</div>
                   <div className="mt-2 flex gap-2">
+                    <RowCounts pid={pid} target="ad" id={e.id} on={e.countsInCost} onDone={done} />
                     <button type="button" className={`${btnGhost} flex-1`} onClick={() => setDialog({ kind: 'ad', entry: e })}><Pencil size={15} aria-hidden="true" /> {tx('Edit', 'تعديل')}</button>
                     <button type="button" className={`${btnGhost} flex-1 text-red-700`} onClick={() => setDialog({ kind: 'delete', entry: e })}><Trash2 size={15} aria-hidden="true" /> {tx('Delete', 'حذف')}</button>
                   </div>
@@ -484,15 +578,16 @@ export default function ProductCosts() {
             </ul>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-sm">
-                <thead><tr className="border-b border-[#E7EAF3] text-xs text-gray-500"><th className="py-2 text-start">{tx('Date', 'التاريخ')}</th><th className="text-end">{tx('Amount', 'المبلغ')}</th><th className="ps-4 text-start">{tx('Source', 'المصدر')}</th><th className="text-start">{tx('Platform', 'المنصة')}</th><th className="text-start">{tx('Note', 'ملاحظة')}</th><th className="w-28"><span className="sr-only">{tx('Actions', 'إجراءات')}</span></th></tr></thead>
+                <thead><tr className="border-b border-[#E7EAF3] text-xs text-gray-500"><th className="py-2 text-start">{tx('Date', 'التاريخ')}</th><th className="text-end">{tx('Amount', 'المبلغ')}</th><th className="ps-4 text-start">{tx('Source', 'المصدر')}</th><th className="text-start">{tx('Platform', 'المنصة')}</th><th className="text-start">{tx('Note', 'ملاحظة')}</th><th className="text-start">{tx('Counts in cost', 'يُحسب في التكلفة')}</th><th className="w-28"><span className="sr-only">{tx('Actions', 'إجراءات')}</span></th></tr></thead>
                 <tbody className="divide-y divide-[#E7EAF3]">
                   {entries.filter((e) => e.source !== 'manual-total').map((e) => (
-                    <tr key={e.id} data-entry={e.id}>
+                    <tr key={e.id} data-entry={e.id} data-counts={e.countsInCost ? 'real' : 'test'} className={e.countsInCost ? '' : 'bg-[#F6F7F9] text-gray-500'}>
                       <td className="py-2 tabular-nums">{e.date}{e.days > 1 ? <span className="text-xs text-gray-500"> ({e.days} {tx('days', 'أيام')})</span> : ''}</td>
-                      <td className="text-end font-semibold tabular-nums">{money(e.amount)}</td>
+                      <td className="text-end font-semibold tabular-nums">{money(e.amount)}{!e.countsInCost && <TestTag lang={lang} />}</td>
                       <td className="ps-4"><span className="rounded-full bg-[#F1F4FA] px-2 py-0.5 text-xs">{tx(...SOURCE[e.source])}</span></td>
                       <td className="text-gray-600">{e.platform}</td>
                       <td className="max-w-[16rem] truncate text-gray-600" title={e.note}>{e.note}</td>
+                      <td><RowCounts pid={pid} target="ad" id={e.id} on={e.countsInCost} onDone={done} /></td>
                       <td className="text-end">
                         <button type="button" onClick={() => setDialog({ kind: 'ad', entry: e })} aria-label={tx(`Edit entry of ${e.date}`, `تعديل إدخال ${e.date}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-gray-600 hover:bg-[#F1F4FA]"><Pencil size={16} /></button>
                         <button type="button" onClick={() => setDialog({ kind: 'delete', entry: e })} aria-label={tx(`Delete entry of ${e.date}`, `حذف إدخال ${e.date}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
@@ -532,6 +627,9 @@ export default function ProductCosts() {
               <li key={l.id} className="py-2" data-log-row={l.action}>
                 <div className="flex flex-wrap justify-between gap-2"><b>{tx(...(ACTION[l.action] || [l.action, l.action]))}</b><span className="text-xs text-gray-500">{l.by} · {new Date(l.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Qatar' })}</span></div>
                 <LogDetails d={l.details} />
+                {l.action === 'cost.countsInCost' && !l.details?.undone && !l.details?.undo && (
+                  <UndoCounts pid={pid} logId={l.id} onDone={done} />
+                )}
               </li>
             ))}
           </ul>
@@ -542,6 +640,21 @@ export default function ProductCosts() {
         {dialog?.kind === 'purchase' && <PurchaseForm key="p" pid={pid} purchase={purchase} onClose={close} onSaved={done} />}
         {dialog?.kind === 'ad' && <AdForm key="a" pid={pid} entry={dialog.entry} onClose={close} onSaved={done} />}
         {dialog?.kind === 'manual' && <ManualTotalForm key="m" pid={pid} onClose={close} onSaved={done} />}
+        {dialog?.kind === 'addPurchase' && <AddPurchaseForm key="ap" pid={pid} onClose={close} onSaved={done} />}
+        {dialog?.kind === 'deletePurchase' && (
+          <ConfirmDelete key="dp" title={tx('Remove this purchase?', 'حذف هذا الشراء؟')} label={tx('Remove', 'حذف')} onClose={close}
+            text={tx(`${dialog.entry.units} × ${money(dialog.entry.unitCost)} on ${dialog.entry.purchasedOn}. The change log keeps its values. The stock is not changed.`, `${dialog.entry.units} × ${money(dialog.entry.unitCost)} بتاريخ ${dialog.entry.purchasedOn}. يحتفظ سجل التغييرات بقيمه. لا يتغير المخزون.`)}
+            onConfirm={(note) => api(`/adspend/product/${pid}/purchases/${dialog.entry.id}`, { method: 'DELETE', body: note ? { note } : {} }).then(() => done(tx('Purchase removed', 'تم حذف الشراء')))} />
+        )}
+        {dialog?.kind === 'markAll' && (
+          <ConfirmDelete key="ma" tone={dialog.value ? 'ok' : 'bad'} onClose={close}
+            title={dialog.value ? tx('Mark everything as real?', 'تعليم الكل كحقيقي؟') : tx('Mark everything as test only?', 'تعليم الكل كتجريبي فقط؟')}
+            label={dialog.value ? tx('Mark all as real', 'علّم الكل كحقيقي') : tx('Mark all as test', 'علّم الكل كتجريبي')}
+            text={dialog.value
+              ? tx('Every purchase and ad spend entry of this product will count in cost and profit again. Each old value is kept in the change log, with Undo.', 'كل المشتريات وإدخالات الإنفاق الإعلاني لهذا المنتج ستُحسب مجدداً في التكلفة والربح. تُحفظ كل قيمة قديمة في سجل التغييرات مع إمكانية التراجع.')
+              : tx('Every purchase and ad spend entry of this product will stop counting in cost and profit (they stay listed, in grey). Each old value is kept in the change log, with Undo.', 'كل المشتريات وإدخالات الإنفاق الإعلاني لهذا المنتج لن تُحسب في التكلفة والربح (تبقى ظاهرة بالرمادي). تُحفظ كل قيمة قديمة في سجل التغييرات مع إمكانية التراجع.')}
+            onConfirm={(note) => api(`/adspend/product/${pid}/counts-all`, { method: 'POST', body: { countsInCost: dialog.value, ...(note ? { note } : {}) } }).then((x) => done(x.changed ? tx(`${x.changed} record(s) changed`, `تم تغيير ${x.changed} سجل`) : tx('Nothing to change', 'لا شيء لتغييره')))} />
+        )}
         {dialog?.kind === 'delete' && (
           <ConfirmDelete key="d" title={tx('Delete ad spend entry?', 'حذف إدخال الإنفاق؟')} label={tx('Delete', 'حذف')} onClose={close}
             text={tx(`${money(dialog.entry.amount)} on ${dialog.entry.date}. It is kept for 30 days and can be restored from "Deleted entries".`, `${money(dialog.entry.amount)} بتاريخ ${dialog.entry.date}. يُحفظ لمدة 30 يومًا ويمكن استرجاعه من "الإدخالات المحذوفة".`)}
@@ -554,6 +667,17 @@ export default function ProductCosts() {
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+// Round 19: put back the values a "Counts in cost" change replaced (one row or "Mark all")
+function UndoCounts({ pid, logId, onDone }) {
+  const s = useSubmit(() => api(`/adspend/product/${pid}/counts/undo/${logId}`, { method: 'POST' }), () => onDone(tx('Change undone', 'تم التراجع عن التغيير')))
+  return (
+    <span className="mt-1 flex items-center gap-2">
+      <button type="button" disabled={s.busy} onClick={s.run} className={btnGhost} data-undo-counts><Undo2 size={15} aria-hidden="true" /> {tx('Undo', 'تراجع')}</button>
+      {s.error && <span className="text-xs text-red-700" role="alert">{s.error}</span>}
+    </span>
   )
 }
 
@@ -575,6 +699,7 @@ function LogDetails({ d }) {
     <div className="mt-1 space-y-0.5 text-xs text-gray-600">
       {d.type && <div>{d.type === 'base' ? 'Base cost' : 'Ad spend'} {d.from} → {d.to}: {tx('calculated', 'المحسوب')} {money(d.calculated)}, {tx('set', 'المحدد')} {money(d.total)}, {tx('adjustment', 'التعديل')} {money(d.adjustment)}{d.replaced ? ` (${tx('replaced', 'استبدال')} ${money(d.old?.total)})` : ''}</div>}
       {d.reason && <div>{tx('Reason', 'السبب')}: {d.reason}</div>}
+      {Array.isArray(d.changes) && <div data-log-changes>{d.all ? tx('Mark all', 'تعليم الكل') : d.undo ? tx('Undo', 'تراجع') : ''} {tx(`${d.changes.length} record(s)`, `${d.changes.length} سجل`)}{d.undone ? ` · ${tx('undone', 'تم التراجع')}` : ''}</div>}
       {!d.type && keys.map((k) => {
         const a = d.old?.[k], b = d.new?.[k]
         if (d.old && d.new && fmt(a) === fmt(b)) return null

@@ -10,6 +10,9 @@ import { money, fmtDate } from '../../lib/constants'
 import StatusBadge from './StatusBadge'
 import { C, axisProps, activeDot, compact, lastDot } from '../chartStyle'
 import { ChartCard, ChartTip, Kpi } from './ChartKit'
+import ProfitDetails, { ProfitZeroNote } from './ProfitDetails'
+import { PROFIT_TIP } from '../lib/profitText'
+import { useAdminLang } from '../lib/adminLang'
 
 // THE DASHBOARD / ANALYTICS WIDGETS that share the /analytics answer (Round 16: moved out of pages/Dashboard.jsx,
 // unchanged numbers). o = useOverview(r, enabled) (lib/useOverview.js), loaded ONLY when one of these widgets is shown.
@@ -38,7 +41,8 @@ export function MissingCost({ o }) {
   )
 }
 
-export function KpiRow({ o }) {
+export function KpiRow({ o, query = '' }) {
+  const lang = useAdminLang()
   if (o.error) return <div className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{o.error}</div>
   if (!o.ready) return <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="nx-card h-24"><div className="nx-a-skel h-full rounded-lg" /></div>)}</div>
   if (o.empty) return <Empty />
@@ -48,7 +52,8 @@ export function KpiRow({ o }) {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" data-kpis>
         <Kpi hero title="Revenue (delivered)" value={cur.revenue} now={cur.revenue} before={prev.revenue} prevLabel={prevLabel} spark={spark('revenue')} sparkColor={C.revenue} />
         <Kpi title="Profit" value={cur.profit} now={cur.profit} before={prev.profit} prevLabel={prevLabel} negative={cur.profit < 0} spark={spark('profit')} sparkColor={C.profit}
-          note={cur.purchases > 0 ? 'Includes the full cost of stock bought in this period' : ''} />
+          note={cur.purchases > 0 ? 'Includes the full cost of stock bought in this period' : ''} tip={PROFIT_TIP[lang]}
+          extra={<><ProfitZeroNote revenue={cur.revenue} costs={cur.cogs + cur.shipping + cur.ads} /><ProfitDetails query={query} /></>} />
         <Kpi title="Orders placed" value={cur.placed} format={(v) => Math.round(v).toLocaleString('en-US')} now={cur.placed} before={prev.placed} prevLabel={prevLabel} spark={spark('placed')} sparkColor={C.orders} />
         <Kpi title="Margin" value={margin(cur)} format={(v) => `${Math.round(v * 10) / 10}%`} now={margin(cur)} before={cmp ? margin(prev) : undefined} prevLabel={prevLabel} />
       </div>

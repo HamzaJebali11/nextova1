@@ -45,13 +45,15 @@ export function Sparkline({ values = [], color = '#2563EB', label = 'trend' }) {
 // KPI card: value counts up once, sparkline, change versus the previous period. hero: the ONE key number of the page
 // (blue gradient card, white text and sparkline)
 // note: a short line under the title that is also its tooltip (e.g. "Includes the full cost of stock bought in this period")
-export function Kpi({ title, value, format = money, now, before, prevLabel, negative, spark, sparkColor, goodWhenUp = true, hero = false, note = '' }) {
+// tip: the title's tooltip (else the note); extra: shown under the change (Round 19: the Profit card's line and Details)
+export function Kpi({ title, value, format = money, now, before, prevLabel, negative, spark, sparkColor, goodWhenUp = true, hero = false, note = '', tip = '', extra = null }) {
   return (
     <div className={`nx-card${hero ? ' nx-card-hero' : ''}`} data-kpi data-hero={hero || undefined}>
-      <div className="text-xs font-medium text-gray-500" title={note || undefined}>{title}</div>
+      <div className="text-xs font-medium text-gray-500" title={tip || note || undefined} data-kpi-title>{title}</div>
       {note && <div className="text-[11px] leading-snug text-gray-500" data-kpi-note>{note}</div>}
       <div className={`mt-1 text-2xl font-extrabold ${negative ? 'text-red-700' : ''}`}><CountUp value={value} format={format} /></div>
       <Delta now={now} before={before} prevLabel={prevLabel} goodWhenUp={goodWhenUp} format={format} />
+      {extra}
       {spark && <Sparkline values={spark} color={hero ? '#FFFFFF' : sparkColor} label={title} />}
     </div>
   )

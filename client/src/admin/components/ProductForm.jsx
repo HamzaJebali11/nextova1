@@ -38,6 +38,7 @@ const blank = {
   costPrice: '',
   unitsPurchased: '',
   batchPurchasedOn: '', // Part 1c (optional): only picks the dates of "Since last restock" in product views
+  purchaseCountsInCost: true, // Round 19: "Real purchase" (true) or "Test only" (false)
     defaultQty: 1,
   stock: 0,
   lowStockAlert: 5,
@@ -107,6 +108,8 @@ function toForm(p) {
     costPrice: p.costPrice ?? '',
     unitsPurchased: p.unitsPurchasedIsDefault === false ? p.unitsPurchased : '',
     batchPurchasedOn: p.batchPurchasedOn || '',
+    purchaseCountsInCost: p.purchaseCountsInCost !== false, // no field = real
+    purchaseCountsInCost0: p.purchaseCountsInCost !== false, // as loaded: sent only when changed here
     hadBatchDate: !!p.batchPurchasedOn,
         defaultQty: p.defaultQty || 1,
     stock: p.stock ?? 0,
@@ -314,6 +317,8 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
       unitsPurchased: Number(f.unitsPurchased) > 0 ? Math.round(Number(f.unitsPurchased)) : null,
       // sent only when set (or to clear one that was set): products without a date are saved exactly as before
       ...(f.batchPurchasedOn || f.hadBatchDate ? { batchPurchasedOn: f.batchPurchasedOn || '' } : {}),
+      // only when changed in this form (a form opened earlier never undoes a switch made on Product costs meanwhile)
+      ...(f.purchaseCountsInCost0 === undefined ? (f.purchaseCountsInCost === false ? { purchaseCountsInCost: false } : {}) : f.purchaseCountsInCost !== f.purchaseCountsInCost0 ? { purchaseCountsInCost: f.purchaseCountsInCost !== false } : {}),
             defaultQty: (f.bundleOnly ? f.bundleRows : f.packs).some((x) => Number(x.qty) === Number(f.defaultQty)) ? Number(f.defaultQty) : 1,
       stock: variants.length ? variants.reduce((sum, v) => sum + v.stock, 0) : Number(f.stock) || 0,
       lowStockAlert: Number(f.lowStockAlert) || 0,

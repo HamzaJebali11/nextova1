@@ -108,8 +108,10 @@ async function byProduct(from, today, all = false) {
 }
 
 router.post('/', asyncHandler(async (req, res) => {
-  const { startDate, days = 7, amount, platform, note, product } = req.body
+  const { startDate, days = 7, amount, platform, note, product, countsInCost } = req.body
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(startDate))) throw httpError(400, 'Choose a start date')
+  // Round 19: "Real ad spend" (default: no field) or "Test only" (false)
+  if (countsInCost !== undefined && typeof countsInCost !== 'boolean') throw httpError(400, 'countsInCost must be true or false')
   const amt = Number(amount)
   const d = Math.round(Number(days))
   if (!Number.isFinite(amt) || amt < 0) throw httpError(400, 'Enter a valid amount')
@@ -119,9 +121,10 @@ router.post('/', asyncHandler(async (req, res) => {
   const doc = await AdSpend.create({
     startDate: new Date(`${startDate}T00:00:00+03:00`), // Qatar midnight
     days: d, amount: amt, platform, note, product: product || undefined,
+    ...(countsInCost === false ? { countsInCost: false } : {}),
   })
   // Round 16: every ad spend change is logged (who, when, the values)
-  await AuditLog.create({ action: 'adspend.create', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120), product: doc.product, details: { new: { date: startDate, days: d, amount: amt, platform: doc.platform } } })
+  await AuditLog.create({ action: 'adspend.create', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120), product: doc.product, details: { new: { date: startDate, days: d, amount: amt, platform: doc.platform, countsInCost: countsInCost !== false } } })
   clearChartsCache()
   res.status(201).json(doc)
 }))
@@ -129,8 +132,9 @@ router.post('/', asyncHandler(async (req, res) => {
 // edit an entry (the real cost per unit follows automatically: it is calculated on every request)
 router.put('/:id', asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw httpError(400, 'Invalid entry')
-  const { startDate, days, amount, platform, note, product } = req.body
+  const { startDate, days, amount, platform, note, product, countsInCost } = req.body
   const update = {}
+  if (countsInCost !== undefined && typeof countsInCost !== 'boolean') throw httpError(400, 'countsInCost must be true or false')
   if (startDate !== undefined) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(startDate))) throw httpError(400, 'Choose a start date')
     update.startDate = new Date(`${startDate}T00:00:00+03:00`)
@@ -148,6 +152,8 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (platform !== undefined) update.platform = String(platform).slice(0, 40)
   if (note !== undefined) update.note = String(note).slice(0, 200)
   const unset = {}
+  if (countsInCost === false) update.countsInCost = false
+  if (countsInCost === true) unset.countsInCost = 1 // real again: exactly as an entry without the flag
   if (product !== undefined) {
     if (product && !mongoose.isValidObjectId(product)) throw httpError(400, 'Invalid product')
     if (product) update.product = product
@@ -160,7 +166,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
     { returnDocument: 'after', runValidators: true },
   ).populate('product', 'name')
   if (!doc) return res.status(404).json({ message: 'Entry not found' })
-  const pick = (a) => ({ date: a.startDate, days: a.days, amount: a.amount, platform: a.platform || '', note: a.note || '', product: a.product?._id || a.product || null })
+  const pick = (a) => ({ date: a.startDate, days: a.days, amount: a.amount, platform: a.platform || '', note: a.note || '', product: a.product?._id || a.product || null, countsInCost: a.countsInCost !== false })
   await AuditLog.create({ action: 'adspend.edit', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120), product: doc.product?._id || doc.product, details: { entry: req.params.id, old: before ? pick(before) : null, new: pick(doc) } })
   clearChartsCache()
   res.json(doc)

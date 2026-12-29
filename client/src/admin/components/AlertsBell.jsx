@@ -55,14 +55,16 @@ export default function AlertsBell({ className = '' }) {
   return (
     <div ref={wrap} className={`relative ${className}`}>
       <button type="button" onClick={toggle} aria-expanded={open} aria-label={`Alerts${d.unseen ? `: ${d.unseen} new` : ''}`} data-alerts-bell
-        className="relative grid h-10 w-10 place-items-center rounded-lg text-gray-600 hover:bg-gray-100">
-        <span key={ring} className={ring ? 'nx-a-ring' : 'inline-flex'} aria-hidden="true"><Bell size={18} /></span>
-        {d.unseen > 0 && <span key={d.unseen} className="nx-a-pulse absolute end-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{d.unseen}</span>}
+        data-bell-face
+        className="relative grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border border-[#E7EAF3] bg-white text-gray-600 shadow-[0_1px_2px_rgba(16,24,40,0.05)] outline-none before:absolute before:-inset-[4px] before:rounded-full before:content-[''] hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2">
+        <span key={ring} className={ring ? 'nx-a-ring' : 'inline-flex'} aria-hidden="true"><Bell size={17} /></span>
+        {/* Round 19: on the circle's edge, never cut off; more than 99: "99+" */}
+        {d.unseen > 0 && <span key={d.unseen} className="nx-a-pulse pointer-events-none absolute -end-1.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white" dir="ltr" data-bell-badge>{d.unseen > 99 ? '99+' : d.unseen}</span>}
       </button>
       <AnimatePresence>
         {open && (
           <motion.div role="dialog" aria-label="Alerts" data-alerts-list
-            className="nx-pop absolute start-0 top-full z-50 mt-1 w-80 max-w-[calc(100vw-1.5rem)] p-2"
+            className="nx-pop z-[var(--z-dropdown)] p-2 max-lg:fixed max-lg:inset-x-3 max-lg:top-14 lg:absolute lg:start-0 lg:top-full lg:mt-1 lg:w-80"
             initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: DUR.press, ease: EASE }}>
             {d.items.length === 0 && <p className="p-3 text-sm text-gray-500">No alerts.</p>}
             <ul className="max-h-80 divide-y overflow-y-auto">

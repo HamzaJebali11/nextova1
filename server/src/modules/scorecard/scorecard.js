@@ -79,6 +79,7 @@ async function compute(from, to, all) {
     const visitors = visitsOf.get(p.slug) || 0
     const m = {
       noPurchase,
+      onlyTest: !!b.onlyTest, // Round 19: only test-only purchases recorded
       price: m2(currentPiecePrice(p)),
       avgPrice: Number(t.avgPrice) || 0,
       unitCost: units > 0 ? (Number(b.baseCostTotal) || 0) / units : 0,

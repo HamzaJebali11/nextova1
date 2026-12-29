@@ -8,6 +8,9 @@ import { useDateRange } from '../useDateRange'
 import ConversionCard from '../components/ConversionCard'
 import { rateLabel } from '../conversion'
 import { useFirstDraw } from '../lib/motion'
+import ProfitDetails, { ProfitZeroNote } from '../components/ProfitDetails'
+import { PROFIT_TIP } from '../lib/profitText'
+import { useAdminLang } from '../lib/adminLang'
 
 // Part 1: the shared date range. Everything on this page is by ORDER date (orders placed in the range and what happened
 // to them, a cohort view); visitors by visit day. "Running out soon" is always right now.
@@ -17,13 +20,14 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const rate = (v) => (v === null || v === undefined ? '–' : `${v}%`)
 
 // cmp (Compare on): [now, before, goodWhenUp = true, format]
-function Card({ title, value, hint, cmp }) {
+function Card({ title, value, hint, cmp, tip = '', extra = null }) {
   return (
     <div className="nx-card">
       <div className="text-2xl font-extrabold">{value}</div>
-      <div className="text-sm font-medium">{title}</div>
+      <div className="text-sm font-medium" title={tip || undefined} data-kpi-title>{title}</div>
       {cmp && <Delta now={cmp[0]} before={cmp[1] ?? null} goodWhenUp={cmp[2] !== false} format={cmp[3] || ((v) => v)} prevLabel="the compared period" />}
       {hint && <div className="mt-1 text-xs text-gray-500">{hint}</div>}
+      {extra}
     </div>
   )
 }
@@ -94,6 +98,7 @@ function Table({ title, rows, overall }) {
 
 export default function Business() {
   const r = useDateRange('business', { defaultPreset: 'last30' })
+  const lang = useAdminLang()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
@@ -108,7 +113,7 @@ export default function Business() {
   const ready = data && data.forQuery === r.query
   const P = ready && data.previous ? data.previous.pipeline : null
   const c = (now, k, up = true, fmt) => (P ? [now, P[k], up, fmt] : null)
-  const empty = ready && !data.pipeline.placed && !data.funnel.visitors
+  const empty = ready && !data.pipeline.placed && !data.funnel.visitors && !data.pipeline.profitCosts // a cost alone is shown
   const f = ready ? data.funnel : null
   const p = ready ? data.pipeline : null
   const pctOf = (n) => (f && f.visitors ? Math.round((n / f.visitors) * 1000) / 10 : null)
@@ -161,7 +166,8 @@ export default function Business() {
             <Card title="Orders placed" value={p.placed} hint="All sources" cmp={c(p.placed, 'placed')} />
             <Card title="Delivered" value={p.delivered} hint={money(p.revenue)} cmp={c(p.delivered, 'delivered')} />
             <Card title="Profit" value={money(p.profit)} cmp={c(p.profit, 'profit', true, money)}
-              hint="As Reports, same days: delivered revenue − base cost of stock bought in the period (whole batch) − delivery costs − ad spend." />
+              hint="As Reports, same days: delivered revenue − base cost of stock bought in the period (whole batch) − delivery costs − ad spend." tip={PROFIT_TIP[lang]}
+              extra={<><ProfitZeroNote revenue={p.profitRevenue} costs={p.profitCosts} /><ProfitDetails query={data.forQuery} /></>} />
             <Card title="Returned or cancelled" value={p.returned + p.cancelled} hint={`${rate(p.failRate)} of finished orders`} cmp={P ? [p.returned + p.cancelled, P.returned + P.cancelled, false] : null} />
             <Card title="Still open" value={p.open} hint="New, confirmed, on the way" />
             <Card title="Delivery rate" value={rate(p.deliveryRate)} hint="Delivered out of all finished orders" cmp={c(p.deliveryRate, 'deliveryRate', true, (v) => `${v} pts`)} />

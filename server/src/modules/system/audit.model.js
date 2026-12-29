@@ -6,7 +6,9 @@ import mongoose from 'mongoose'
 const auditSchema = new mongoose.Schema({
   action: { type: String, required: true, enum: ['product.deleted', 'product.archived', 'product.retested', 'adspend.weekly',
     // Round 16 (Ads and costs > product): every cost edit with the old and new values in details
-    'cost.purchase', 'adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'adspend.manualTotal'] },
+    'cost.purchase', 'adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'adspend.manualTotal',
+    // Round 19: purchases added / removed, and the "counts in cost" switch (one row or "Mark all"), old and new values
+    'cost.purchaseAdd', 'cost.purchaseDelete', 'cost.countsInCost'] },
   by: { type: String, maxlength: 120 },   // the admin who pressed "Not winning" (name or e-mail), or "cleanup"
   confirmedBy: { type: String, maxlength: 120 },
   product: { type: mongoose.Schema.Types.ObjectId, index: true },

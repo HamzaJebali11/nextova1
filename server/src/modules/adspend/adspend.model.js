@@ -25,6 +25,9 @@ const adSpendSchema = new mongoose.Schema({
   by: { type: String, maxlength: 120 },
   calculated: Number, // the calculated total when it was set
   total: Number,      // the total you set
+  // Round 19: "Real ad spend" / "Test only" (no money spent). No default: an entry without the field is REAL, so older
+  // entries keep counting exactly as before (utils/realCost.js REAL_ADS). Test entries are listed, never summed as cost.
+  countsInCost: Boolean,
 }, { timestamps: true })
 adSpendSchema.index({ source: 1, week: 1, product: 1 }, { partialFilterExpression: { source: 'weekly' } })
 
