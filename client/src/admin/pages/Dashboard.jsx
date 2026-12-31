@@ -17,7 +17,7 @@ import { useOverview } from '../lib/useOverview'
 import { Widget, WidgetGrid } from '../components/DashboardWidgets'
 import { testsChanged } from '../lib/testWeek'
 import { T } from '../lib/motion'
-import { WIDGETS, checkGoalSet, loadWidgetPrefs, useWidgets, widgetOf } from '../lib/widgets'
+import { WIDGETS, loadWidgetPrefs, useWidgets, widgetOf } from '../lib/widgets'
 import { useAdminLang } from '../lib/adminLang'
 
 // one chart style for the admin: chartStyle.js + components/ChartKit.jsx
@@ -76,8 +76,6 @@ export default function Dashboard() {
   const w = useWidgets()
   const [customize, setCustomize] = useState(false)
   useEffect(() => { loadWidgetPrefs() }, [])
-  const goalOff = w.overrides.goal === false
-  useEffect(() => { if (goalOff && w.goalSet === null) checkGoalSet() }, [goalOff, w.goalSet])
   const shown = WIDGETS.map((x) => x.id).filter((id) => w.isOn(id))
   // no copy of the choice on this device yet: the widgets wait for the server's answer (a switched-off one never loads)
   const rest = w.local || w.loaded ? shown.filter((id) => !TOP.has(id)) : []
@@ -99,7 +97,7 @@ export default function Dashboard() {
       <WeeklyTestsCard onAddNew={() => setAdding(true)} />
       {/* what needs you today (Task 6a): visible without scrolling */}
       <TodayPanel />
-      {/* monthly and yearly goal (Part 2); it can be hidden only when no goal is set */}
+      {/* the yearly profit goal (Round 20): on by default, Customize dashboard can switch it off */}
       <AnimatePresence initial={false}>
         {w.isOn('goal') && (
           <motion.div key="goal" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6, transition: T.content }} transition={T.panel} data-widget="goal">

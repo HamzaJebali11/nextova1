@@ -4,7 +4,7 @@ import ConversionCard from './ConversionCard'
 import ChartsPanel from './ChartsPanel'
 import BatchSection from './BatchSection'
 import BreakEvenWidget from './BreakEvenWidget'
-import GoalCard from './GoalCard'
+import YearGoalCard from './YearGoalCard'
 import NextActionsWidget from './NextActionsWidget'
 import {
   FixedPeriods, HowProfit, KpiRow, LowStock, OrdersChart, ProductProfit, RecentOrders, RevenueChart, RevenueSplit,
@@ -17,7 +17,7 @@ const HALF = new Set(['revenueChart', 'ordersChart', 'productProfit', 'revenueSp
 
 export function Widget({ id, ctx: { r, o } }) {
   switch (id) {
-    case 'goal': return <GoalCard />
+    case 'goal': return <YearGoalCard />
     case 'bestSeller': return <BestSellerCard range={r} />
     case 'conversion': return <ConversionCard r={r} />
     case 'kpis': return <KpiRow o={o} query={o.data?.forQuery || r.query} /> // the range of the number shown

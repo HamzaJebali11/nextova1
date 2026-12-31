@@ -5,7 +5,7 @@ import { Lock, Pin, PinOff, RotateCcw, X } from 'lucide-react'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useMedia } from '../../lib/useMedia'
 import { T } from '../lib/motion'
-import { WIDGETS, checkGoalSet, resetWidgets, setWidget, useWidgets } from '../lib/widgets'
+import { WIDGETS, resetWidgets, setWidget, useWidgets } from '../lib/widgets'
 import { useAdminLang } from '../lib/adminLang'
 
 // CUSTOMIZE DASHBOARD (Round 16): every widget with an on / off switch, its name and a short description. Changes
@@ -37,7 +37,6 @@ export default function CustomizeDashboard({ open, onClose }) {
   useDialogFocus(panel, open)
   useEffect(() => {
     if (!open) return undefined
-    if (w.goalSet === null) checkGoalSet()
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
     const html = document.documentElement
     const before = html.style.overflow
@@ -74,8 +73,8 @@ export default function CustomizeDashboard({ open, onClose }) {
                       <span className="flex items-center gap-1.5 text-sm font-semibold text-ink">
                         {x[lang] || x.en}
                         {!can && (
-                          <span title={x.locked === 'goal' ? t.goalLocked : t.locked} className="inline-flex text-gray-400" data-widget-lock>
-                            <Lock size={13} aria-hidden="true" /><span className="sr-only">{x.locked === 'goal' ? t.goalLocked : t.locked}</span>
+                          <span title={t.locked} className="inline-flex text-gray-400" data-widget-lock>
+                            <Lock size={13} aria-hidden="true" /><span className="sr-only">{t.locked}</span>
                           </span>
                         )}
                       </span>

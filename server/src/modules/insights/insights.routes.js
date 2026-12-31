@@ -82,7 +82,7 @@ router.get('/conversion', asyncHandler(async (req, res) => {
 router.get('/alerts', asyncHandler(async (req, res) => {
   // Round 19: the badge counts every unseen alert (the list shows the last 30); the bell shows "99+" above 99
   const [list, unseen] = await Promise.all([InsightAlert.find().sort({ createdAt: -1 }).limit(30).lean(), InsightAlert.countDocuments({ seen: false })])
-  res.json({ unseen, items: list.map((a) => ({ id: a._id, kind: a.kind, text: a.text, link: a.link, seen: a.seen, at: a.createdAt })) })
+  res.json({ unseen, items: list.map((a) => ({ id: a._id, kind: a.kind, text: a.text, ...(a.ar ? { ar: a.ar } : {}), link: a.link, seen: a.seen, at: a.createdAt })) })
 }))
 router.patch('/alerts/seen', asyncHandler(async (req, res) => {
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).filter((x) => mongoose.isValidObjectId(x)).slice(0, 100)

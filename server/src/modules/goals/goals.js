@@ -13,6 +13,7 @@
 // left INCLUDING today (this month). Forecast = the first day (month) where the full-days total plus the average
 // per day reaches the goal.
 import Goal from './goal.model.js'
+import { checkYearly } from './yearly.js'
 import InsightAlert from '../insights/insightAlert.model.js'
 import PushSubscription from '../push/push.model.js'
 import { pushState, deliver, dryRun } from '../push/push.service.js'
@@ -223,7 +224,8 @@ export function goalCheckSoon(delay = Number(process.env.GOAL_CHECK_DELAY_MS) ||
   if (timer) return
   timer = setTimeout(() => {
     timer = null
-    running = running.then(() => checkGoals()).catch((e) => console.warn(`[goals] check failed: ${String(e?.message || e).slice(0, 120)}`))
+    // the older monthly / yearly goals (kept as they were) and the yearly profit goal (Round 20)
+    running = running.then(() => checkGoals()).then(() => checkYearly()).catch((e) => console.warn(`[goals] check failed: ${String(e?.message || e).slice(0, 120)}`))
   }, delay)
   timer.unref?.()
 }

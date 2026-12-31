@@ -16,6 +16,7 @@ import NotificationsCard from '../components/NotificationsCard'
 import OrderSoundCard from '../components/OrderSoundCard'
 import MotionCard from '../components/MotionCard'
 import ScorecardRulesCard from '../components/ScorecardRulesCard'
+import YearGoalSettings from '../components/YearGoalSettings'
 import DeliveryAreasCard from '../components/DeliveryAreasCard'
 
 const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
@@ -417,6 +418,8 @@ export default function Settings() {
         {/* Part 4 / 5: per device (not part of "Save settings"): push on this phone + the new order sound */}
         <NotificationsCard />
         <OrderSoundCard />
+        {/* Round 20: the yearly profit goal (its own Save button; /admin/settings#goals) */}
+        <YearGoalSettings />
         <MotionCard />
         <ScorecardRulesCard />
 

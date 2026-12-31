@@ -2,7 +2,7 @@
 import {
   LayoutDashboard, Activity, ShoppingBag, Plus, Truck, PhoneCall, Bell, Package, Tags, Star, Megaphone, Eye, FileText,
   Settings as SettingsIcon, Radar, Calculator, CalendarClock, Users, FileBarChart, HeartPulse, Gauge, Lightbulb,
-  ClipboardList, Boxes, Wallet, Store, Trophy, BarChart3, ClipboardCheck,
+  ClipboardList, Boxes, Wallet, Store, Trophy, BarChart3, ClipboardCheck, Target,
 } from 'lucide-react'
 
 // The admin menu in collapsible groups. Every page keeps its own URL. An item can also match a query
@@ -39,6 +39,8 @@ export const GROUPS = [
     { to: '/admin/ads', label: 'Ads & costs', icon: Megaphone },
     { to: '/admin/planner', label: 'Planner', icon: Calculator },
     { to: '/admin/reports', label: 'Reports', icon: FileBarChart },
+    // Round 20: the yearly profit goal in detail (also opened from the Dashboard card and Settings > Goals)
+    { to: '/admin/goal', label: 'Yearly goal', ar: 'الهدف السنوي', icon: Target },
     { to: '/admin/events', label: 'Sales events', icon: CalendarClock },
     { to: '/admin/pixel', label: 'Meta Pixel', icon: Radar },
   ] },

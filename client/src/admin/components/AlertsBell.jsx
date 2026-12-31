@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/constants'
 import { DUR, EASE } from '../lib/motion'
 import { announceGoal } from '../lib/orderSound'
+import { useAdminLang } from '../lib/adminLang'
 
 // a goal alert (50 / 80 / 100 %) of the last 6 hours, not looked at yet: the sound plays once (lib/orderSound.js)
 const GOAL_SOUND_WINDOW = 6 * 3600 * 1000
@@ -14,6 +15,7 @@ const freshGoals = (items) => items.filter((a) => a.kind === 'goal' && !a.seen &
 // The admin alerts (Task 6c): failed-delivery rate, ads without orders, low stock / sold out.
 // Each situation appears once (server side). Opening the list marks them as seen.
 export default function AlertsBell({ className = '' }) {
+  const lang = useAdminLang() // Round 20: a goal alert with an Arabic text shows it in the Arabic view
   const [d, setD] = useState({ unseen: 0, items: [] })
   const [open, setOpen] = useState(false)
   const [ring, setRing] = useState(0) // a short ring on a new order (reduced motion: none)
@@ -72,7 +74,7 @@ export default function AlertsBell({ className = '' }) {
                 <li key={a.id}>
                   <Link to={a.link || '/admin/insights'} onClick={() => setOpen(false)} className="block rounded-lg p-2 text-sm hover:bg-gray-50">
                     <div className={a.kind === 'failrate' || a.kind === 'stock' ? 'font-medium text-red-700' : a.kind === 'goal' ? 'flex items-start gap-1.5 font-medium text-[#047857]' : 'font-medium'} data-alert-kind={a.kind}>
-                      {a.kind === 'goal' && <CircleCheck size={16} className="mt-0.5 shrink-0 text-[#10B981]" aria-hidden="true" />}{a.text}
+                      {a.kind === 'goal' && <CircleCheck size={16} className="mt-0.5 shrink-0 text-[#10B981]" aria-hidden="true" />}{lang === 'ar' && a.ar ? a.ar : a.text}
                     </div>
                     <div className="text-[11px] text-gray-500">{fmtDate(a.at)}</div>
                   </Link>

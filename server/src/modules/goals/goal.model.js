@@ -15,7 +15,9 @@ const flagSchema = new mongoose.Schema({
 
 const goalSchema = new mongoose.Schema({
   _id: { type: String }, // 'month:YYYY-MM' | 'year:YYYY'
-  period: { type: String, enum: ['month', 'year'], required: true },
+  // 'yearly' (Round 20): the yearly PROFIT goal of the Dashboard card (id 'yearly:YYYY'), divided into 12 equal monthly
+  // targets. The older 'month' / 'year' goals are kept as they are (never rewritten or deleted).
+  period: { type: String, enum: ['month', 'year', 'yearly'], required: true },
   key: { type: String, required: true }, // 'YYYY-MM' | 'YYYY'
   metric: { type: String, enum: ['revenue', 'profit'], required: true },
   amount: { type: Number, required: true, min: 1, max: 10000000 },
@@ -31,6 +33,12 @@ const goalSchema = new mongoose.Schema({
     t80: flagSchema,
     t100: flagSchema,
   },
+  // yearly only: a month within this margin (QAR) of its target is "on target"; monthFlags: the "month target
+  // reached" alert of each month ('01'..'12'), claimed atomically like the flags above; from: the older 'year:YYYY'
+  // goal its first amount was taken from (that document is left untouched)
+  margin: { type: Number, min: 0, max: 1000 },
+  monthFlags: { type: mongoose.Schema.Types.Mixed },
+  from: String,
   updatedBy: String,
 }, { timestamps: true, versionKey: false, autoIndex: false })
 

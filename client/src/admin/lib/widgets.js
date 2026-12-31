@@ -4,7 +4,8 @@ import { api } from '../../lib/api'
 // DASHBOARD WIDGETS (Round 16): the ONE list of every Dashboard / Analytics widget, in the Dashboard's default order,
 // and the admin's choice of which ones the Dashboard shows.
 //  - on: shown on the Dashboard by default. Everything is always on the Analytics page.
-//  - locked: always on the Dashboard (a lock icon says why). The Goal card can be switched off only when no goal is set.
+//  - locked: always on the Dashboard (a lock icon says why). Round 20: the yearly goal card is an ordinary widget (on
+//    by default, can be switched off); the older "off only when no goal is set" rule is gone.
 //  - section: the Analytics section it is listed under.
 //  - data: what it loads. A widget that is switched off is not rendered, so it does not load anything.
 // The choice is saved on the server for this admin (GET / PUT /auth/prefs), so it follows the account from phone to
@@ -23,7 +24,7 @@ export const WIDGETS = [
   { id: 'greeting', locked: true, on: true, section: null, en: 'Greeting', ar: 'الترحيب', desc: { en: 'Good morning and the date.', ar: 'التحية والتاريخ.' } },
   { id: 'routine', locked: true, on: true, section: null, en: 'Weekly routine', ar: 'الروتين الأسبوعي', desc: { en: 'Test products and ad spend of the week.', ar: 'منتجات الاختبار والإنفاق الإعلاني للأسبوع.' } },
   { id: 'today', locked: true, on: true, section: null, en: 'Today', ar: 'اليوم', desc: { en: 'To confirm, to ship, unfinished, overdue.', ar: 'للتأكيد، للشحن، غير مكتمل، متأخر.' } },
-  { id: 'goal', locked: 'goal', on: true, section: 'overview', en: 'Goal', ar: 'الهدف', desc: { en: 'Monthly and yearly goal.', ar: 'الهدف الشهري والسنوي.' } },
+  { id: 'goal', on: true, section: 'overview', en: 'Yearly goal', ar: 'الهدف السنوي', desc: { en: 'Yearly profit goal, 12 equal monthly targets.', ar: 'هدف الربح السنوي، 12 هدفاً شهرياً متساوياً.' } },
   { id: 'bestSeller', on: true, section: 'sales', en: 'Best seller', ar: 'الأكثر مبيعاً', desc: { en: 'The product that sold the most.', ar: 'المنتج الأكثر مبيعاً.' } },
   { id: 'conversion', on: true, section: 'sales', en: 'Conversion rate', ar: 'معدل التحويل', desc: { en: 'Delivered orders per visitor.', ar: 'الطلبات المسلّمة لكل زائر.' } },
   { id: 'kpis', on: true, section: 'overview', data: 'analytics', en: 'Revenue, profit, orders, margin', ar: 'الإيرادات والربح والطلبات والهامش', desc: { en: 'The four totals of the range, with the comparison.', ar: 'أربعة مجاميع للفترة مع المقارنة.' } },
@@ -50,7 +51,7 @@ const read = () => { try { const v = JSON.parse(localStorage.getItem(LS) || 'nul
 // local: this device has a copy of the choice. Without one (first visit here) the widgets that load data wait for the
 // server's answer, so a widget the admin switched off never loads anything, not even for a moment.
 const first = read()
-let state = { overrides: clean(first || {}), local: first !== null, loaded: false, saving: false, error: '', goalSet: null }
+let state = { overrides: clean(first || {}), local: first !== null, loaded: false, saving: false, error: '' }
 const subs = new Set()
 const emit = () => { for (const f of subs) f() }
 const subscribe = (f) => { subs.add(f); return () => subs.delete(f) }
@@ -60,7 +61,6 @@ function clean(o) {
   for (const [k, v] of Object.entries(o || {})) {
     const w = BY_ID.get(k)
     if (w && !w.locked && typeof v === 'boolean' && v !== w.on) out[k] = v
-    else if (w && w.locked === 'goal' && v === false) out[k] = false // the Goal card: off only when no goal is set (checked when shown)
   }
   return out
 }
@@ -102,16 +102,13 @@ export function isOn(id, s = state) {
   const w = BY_ID.get(id)
   if (!w) return false
   if (w.locked === true) return true
-  // the Goal card: hidden only when it was switched off AND no goal is set (a goal set later shows it again)
-  if (w.locked === 'goal') return s.overrides.goal === false ? s.goalSet === true : true
   return id in s.overrides ? s.overrides[id] : w.on
 }
-// can the admin switch it off? (locked ones never; the Goal card only while no goal is set)
-export function canToggle(id, s = state) {
+// can the admin switch it off? (locked ones never)
+export function canToggle(id) {
   const w = BY_ID.get(id)
   if (!w) return false
   if (w.locked === true) return false
-  if (w.locked === 'goal') return s.goalSet === false
   return true
 }
 export function setWidget(id, on) {
@@ -123,19 +120,12 @@ export function setWidget(id, on) {
   apply(o)
 }
 export function resetWidgets() { apply({}) }
-// the Goal card says whether a goal is set (month or year); when the card is hidden, the Dashboard asks once
-let goalAsk = null
-export function checkGoalSet() {
-  goalAsk ||= api('/goals').then((x) => setGoalSet(!!(x?.month?.goal || x?.year?.goal))).catch(() => { goalAsk = null })
-  return goalAsk
-}
-export function setGoalSet(v) { if (state.goalSet !== v) set({ goalSet: v }) }
 
 export function useWidgets() {
   const s = useSyncExternalStore(subscribe, snapshot, snapshot)
   return {
     ...s,
     isOn: (id) => isOn(id, s),
-    canToggle: (id) => canToggle(id, s),
+    canToggle: (id) => canToggle(id),
   }
 }

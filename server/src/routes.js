@@ -28,6 +28,7 @@ import { clearChartsCache } from './modules/analytics/charts.js'
 import systemRoutes from './modules/system/system.routes.js'
 import pushRoutes from './modules/push/push.routes.js'
 import goalRoutes from './modules/goals/goals.routes.js'
+import yearGoalRoutes from './modules/goals/yearly.routes.js'
 import testProductRoutes from './modules/testproducts/testProducts.routes.js'
 import areaRoutes from './modules/areas/areas.routes.js'
 import scorecardRoutes from './modules/scorecard/scorecard.routes.js'
@@ -75,5 +76,6 @@ router.use('/test-products', testProductRoutes) // admin: weekly test products c
 router.use('/push', pushRoutes)           // admin: web push on the admin's phone (subscribe, test, store switch)
 router.use('/scorecard', scorecardRoutes) // admin: Product scorecard (advice only, GET only)
 router.use('/goals', goalRoutes)          // admin: Dashboard monthly / yearly goal (and its alerts)
+router.use('/goal', yearGoalRoutes)        // admin: the yearly profit goal (12 equal monthly targets), Round 20
 
 export default router
