@@ -82,13 +82,13 @@ export default function PiecesByVariant({ range, product = '', compact = false, 
                   className="min-h-10 w-full rounded-lg border ps-8 pe-2 text-sm" data-pieces-search />
               </label>
               <label className="block"><span className="sr-only">Product</span>
-                <select value={pick} onChange={(e) => setPick(e.target.value)} className="min-h-10 w-full rounded-lg border bg-white px-2 text-sm" data-pieces-product>
+                <select value={pick} onChange={(e) => setPick(e.target.value)} className="min-h-10 w-full rounded-lg border bg-a-card px-2 text-sm" data-pieces-product>
                   <option value="">All products</option>
                   {d.products.map((p) => <option key={p.id} value={p.id}>{p.name?.en}</option>)}
                 </select>
               </label>
               <label className="flex items-center gap-1.5 text-sm"><span className="whitespace-nowrap text-gray-600">Sort by</span>
-                <select value={sort} onChange={(e) => setSort(e.target.value)} className="min-h-10 rounded-lg border bg-white px-2 text-sm" data-pieces-sort>
+                <select value={sort} onChange={(e) => setSort(e.target.value)} className="min-h-10 rounded-lg border bg-a-card px-2 text-sm" data-pieces-sort>
                   {SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select>
               </label>
@@ -155,7 +155,7 @@ function ProductGroup({ p, cmp, compact }) {
         {total > 0 && (
           <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-gray-100" role="img" aria-label={`Share of delivered pieces: ${summary}`} data-pieces-bar>
             {p.variants.filter((v) => v.delivered > 0).map((v, i) => (
-              <div key={v.name} className={`${SHADES[Math.min(i, SHADES.length - 1)]} h-2 border-e border-white last:border-e-0`} style={{ width: `${(v.delivered / total) * 100}%` }} title={`${v.name}: ${Math.round((v.delivered / total) * 100)}%`} />
+              <div key={v.name} className={`${SHADES[Math.min(i, SHADES.length - 1)]} h-2 border-e border-a-card last:border-e-0`} style={{ width: `${(v.delivered / total) * 100}%` }} title={`${v.name}: ${Math.round((v.delivered / total) * 100)}%`} />
             ))}
           </div>
         )}

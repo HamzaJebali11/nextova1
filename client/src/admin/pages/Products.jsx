@@ -25,7 +25,7 @@ function QuickNumber({ value, onSave, disabled, label }) {
         else e.target.value = value
       }}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-      className="w-20 rounded-lg border bg-white px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-gray-900 disabled:bg-gray-100"
+      className="w-20 rounded-lg border bg-a-card px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-gray-900 disabled:bg-gray-100"
     />
   )
 }
@@ -101,7 +101,7 @@ export default function Products() {
     }
   }
 
-  const box = 'min-h-10 rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
+  const box = 'min-h-10 rounded-lg border bg-a-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
   return (
     <div>
@@ -178,7 +178,7 @@ export default function Products() {
                           {p.category?.name?.en || 'No category'}
                           {hasVariants && ` · ${p.variants.length} variants`}
                           {p.isFeatured && ' · Featured'}
-                          {p.isTest && <span className="ms-1 rounded-full border border-[#2563EB] px-1.5 py-px text-[10px] font-semibold text-[#2563EB]" data-test-chip>Test{p.testResult === 'win' ? ': winner' : ''}</span>}
+                          {p.isTest && <span className="ms-1 rounded-full border border-a-blue px-1.5 py-px text-[10px] font-semibold text-a-blue" data-test-chip>Test{p.testResult === 'win' ? ': winner' : ''}</span>}
                         </div>
                       </div>
                     </div>
@@ -241,9 +241,9 @@ export default function Products() {
       <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
         <span>{data.total} product(s)</span>
         <div className="flex items-center gap-2">
-          <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-lg border bg-white px-3 py-1.5 disabled:opacity-40">Previous</button>
+          <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-lg border bg-a-card px-3 py-1.5 disabled:opacity-40">Previous</button>
           <span>{page} / {data.pages || 1}</span>
-          <button disabled={page >= data.pages} onClick={() => setPage(page + 1)} className="rounded-lg border bg-white px-3 py-1.5 disabled:opacity-40">Next</button>
+          <button disabled={page >= data.pages} onClick={() => setPage(page + 1)} className="rounded-lg border bg-a-card px-3 py-1.5 disabled:opacity-40">Next</button>
         </div>
       </div>
 

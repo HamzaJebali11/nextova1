@@ -1,3 +1,4 @@
+import { local, session } from './safeStorage.js'
 // AD ATTRIBUTION (first touch, kept 30 days in this browser)
 //
 // On the first page load that carries ad parameters we save them, and we keep that first touch
@@ -29,7 +30,7 @@ const PARAMS = {
 
 function read() {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY))
+    const v = JSON.parse(local.get(KEY))
     if (v && typeof v === 'object' && Date.now() - (v.firstSeenAt || 0) < TTL) return v
   } catch {
     // storage blocked: attribution is optional
@@ -57,16 +58,16 @@ export function captureUtm() {
       if (v) found[field] = v.trim().slice(0, 200)
     }
     if (Object.keys(found).length === 0) {
-      localStorage.removeItem(KEY) // expired and no new ad: forget it
+      local.remove(KEY) // expired and no new ad: forget it
       return
     }
-    localStorage.setItem(KEY, JSON.stringify({
+    local.set(KEY, JSON.stringify({
       ...found,
       landing: window.location.pathname.slice(0, 200),
       referrer: externalReferrer(),
       firstSeenAt: Date.now(),
     }))
-    sessionStorage.removeItem(OLD_KEY)
+    session.remove(OLD_KEY)
   } catch {
     // never break the page because of tracking
   }
@@ -84,7 +85,7 @@ export function getUtm() {
     return { source: a.source?.slice(0, 60), medium: a.medium?.slice(0, 60), campaign: a.campaign?.slice(0, 100) }
   }
   try {
-    return JSON.parse(sessionStorage.getItem(OLD_KEY)) || undefined
+    return JSON.parse(session.get(OLD_KEY)) || undefined
   } catch {
     return undefined
   }
@@ -97,7 +98,7 @@ export function getAttribution() {
   // _fbc is set by the pixel from fbclid; if it is missing we build it the way Meta does: fb.1.<time>.<fbclid>
   const fbc = cookie('_fbc') || (a.fbclid ? `fb.1.${a.firstSeenAt || Date.now()}.${a.fbclid}` : undefined)
   let visitorId
-  try { visitorId = localStorage.getItem('nx_vid') || undefined } catch { visitorId = undefined }
+  try { visitorId = local.get('nx_vid') || undefined } catch { visitorId = undefined }
   const out = { ...a, fbp, fbc, visitorId }
   Object.keys(out).forEach((k) => out[k] === undefined && delete out[k])
   return Object.keys(out).length ? out : undefined

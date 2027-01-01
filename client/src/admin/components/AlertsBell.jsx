@@ -58,10 +58,10 @@ export default function AlertsBell({ className = '' }) {
     <div ref={wrap} className={`relative ${className}`}>
       <button type="button" onClick={toggle} aria-expanded={open} aria-label={`Alerts${d.unseen ? `: ${d.unseen} new` : ''}`} data-alerts-bell
         data-bell-face
-        className="relative grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border border-[#E7EAF3] bg-white text-gray-600 shadow-[0_1px_2px_rgba(16,24,40,0.05)] outline-none before:absolute before:-inset-[4px] before:rounded-full before:content-[''] hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2">
+        className="relative grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full border border-a-line bg-a-card text-gray-600 shadow-[0_1px_2px_rgba(16,24,40,0.05)] outline-none before:absolute before:-inset-[4px] before:rounded-full before:content-[''] hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-a-blue focus-visible:ring-offset-2">
         <span key={ring} className={ring ? 'nx-a-ring' : 'inline-flex'} aria-hidden="true"><Bell size={17} /></span>
         {/* Round 19: on the circle's edge, never cut off; more than 99: "99+" */}
-        {d.unseen > 0 && <span key={d.unseen} className="nx-a-pulse pointer-events-none absolute -end-1.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white" dir="ltr" data-bell-badge>{d.unseen > 99 ? '99+' : d.unseen}</span>}
+        {d.unseen > 0 && <span key={d.unseen} className="nx-a-pulse pointer-events-none absolute -end-1.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-a-card" dir="ltr" data-bell-badge>{d.unseen > 99 ? '99+' : d.unseen}</span>}
       </button>
       <AnimatePresence>
         {open && (
@@ -73,8 +73,8 @@ export default function AlertsBell({ className = '' }) {
               {d.items.map((a) => (
                 <li key={a.id}>
                   <Link to={a.link || '/admin/insights'} onClick={() => setOpen(false)} className="block rounded-lg p-2 text-sm hover:bg-gray-50">
-                    <div className={a.kind === 'failrate' || a.kind === 'stock' ? 'font-medium text-red-700' : a.kind === 'goal' ? 'flex items-start gap-1.5 font-medium text-[#047857]' : 'font-medium'} data-alert-kind={a.kind}>
-                      {a.kind === 'goal' && <CircleCheck size={16} className="mt-0.5 shrink-0 text-[#10B981]" aria-hidden="true" />}{lang === 'ar' && a.ar ? a.ar : a.text}
+                    <div className={a.kind === 'failrate' || a.kind === 'stock' ? 'font-medium text-red-700' : a.kind === 'goal' ? 'flex items-start gap-1.5 font-medium text-a-mint-text' : 'font-medium'} data-alert-kind={a.kind}>
+                      {a.kind === 'goal' && <CircleCheck size={16} className="mt-0.5 shrink-0 text-a-mint" aria-hidden="true" />}{lang === 'ar' && a.ar ? a.ar : a.text}
                     </div>
                     <div className="text-[11px] text-gray-500">{fmtDate(a.at)}</div>
                   </Link>

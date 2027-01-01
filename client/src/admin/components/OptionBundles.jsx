@@ -61,7 +61,7 @@ function PricedBundles({ name, unit, cost, rows = [], onChange, others = [] }) {
           const above = Number(r.price) > r2(Number(r.qty) * Number(unit)) && Number(r.qty) >= 2
           const pv = preview(r, Number(unit), Number(cost) || 0)
           return (
-            <div key={r.k} className="rounded-md bg-white p-2 shadow-sm" data-bundle-row>
+            <div key={r.k} className="rounded-md bg-a-card p-2 shadow-sm" data-bundle-row>
               <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[4.5rem_7rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
                 <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Pieces</span>
                   <input type="number" inputMode="numeric" min="2" max="100" step="1" className={cell} value={r.qty} data-bundle-qty
@@ -79,7 +79,7 @@ function PricedBundles({ name, unit, cost, rows = [], onChange, others = [] }) {
                   className="self-end rounded-lg p-2 text-red-600 hover:bg-red-50 max-sm:col-start-3 max-sm:row-start-1"><Trash2 size={16} /></button>
               </div>
               {/* one line high always: no jump while typing */}
-              <p className="mt-1 min-h-4 text-xs font-medium text-[#1D4ED8]" aria-live="polite" data-bundle-preview>{pv}</p>
+              <p className="mt-1 min-h-4 text-xs font-medium text-a-blue-strong" aria-live="polite" data-bundle-preview>{pv}</p>
               {above && (
                 <label className="mt-1 flex items-center gap-2 text-xs text-amber-800">
                   <input type="checkbox" checked={r.allowHigher} onChange={(e) => set(r.k, { allowHigher: e.target.checked })} data-bundle-allow />
@@ -92,12 +92,12 @@ function PricedBundles({ name, unit, cost, rows = [], onChange, others = [] }) {
         {problem && <p className="text-xs font-semibold text-red-700" role="alert" data-bundle-problem>{problem}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={add} disabled={rows.length >= MAX_OPTION_PACKS}
-            className="flex items-center gap-1 rounded-md border bg-white px-2 py-1 text-xs hover:bg-gray-100 disabled:opacity-40" data-bundle-add>
+            className="flex items-center gap-1 rounded-md border bg-a-card px-2 py-1 text-xs hover:bg-gray-100 disabled:opacity-40" data-bundle-add>
             <Plus size={14} /> Add a bundle
           </button>
           {withPacks.length > 0 && (
             <label className="flex items-center gap-1 text-xs" htmlFor={`${id}-copy`}>Copy bundles from
-              <select id={`${id}-copy`} value="" onChange={(e) => copyFrom(e.target.value)} className="max-w-[12rem] rounded-md border bg-white px-1.5 py-1 text-xs" data-bundle-copy>
+              <select id={`${id}-copy`} value="" onChange={(e) => copyFrom(e.target.value)} className="max-w-[12rem] rounded-md border bg-a-card px-1.5 py-1 text-xs" data-bundle-copy>
                 <option value="">another option…</option>
                 {withPacks.map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
               </select>
@@ -151,7 +151,7 @@ function BundleOnlyRows({ name, cost, rows = [], onChange, others = [], open, ti
           const fewer = Number.isInteger(q) && Number.isInteger(pieces) && pieces < q
           const profit = valid && c > 0 ? r2(p - pieces * c) : null
           return (
-            <div key={r.k} className="rounded-md bg-white p-2 shadow-sm" data-bundle-row>
+            <div key={r.k} className="rounded-md bg-a-card p-2 shadow-sm" data-bundle-row>
               <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[5rem_7rem_6rem_minmax(0,1fr)_minmax(0,1fr)_auto]">
                 <label className="block"><span className="mb-0.5 block text-[11px] text-gray-500">Pack size</span>
                   <input type="number" inputMode="numeric" min="1" max="100" step="1" className={cell} value={r.qty} data-bundle-qty
@@ -179,7 +179,7 @@ function BundleOnlyRows({ name, cost, rows = [], onChange, others = [], open, ti
               <div className="mt-2 flex min-h-[3.25rem] flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-gray-50 px-2 py-1.5 text-xs" aria-live="polite" data-bundle-preview>
                 {valid ? (
                   <>
-                    <span className="rounded-lg border bg-white px-2.5 py-1.5" data-bundle-card-preview>
+                    <span className="rounded-lg border bg-a-card px-2.5 py-1.5" data-bundle-card-preview>
                       <span className="block text-sm font-bold text-ink [overflow-wrap:anywhere]">{bundleTitle(r)}</span>
                       <span className="text-gray-600">{qar(p)} · {pieces} piece{pieces === 1 ? '' : 's'}{pieces > 1 ? ` · ${qar(r2(p / pieces))} per piece` : ''}</span>
                     </span>
@@ -196,12 +196,12 @@ function BundleOnlyRows({ name, cost, rows = [], onChange, others = [], open, ti
         {problem && <p className="text-xs font-semibold text-red-700" role="alert" data-bundle-problem>{problem}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={add} disabled={rows.length >= MAX_OPTION_PACKS}
-            className="flex items-center gap-1 rounded-md border bg-white px-2 py-1 text-xs hover:bg-gray-100 disabled:opacity-40" data-bundle-add>
+            className="flex items-center gap-1 rounded-md border bg-a-card px-2 py-1 text-xs hover:bg-gray-100 disabled:opacity-40" data-bundle-add>
             <Plus size={14} /> Add a bundle
           </button>
           {withPacks.length > 0 && (
             <label className="flex items-center gap-1 text-xs" htmlFor={`${id}-copy`}>Copy bundles from
-              <select id={`${id}-copy`} value="" onChange={(e) => copyFrom(e.target.value)} className="max-w-[12rem] rounded-md border bg-white px-1.5 py-1 text-xs" data-bundle-copy>
+              <select id={`${id}-copy`} value="" onChange={(e) => copyFrom(e.target.value)} className="max-w-[12rem] rounded-md border bg-a-card px-1.5 py-1 text-xs" data-bundle-copy>
                 <option value="">another option…</option>
                 {withPacks.map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
               </select>

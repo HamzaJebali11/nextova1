@@ -5,6 +5,7 @@
 // the bar colour and the routine bar's grid rows); every entrance plays once per page open; polling never replays it;
 // "reduce motion" (the system setting OR the admin switch) turns everything off.
 import { startTransition, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { local } from '../../lib/safeStorage.js'
 
 // ---- strength: 'calm' (default) or 'lively' ----
 export const STRENGTH = 'calm'
@@ -76,13 +77,13 @@ export const motionVars = {
 // ---- reduce motion: the system setting OR the admin "Reduce animations" switch (this device) ----
 const KEY = 'nx_reduce_motion'
 const listeners = new Set()
-let switchOn = (() => { try { return typeof localStorage !== 'undefined' && localStorage.getItem(KEY) === '1' } catch { return false } })()
+let switchOn = (() => { try { return local.get(KEY) === '1' } catch { return false } })()
 const mq = () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null)
 const notify = () => listeners.forEach((f) => f())
 export const reduceSwitch = () => switchOn
 export function setReduceSwitch(on) {
   switchOn = !!on
-  try { if (on) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY) } catch { /* private mode: this visit only */ }
+  try { if (on) local.set(KEY, '1'); else local.remove(KEY) } catch { /* private mode: this visit only */ }
   notify()
 }
 export const reduced = () => switchOn || !!mq()?.matches

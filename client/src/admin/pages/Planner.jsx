@@ -7,7 +7,7 @@ import { useDateRange } from '../useDateRange'
 import { rangeText } from '../dateRange'
 import { calc, defaultsFor, DEFAULTS, hasOptionPrices, packRowsFor, pricedOptions, rowsOf, variantCostOptions } from '../../lib/planner'
 
-const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
+const inputCls = 'w-full rounded-lg border bg-a-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
 function Num({ label, k, f, set, hint, suffix, placeholder = '0', hideLabel = false }) {
   return (
@@ -224,7 +224,7 @@ export default function Planner() {
                       <span>Real delivery rate, {rangeName}: <b>{realRate.rate}%</b> <span className="text-gray-500">({realRate.delivered} delivered, {realRate.failed} failed; default 80%)</span></span>
                       <button type="button" onClick={() => set('deliveryRate', String(realRate.rate))}
                         disabled={String(f.deliveryRate) === String(realRate.rate)}
-                        className="ms-auto rounded-lg border bg-white px-3 py-1 text-xs font-semibold hover:bg-gray-100 disabled:opacity-50">Use {realRate.rate}%</button>
+                        className="ms-auto rounded-lg border bg-a-card px-3 py-1 text-xs font-semibold hover:bg-gray-100 disabled:opacity-50">Use {realRate.rate}%</button>
                     </>
                   )}
                 </div>
@@ -237,7 +237,7 @@ export default function Planner() {
                   <span className="mb-1 flex gap-1.5"><Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                     This product has prices per option. Choose whose price and bundles fill the rows below (then the default shares):</span>
                   {/* waits until this product's saved plan is loaded (else the loaded plan would replace your choice) */}
-                  <select className={`${inputCls} min-h-11 bg-white`} value={f.priceOption || ''} disabled={loadedPid !== pid}
+                  <select className={`${inputCls} min-h-11 bg-a-card`} value={f.priceOption || ''} disabled={loadedPid !== pid}
                     onChange={(e) => { const name = e.target.value; setF((s) => ({ ...s, priceOption: name, packRows: packRowsFor(product, name) })) }}>
                     <option value="">{product.bundleOnly ? 'The product bundles' : 'The product price and the product packs'}</option>
                     {pricedOptions(product).map((v) => <option key={v.name} value={v.name}>{v.name}{Number(v.price) > 0 ? ` · ${money(Number(v.price))}` : ''}{v.packs?.length ? ` · ${v.packs.length} bundle${v.packs.length > 1 ? 's' : ''}` : ' · no bundles'}</option>)}
@@ -280,7 +280,7 @@ export default function Planner() {
                       <AlertTriangle size={14} aria-hidden="true" /> The shares must add up to 100%.
                     </span>
                     <button type="button" onClick={balance} disabled={othersTotal > 100}
-                      className="min-h-11 rounded-lg border bg-white px-3 text-xs font-semibold hover:bg-gray-100 disabled:opacity-50"
+                      className="min-h-11 rounded-lg border bg-a-card px-3 text-xs font-semibold hover:bg-gray-100 disabled:opacity-50"
                       title={othersTotal > 100 ? 'The other rows already add up to more than 100%' : undefined}>
                       Balance to 100%
                     </button>
@@ -312,7 +312,7 @@ export default function Planner() {
                 {busy ? 'Saving…' : 'Save plan'}
               </button>
               <button type="button" onClick={() => product && setF(defaultsFor(product))}
-                className="flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-semibold hover:bg-gray-100">
+                className="flex items-center gap-2 rounded-lg border bg-a-card px-4 py-2.5 text-sm font-semibold hover:bg-gray-100">
                 <RotateCcw size={16} aria-hidden="true" /> Reset to defaults
               </button>
               <span className={`text-sm ${dirty ? 'font-semibold text-ink' : 'text-gray-500'}`}>{msg || (dirty ? 'Unsaved changes' : 'Saved')}</span>

@@ -287,7 +287,7 @@ export default function AdSpend() {
                 {sortByTracker(report.rows, sort, trackers).map((row) => (
                   // the whole row opens the product's costs page (the chevron is the keyboard / screen reader link)
                   <tr key={row.id} onClick={(e) => { if (trackers?.has(row.id) && !e.target.closest('a,button')) navigate(`/admin/ads-costs/${row.id}`) }}
-                    className={`border-b last:border-0 ${trackers?.has(row.id) ? 'cursor-pointer hover:bg-[#F1F4FA]' : ''}`} data-cost-row={row.id}>
+                    className={`border-b last:border-0 ${trackers?.has(row.id) ? 'cursor-pointer hover:bg-a-inset' : ''}`} data-cost-row={row.id}>
                     <td className="py-2 font-medium">
                       {row.name}
                       {row.needsUnits && <div className="text-xs font-semibold text-red-600">Enter units purchased</div>}
@@ -314,7 +314,7 @@ export default function AdSpend() {
                     <td className="text-end">
                       {trackers?.has(row.id) && (
                         <Link to={`/admin/ads-costs/${row.id}`} aria-label={`Product costs: ${row.name}`}
-                          className="inline-grid h-11 w-11 place-items-center rounded-lg text-gray-500 hover:bg-white hover:text-[#2563EB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+                          className="inline-grid h-11 w-11 place-items-center rounded-lg text-gray-500 hover:bg-a-card hover:text-a-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue">
                           <ChevronRight size={18} className="rtl:rotate-180" aria-hidden="true" />
                         </Link>
                       )}
@@ -447,7 +447,7 @@ export default function AdSpend() {
           {list.map((a) => {
             const start = qDate(a.startDate)
             return (
-              <li key={a._id} className={`flex items-center justify-between gap-3 p-4 ${editing === a._id ? 'bg-gray-100' : a.countsInCost === false ? 'bg-[#F6F7F9] text-gray-500' : ''}`} data-counts={a.countsInCost === false ? 'test' : 'real'}>
+              <li key={a._id} className={`flex items-center justify-between gap-3 p-4 ${editing === a._id ? 'bg-gray-100' : a.countsInCost === false ? 'bg-a-inset-2 text-gray-500' : ''}`} data-counts={a.countsInCost === false ? 'test' : 'real'}>
                 <div>
                   <div className="font-semibold">
                     <span className={a.countsInCost === false ? 'text-gray-500' : ''}>{money(a.amount)}</span>{a.countsInCost === false && <TestTag />}{' '}
@@ -463,7 +463,7 @@ export default function AdSpend() {
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
                   <HistoryButton load={() => api(`/adspend/${a._id}/history`).then((d) => d.items)} label={`History of the entry of ${start}`} />
                   <button type="button" onClick={() => startEdit(a)} title="Edit" aria-label={`Edit entry of ${start}`} data-edit-entry={a._id}
-                    className="grid h-11 w-11 place-items-center rounded-xl text-[#2563EB] hover:bg-[#EFF4FF]"><Pencil size={18} /></button>
+                    className="grid h-11 w-11 place-items-center rounded-xl text-a-blue hover:bg-a-blue-soft"><Pencil size={18} /></button>
                   <button type="button" onClick={() => setConfirm(a)} title="Delete" aria-label={`Delete entry of ${start}`} data-delete-entry={a._id}
                     className="grid h-11 w-11 place-items-center rounded-xl text-red-600 hover:bg-red-50"><Trash2 size={18} /></button>
                 </div>
@@ -488,11 +488,11 @@ function DeleteEntry({ entry, onClose, onConfirm }) {
     <Sheet title="Delete this ad spend entry?" onClose={onClose} data="delete-entry-dialog">
       <form onSubmit={s.run} className="space-y-3" data-confirm>
         <ErrorBox text={s.error} />
-        <p className="rounded-xl bg-[#F1F4FA] p-3 text-sm font-semibold"><span dir="ltr">{money(entry.amount)}</span> · {start} → {addDays(start, entry.days - 1)} ({entry.days} day{entry.days > 1 ? 's' : ''}) · {entry.platform}{entry.product?.name?.en ? ` · ${entry.product.name.en}` : ' · general'}</p>
+        <p className="rounded-xl bg-a-inset p-3 text-sm font-semibold"><span dir="ltr">{money(entry.amount)}</span> · {start} → {addDays(start, entry.days - 1)} ({entry.days} day{entry.days > 1 ? 's' : ''}) · {entry.platform}{entry.product?.name?.en ? ` · ${entry.product.name.en}` : ' · general'}</p>
         <p className="text-sm" data-delete-effect>{real ? `Profit will change by ${money(entry.amount)} (the ad spend of these days goes down).` : 'Test only: no effect on cost or profit.'}</p>
         <p className="text-xs text-gray-500">Undo for 10 seconds, then restorable for 30 days from the product costs page (Deleted entries).</p>
         <div className="flex gap-2">
-          <button type="button" onClick={onClose} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#E7EAF3] bg-white px-3 text-sm font-medium hover:bg-[#F1F4FA]">Cancel</button>
+          <button type="button" onClick={onClose} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-a-line bg-a-card px-3 text-sm font-medium hover:bg-a-inset">Cancel</button>
           <button type="submit" disabled={s.busy} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60" data-confirm-yes>Delete</button>
         </div>
       </form>

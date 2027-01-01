@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { PRESETS, clampN, compareRange, daysIn, fmtDay, granularity, presetRange, qToday, rangeProblem, rangeText, restockOk } from './dateRange'
+import { local } from '../lib/safeStorage.js'
 
 // useDateRange(page): the date range of one admin page (Part 1). Kept in the URL (?preset=&from=&to=&n=&compare=) so it
-// survives a reload and is shared by the tabs of the page; the last choice per page is remembered in localStorage
+// survives a reload and is shared by the tabs of the page; the last choice per page is remembered in device storage
 // (inside try/catch). A page opened without a range uses its existing default.
 const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch { return null } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private mode: the URL still keeps it */ } },
+  get(k) { try { return JSON.parse(local.get(k) || 'null') } catch { return null } },
+  set(k, v) { try { local.set(k, JSON.stringify(v)) } catch { /* private mode: the URL still keeps it */ } },
 }
 const N_KEY = 'nx_range_n' // the "Last N days" number, remembered for all pages (default 10)
 
@@ -27,7 +28,7 @@ export function useGlobalRestock() {
 export const forgetGlobalRestock = () => { restockPromise = null }
 
 // 'All time' (Round 16): the Qatar day of the first order / visit / ad spend entry (GET /analytics/first-day), read
-// once per visit. The last answer is kept in localStorage so a reload on ?range=all does not first show another range.
+// once per visit. The last answer is kept in device storage so a reload on ?range=all does not first show another range.
 const FIRST_KEY = 'nx_first_days'
 let firstPromise = null
 function useFirstDays() {

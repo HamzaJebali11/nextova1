@@ -1,3 +1,4 @@
+import { local } from '../../lib/safeStorage.js'
 // "MONEY" SOUND for new orders while the admin is open (Part 5). Web Audio only: no audio file, no package.
 // With the admin closed, the phone plays its normal notification sound for the push (a website cannot choose the push
 // sound); this module only plays while the admin is open.
@@ -71,14 +72,14 @@ const PLAY = {
   6: (c, o, t) => { [0, 0.55].forEach((d) => { noise(c, o, t + d, 0.1, 1500, 0.7); bell(c, o, t + d + 0.07, 2093, 1, 0.45); bell(c, o, t + d + 0.18, 2794, 1.2, 0.4) }) },
 }
 
-// ---- settings of THIS device (localStorage) ----
+// ---- settings of THIS device (device storage, lib/safeStorage.js) ----
 // muted = the speaker button in the top bar is OFF. A device that never chose: ON (muted false).
 const KEY = 'nx_order_sound'
 const clampVol = (v) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0.8)
 export function getSoundSettings() {
   const d = { sound: DEFAULT_SOUND, volume: 0.8, muted: false }
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) || 'null')
+    const s = JSON.parse(local.get(KEY) || 'null')
     if (!s || typeof s !== 'object') return d
     return { sound: IDS.includes(Number(s.sound)) ? Number(s.sound) : DEFAULT_SOUND, volume: clampVol(s.volume ?? d.volume), muted: s.muted === true }
   } catch {
@@ -88,7 +89,7 @@ export function getSoundSettings() {
 export function saveSoundSettings(patch) {
   const next = { ...getSoundSettings(), ...patch }
   const clean = { sound: IDS.includes(Number(next.sound)) ? Number(next.sound) : DEFAULT_SOUND, volume: clampVol(next.volume), muted: next.muted === true }
-  try { localStorage.setItem(KEY, JSON.stringify(clean)) } catch { /* private mode: kept for this visit only */ }
+  try { local.set(KEY, JSON.stringify(clean)) } catch { /* private mode: kept for this visit only */ }
   emit()
   return clean
 }
@@ -153,11 +154,11 @@ export function unlockAndPlay(id = getSoundSettings().sound, volume = getSoundSe
 const PLAYED = 'nx_order_sound_played' // order ids already announced on this device (last 200)
 function claim(ids) {
   let played = []
-  try { played = JSON.parse(localStorage.getItem(PLAYED) || '[]') } catch { played = [] }
+  try { played = JSON.parse(local.get(PLAYED) || '[]') } catch { played = [] }
   if (!Array.isArray(played)) played = []
   const fresh = ids.filter((id) => !played.includes(id))
   if (!fresh.length) return false
-  try { localStorage.setItem(PLAYED, JSON.stringify([...played, ...fresh].slice(-200))) } catch { /* no storage: play anyway */ }
+  try { local.set(PLAYED, JSON.stringify([...played, ...fresh].slice(-200))) } catch { /* no storage: play anyway */ }
   return true
 }
 // ids: the NEW order ids found by this tab's poll (never the orders that existed when the admin opened).

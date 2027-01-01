@@ -110,8 +110,8 @@ export default function AdSpendTab({ state: given, compact = false }) {
     try { const r = await api('/adspend/weekly/snooze', { method: 'POST' }); if (r?.state) setAfter({ base: given, value: r.state }); await testsChanged() } catch (e) { setError(e.message || 'Could not save') } finally { busyRef.current = false; setBusy('') }
   }
 
-  if (error && !data) return <p className="rounded-xl bg-[#F5F5F4] p-3 text-sm text-[#57534E]" data-adspend-error>{error}</p>
-  if (!data) return <div className="h-40 animate-pulse rounded-xl bg-[#F5F5F4]" aria-label="Loading the ad spend" />
+  if (error && !data) return <p className="rounded-xl bg-a-chip p-3 text-sm text-a-text-2" data-adspend-error>{error}</p>
+  if (!data) return <div className="h-40 animate-pulse rounded-xl bg-a-chip" aria-label="Loading the ad spend" />
 
   const allSaved = pending.length === 0
   return (
@@ -121,7 +121,7 @@ export default function AdSpendTab({ state: given, compact = false }) {
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Weeks to enter" data-adspend-weeks>
           {pending.map((p) => (
             <button key={p.key} type="button" onClick={() => { setDone(null); setWarn(null); setWeek(p.key) }} aria-pressed={p.key === week}
-              className={`min-h-11 rounded-full border px-3 text-xs font-semibold transition-colors duration-150 sm:min-h-9 ${p.key === week ? 'border-[#2563EB] bg-[#2563EB]/5 text-[#2563EB]' : 'border-[#E7E5E4] bg-white text-[#57534E] hover:bg-[#F5F5F4]'}`}>
+              className={`min-h-11 rounded-full border px-3 text-xs font-semibold transition-colors duration-150 sm:min-h-9 ${p.key === week ? 'border-a-blue bg-a-blue/5 text-a-blue' : 'border-a-line-soft bg-a-card text-a-text-2 hover:bg-a-chip'}`}>
               {p.label}
             </button>
           ))}
@@ -129,19 +129,19 @@ export default function AdSpendTab({ state: given, compact = false }) {
       )}
 
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="text-sm font-semibold text-[#111111]" data-adspend-week-label>{data.week.label}</div>
+        <div className="text-sm font-semibold text-a-ink" data-adspend-week-label>{data.week.label}</div>
         {isPending
-          ? <div className="text-xs text-[#78716C]">{pending.length > 1 ? `${pending.length} weeks to enter, oldest first` : 'Enter what you spent on ads this week'}</div>
-          : <div className="text-xs text-[#78716C]">{data.saved ? `Saved, total ${money(data.saved.total)}` : ''}</div>}
+          ? <div className="text-xs text-a-muted">{pending.length > 1 ? `${pending.length} weeks to enter, oldest first` : 'Enter what you spent on ads this week'}</div>
+          : <div className="text-xs text-a-muted">{data.saved ? `Saved, total ${money(data.saved.total)}` : ''}</div>}
       </div>
 
       {done && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-[#E7E5E4] bg-[#F5F5F4] p-3" role="status" data-adspend-done>
-          <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>
+        <div className="flex items-start gap-2.5 rounded-xl border border-a-line-soft bg-a-chip p-3" role="status" data-adspend-done>
+          <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-a-action text-white" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>
           <div className="flex min-w-0 flex-col gap-0.5 text-sm">
-            <div className="font-semibold text-[#111111]">{done.noAds ? `No ads saved for ${done.label}` : `Saved ${money(done.total)} for ${done.label}`}</div>
+            <div className="font-semibold text-a-ink">{done.noAds ? `No ads saved for ${done.label}` : `Saved ${money(done.total)} for ${done.label}`}</div>
             {done.profit && (
-              <div className="text-xs text-[#57534E]" data-profit-line>
+              <div className="text-xs text-a-text-2" data-profit-line>
                 {done.last ? 'Last week' : done.label}: delivered revenue {money(done.profit.revenue)}, full cost {money(done.profit.fullCost)}, profit {money(done.profit.profit)}
               </div>
             )}
@@ -150,43 +150,43 @@ export default function AdSpendTab({ state: given, compact = false }) {
       )}
 
       {allSaved && !done && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-[#E7E5E4] bg-[#F5F5F4] p-3 text-sm font-semibold text-[#111111]" data-adspend-saved>
-          <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>
+        <div className="flex items-center gap-2.5 rounded-xl border border-a-line-soft bg-a-chip p-3 text-sm font-semibold text-a-ink" data-adspend-saved>
+          <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-a-action text-white" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>
           Ad spend saved for this week
         </div>
       )}
 
-      {loading ? <div className="h-24 animate-pulse rounded-xl bg-[#F5F5F4]" /> : (
+      {loading ? <div className="h-24 animate-pulse rounded-xl bg-a-chip" /> : (
         <div className="flex flex-col gap-2" data-adspend-rows>
-          {rows.length === 0 && <p className="text-xs text-[#78716C]">No product had ads running or ad spend in the last 4 weeks.</p>}
+          {rows.length === 0 && <p className="text-xs text-a-muted">No product had ads running or ad spend in the last 4 weeks.</p>}
           {rows.map((r) => {
             const bad = problems[r.id]
             const id = `nx-ad-${r.id}`
             return (
-              <div key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-[#E7E5E4] bg-white px-3 py-2" data-adspend-row={r.id}>
+              <div key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-a-line-soft bg-a-card px-3 py-2" data-adspend-row={r.id}>
                 {r.image
                   ? <img src={optimizeImg(r.image, 80)} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
-                  : <div className="h-9 w-9 shrink-0 rounded-lg bg-[#F5F5F4]" aria-hidden="true" />}
+                  : <div className="h-9 w-9 shrink-0 rounded-lg bg-a-chip" aria-hidden="true" />}
                 <div className="min-w-0 flex-1 basis-32">
-                  <label htmlFor={id} className="block truncate text-sm font-semibold text-[#111111]">{r.name}</label>
-                  <div className="text-xs text-[#78716C]">
+                  <label htmlFor={id} className="block truncate text-sm font-semibold text-a-ink">{r.name}</label>
+                  <div className="text-xs text-a-muted">
                     {r.lastWeek > 0 ? `Last week ${money(r.lastWeek)}` : 'Last week: none'}
                     {r.adsRunning ? ' · Ads running' : ''}
                     {r.manual > 0 ? ` · ${money(r.manual)} entered by hand` : ''}
                   </div>
                   {!compact && (
-                    <Link to={`/admin/ads?week=${data.week.key}&product=${r.id}`} className="inline-flex min-h-8 items-center text-xs font-semibold text-[#2563EB] hover:underline" data-per-day>
+                    <Link to={`/admin/ads?week=${data.week.key}&product=${r.id}`} className="inline-flex min-h-8 items-center text-xs font-semibold text-a-blue hover:underline" data-per-day>
                       Enter per day instead
                     </Link>
                   )}
                 </div>
                 <div className="flex w-full flex-col gap-0.5 sm:w-36">
-                  <div className={`flex h-11 items-center rounded-lg border bg-white px-2.5 focus-within:ring-2 focus-within:ring-[#2563EB] ${bad ? 'border-red-600' : 'border-[#E7E5E4]'}`}>
-                    <span className="me-1.5 text-xs text-[#78716C]">QAR</span>
+                  <div className={`flex h-11 items-center rounded-lg border bg-a-card px-2.5 focus-within:ring-2 focus-within:ring-a-blue ${bad ? 'border-red-600' : 'border-a-line-soft'}`}>
+                    <span className="me-1.5 text-xs text-a-muted">QAR</span>
                     <input id={id} inputMode="decimal" autoComplete="off" placeholder={r.lastWeek > 0 ? String(r.lastWeek) : '0'} dir="ltr"
                       value={values[r.id] ?? ''} onChange={(e) => { setDone(null); setValues((v) => ({ ...v, [r.id]: e.target.value.replace(',', '.') })) }}
                       aria-invalid={bad ? 'true' : undefined} aria-describedby={bad ? `${id}-err` : undefined}
-                      className="w-full min-w-0 bg-transparent text-end text-sm tabular-nums text-[#111111] outline-none placeholder:text-[#A8A29E]" data-adspend-input />
+                      className="w-full min-w-0 bg-transparent text-end text-sm tabular-nums text-a-ink outline-none placeholder:text-a-faint" data-adspend-input />
                   </div>
                   {bad && <span id={`${id}-err`} className="text-[11px] text-red-600" data-adspend-field-error>{bad}</span>}
                 </div>
@@ -199,7 +199,7 @@ export default function AdSpendTab({ state: given, compact = false }) {
                 onPick={(p) => { setAdded((a) => [...a, { ...p, lastWeek: 0, manual: 0, amount: null, adsRunning: false }]); setAdding(false) }} />
             : (
               <button type="button" onClick={() => setAdding(true)} data-add-product
-                className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-[#2563EB] hover:underline">
+                className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-a-blue hover:underline">
                 <Plus size={15} aria-hidden="true" />Add another product
               </button>
             )}
@@ -207,17 +207,17 @@ export default function AdSpendTab({ state: given, compact = false }) {
       )}
 
       {warn && (
-        <div className="flex flex-col gap-2 rounded-xl border border-[#2563EB] bg-[#2563EB]/5 p-3" role="alertdialog" aria-label="Manual ad spend this week" data-manual-warning>
+        <div className="flex flex-col gap-2 rounded-xl border border-a-blue bg-a-blue/5 p-3" role="alertdialog" aria-label="Manual ad spend this week" data-manual-warning>
           {warn.map((m) => (
-            <p key={m.product} className="text-sm text-[#111111]">
+            <p key={m.product} className="text-sm text-a-ink">
               <span className="font-semibold">{m.name}</span>: You already have manual ad spend for this product this week ({money(m.amount)}). Saving will add the weekly amount on top.
             </p>
           ))}
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={!!busy} onClick={() => save({ confirmManual: true })} data-save-anyway
-              className={`${btn} bg-[#2563EB] text-white hover:bg-[#1D4ED8]`}>Save anyway</button>
+              className={`${btn} bg-a-action text-white hover:bg-a-action-hover`}>Save anyway</button>
             <button type="button" onClick={() => setWarn(null)} data-cancel-warning
-              className={`${btn} border border-[#E7E5E4] bg-white text-[#111111] hover:bg-[#F5F5F4]`}>Cancel</button>
+              className={`${btn} border border-a-line-soft bg-a-card text-a-ink hover:bg-a-chip`}>Cancel</button>
           </div>
         </div>
       )}
@@ -227,17 +227,17 @@ export default function AdSpendTab({ state: given, compact = false }) {
       {!warn && (
         <div className="flex flex-wrap items-center gap-2" data-adspend-actions>
           <button type="button" disabled={!!busy || invalid || loading} onClick={() => save()} data-save-week
-            className={`${btn} bg-[#2563EB] text-white hover:bg-[#1D4ED8]`}>{busy === 'save' ? 'Saving…' : isPending ? 'Save week' : 'Save again'}</button>
+            className={`${btn} bg-a-action text-white hover:bg-a-action-hover`}>{busy === 'save' ? 'Saving…' : isPending ? 'Save week' : 'Save again'}</button>
           <button type="button" disabled={!!busy || loading} onClick={() => save({ noAds: true })} data-no-ads
-            className={`${btn} border border-[#E7E5E4] bg-white text-[#111111] hover:bg-[#F5F5F4]`}>{busy === 'noads' ? 'Saving…' : 'No ads this week'}</button>
+            className={`${btn} border border-a-line-soft bg-a-card text-a-ink hover:bg-a-chip`}>{busy === 'noads' ? 'Saving…' : 'No ads this week'}</button>
           {state?.due && (
             <button type="button" disabled={!!busy} onClick={later} data-remind-later
-              className={`${btn} text-[#57534E] hover:bg-[#F5F5F4]`}>Remind me tomorrow</button>
+              className={`${btn} text-a-text-2 hover:bg-a-chip`}>Remind me tomorrow</button>
           )}
         </div>
       )}
-      {state?.snoozedUntil && <p className="text-xs text-[#78716C]" data-snoozed>Reminder hidden until tomorrow. Nothing is lost.</p>}
-      {!isPending && !done && <p className="text-xs text-[#78716C]">Saving again replaces only the amounts saved here, never the entries you added on the Ads and costs page.</p>}
+      {state?.snoozedUntil && <p className="text-xs text-a-muted" data-snoozed>Reminder hidden until tomorrow. Nothing is lost.</p>}
+      {!isPending && !done && <p className="text-xs text-a-muted">Saving again replaces only the amounts saved here, never the entries you added on the Ads and costs page.</p>}
     </div>
   )
 }
@@ -266,26 +266,26 @@ function ProductSearch({ exclude, onPick, onClose }) {
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() }
   }
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl border border-[#E7E5E4] bg-white p-2" data-product-search>
+    <div className="flex flex-col gap-1.5 rounded-xl border border-a-line-soft bg-a-card p-2" data-product-search>
       <div className="flex items-center gap-2">
-        <div className="flex h-11 flex-1 items-center gap-2 rounded-lg border border-[#E7E5E4] px-2.5 focus-within:ring-2 focus-within:ring-[#2563EB]">
-          <Search size={15} className="text-[#A8A29E]" aria-hidden="true" />
+        <div className="flex h-11 flex-1 items-center gap-2 rounded-lg border border-a-line-soft px-2.5 focus-within:ring-2 focus-within:ring-a-blue">
+          <Search size={15} className="text-a-faint" aria-hidden="true" />
           <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} maxLength={100}
             placeholder="Search a product" role="combobox" aria-expanded="true" aria-controls="nx-ad-products" aria-autocomplete="list"
             aria-activedescendant={list[active] ? `nx-ad-p-${list[active].id}` : undefined}
             className="w-full min-w-0 bg-transparent text-sm outline-none" />
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-lg text-[#57534E] hover:bg-[#F5F5F4]"><X size={16} /></button>
+        <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-lg text-a-text-2 hover:bg-a-chip"><X size={16} /></button>
       </div>
       <ul id="nx-ad-products" role="listbox" aria-label="Products" className="max-h-60 overflow-y-auto">
-        {items === null && <li className="p-2 text-xs text-[#78716C]">Loading…</li>}
-        {items !== null && list.length === 0 && <li className="p-2 text-xs text-[#78716C]">No product found</li>}
+        {items === null && <li className="p-2 text-xs text-a-muted">Loading…</li>}
+        {items !== null && list.length === 0 && <li className="p-2 text-xs text-a-muted">No product found</li>}
         {list.map((p, i) => (
           <li key={p.id} id={`nx-ad-p-${p.id}`} role="option" aria-selected={i === active}
             onMouseEnter={() => setActive(i)} onClick={() => onPick(p)} data-product-option
-            className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm ${i === active ? 'bg-[#F5F5F4]' : ''}`}>
-            {p.image ? <img src={optimizeImg(p.image, 64)} alt="" className="h-7 w-7 rounded-md object-cover" /> : <span className="h-7 w-7 rounded-md bg-[#F5F5F4]" />}
-            <span className="truncate text-[#111111]">{p.name}</span>
+            className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm ${i === active ? 'bg-a-chip' : ''}`}>
+            {p.image ? <img src={optimizeImg(p.image, 64)} alt="" className="h-7 w-7 rounded-md object-cover" /> : <span className="h-7 w-7 rounded-md bg-a-chip" />}
+            <span className="truncate text-a-ink">{p.name}</span>
           </li>
         ))}
       </ul>

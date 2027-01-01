@@ -382,7 +382,7 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
     <motion.div className="fixed inset-0 z-50 flex justify-end bg-black/40"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
       <motion.form onSubmit={submit} onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-2xl flex-col bg-white shadow-[var(--a-modal-shadow)]"
+        className="flex h-full w-full max-w-2xl flex-col bg-a-card shadow-[var(--a-modal-shadow)]"
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
         transition={SPRING}>
         <div className="flex items-center justify-between border-b p-5">
@@ -502,10 +502,10 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
                   <div className="absolute bottom-1 right-1 flex gap-1">
                     {i !== 0 && (
                       <button type="button" onClick={() => makeMain(i)} title="Make main"
-                        className="rounded bg-white/90 p-1 shadow hover:bg-white"><Star size={14} /></button>
+                        className="rounded bg-a-card/90 p-1 shadow hover:bg-a-card"><Star size={14} /></button>
                     )}
                     <button type="button" onClick={() => removeImage(i)} title="Remove"
-                      className="rounded bg-white/90 p-1 text-red-600 shadow hover:bg-white"><Trash2 size={14} /></button>
+                      className="rounded bg-a-card/90 p-1 text-red-600 shadow hover:bg-a-card"><Trash2 size={14} /></button>
                   </div>
                 </div>
               ))}
@@ -614,7 +614,7 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
               <input className={inputCls} value={f.tags} onChange={(e) => set('tags', e.target.value)} />
             </Field>
             <div className="flex flex-col justify-end gap-2 text-sm">
-              <fieldset ref={visBox} className={`rounded-xl border p-3 ${focus === 'visibility' ? 'border-[#2563EB] ring-2 ring-[#2563EB]/20' : ''}`} data-visibility-box>
+              <fieldset ref={visBox} className={`rounded-xl border p-3 ${focus === 'visibility' ? 'border-a-blue ring-2 ring-a-blue/20' : ''}`} data-visibility-box>
                 <legend className="px-1 text-xs font-semibold text-gray-600">Visibility</legend>
                 {lockedNow ? (
                   <p className="text-sm text-gray-600" data-visibility-locked>
@@ -652,14 +652,14 @@ export default function ProductForm({ product, categories, onClose, onSaved, foc
                     ...(!product && !s.visTouched ? { visibility: s.testProduct ? 'visible' : 'ads' } : {}),
                   }))}
                   className="grid h-11 w-14 shrink-0 place-items-center disabled:opacity-50">
-                  <span className={`relative h-6 w-11 rounded-full transition-colors duration-150 ${f.testProduct ? 'bg-[#2563EB]' : 'bg-gray-300'}`}>
+                  <span className={`relative h-6 w-11 rounded-full transition-colors duration-150 ${f.testProduct ? 'bg-a-action' : 'bg-gray-300'}`}>
                     <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all duration-150 ${f.testProduct ? 'start-[1.375rem]' : 'start-0.5'}`} />
                   </span>
                 </button>
               </div>
               <label className="flex items-center gap-2"><input type="checkbox" checked={f.isFeatured} onChange={(e) => set('isFeatured', e.target.checked)} /> Featured on the home page</label>
               <label className="flex flex-wrap items-center gap-2">“Best seller” chip
-                <select value={f.bestSeller} onChange={(e) => set('bestSeller', e.target.value)} className="min-w-0 max-w-full rounded-lg border bg-white px-2 py-1 text-sm">
+                <select value={f.bestSeller} onChange={(e) => set('bestSeller', e.target.value)} className="min-w-0 max-w-full rounded-lg border bg-a-card px-2 py-1 text-sm">
                   <option value="auto">Auto (top 5 by units sold in 30 days, at least 5 units)</option>
                   <option value="always">Always show</option>
                   <option value="never">Never show</option>

@@ -1,4 +1,5 @@
 import { trackCustom } from './pixel'
+import { session } from './safeStorage.js'
 
 // Product video helpers (Cloudinary: a light phone-friendly MP4, and the first frame as a JPG poster)
 export const isCloudinaryVideo = (url = '') => url.includes('res.cloudinary.com') && url.includes('/video/upload/')
@@ -19,8 +20,8 @@ export function trackVideoPlay(url, name) {
   if (played.has(url)) return
   played.add(url)
   try {
-    if (sessionStorage.getItem(`nx_vp:${url}`)) return
-    sessionStorage.setItem(`nx_vp:${url}`, '1')
+    if (session.get(`nx_vp:${url}`)) return
+    session.set(`nx_vp:${url}`, '1')
   } catch { /* storage blocked: the in-memory check above still limits it to once per page visit */ }
   trackCustom('VideoPlay', { content_name: name, content_type: 'product' })
 }

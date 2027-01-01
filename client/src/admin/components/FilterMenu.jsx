@@ -6,7 +6,7 @@ import { optimizeImg } from '../../lib/image'
 // Same height and style for every filter; closes on a click outside or Esc.
 const filterBtn = (active) =>
   `inline-flex h-10 max-w-[15rem] items-center gap-1.5 rounded-lg border px-3 text-sm transition ${
-    active ? 'border-ink bg-ink text-white' : 'bg-white text-ink hover:bg-gray-100'
+    active ? 'border-ink bg-ink text-white' : 'bg-a-card text-ink hover:bg-gray-100'
   }`
 
 export function FilterMenu({ label, value, active, badge, align = 'start', width = 'w-64', onOpen, children }) {

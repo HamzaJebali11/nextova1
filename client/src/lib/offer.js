@@ -1,13 +1,14 @@
+import { local } from './safeStorage.js'
 const KEY = 'nx_offer'
 const DAY = 24 * 60 * 60 * 1000
 
 export function claimOffer() {
-  localStorage.setItem(KEY, JSON.stringify({ at: Date.now() }))
+  local.set(KEY, JSON.stringify({ at: Date.now() }))
 }
 
 export function hasOffer() {
   try {
-    const o = JSON.parse(localStorage.getItem(KEY))
+    const o = JSON.parse(local.get(KEY))
     return !!o && Date.now() - o.at < DAY
   } catch {
     return false
@@ -15,5 +16,5 @@ export function hasOffer() {
 }
 
 export function clearOffer() {
-  localStorage.removeItem(KEY)
+  local.remove(KEY)
 }

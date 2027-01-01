@@ -69,7 +69,7 @@ export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits =
           </label>
         </div>
 
-        <div className="mt-3 grid gap-2 rounded-xl bg-white p-3 text-sm sm:grid-cols-4">
+        <div className="mt-3 grid gap-2 rounded-xl bg-a-card p-3 text-sm sm:grid-cols-4">
           <div><div className="text-xs text-gray-500">Base cost</div><b>{money(r2(cost))}</b></div>
           <div>
             <div className="text-xs text-gray-500">Ads per unit</div>
@@ -83,7 +83,7 @@ export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits =
           </div>
         </div>
         {variantRows.length > 0 && (
-          <div className="mt-3 overflow-x-auto rounded-xl bg-white p-3" data-variant-costs>
+          <div className="mt-3 overflow-x-auto rounded-xl bg-a-card p-3" data-variant-costs>
             <div className="mb-1 text-xs font-semibold text-gray-600">Per variant</div>
             <table className="w-full min-w-[34rem] text-sm">
               <thead>
@@ -119,7 +119,7 @@ export default function ProductExtras({ f, set, adSpendTotal = 0, defaultUnits =
         )}
         {/* batch profit (all time), from the saved product and the delivered orders */}
         {batch && (
-          <div className="mt-3 rounded-xl bg-white p-3" data-batch-panel>
+          <div className="mt-3 rounded-xl bg-a-card p-3" data-batch-panel>
             <div className="mb-2 text-xs font-semibold text-gray-600">Batch profit (all time, saved values){batch.estimated && <span className="ms-1 font-normal">· ≈ estimated (variant costs)</span>}</div>
             <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
               <div><div className="text-xs text-gray-500">Units purchased</div><b>{batch.unitsPurchased}</b></div>

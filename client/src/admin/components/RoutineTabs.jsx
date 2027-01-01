@@ -11,7 +11,7 @@ export default function RoutineTabs({ tab, onTab, running = 0, due = false, idBa
       label: (on) => (
         <>
           Ad spend
-          {due && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wide ${on ? 'bg-white text-[#2563EB]' : 'bg-[#2563EB] text-white'}`} data-due-tag>Due</span>}
+          {due && <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase leading-none tracking-wide ${on ? 'bg-a-card text-a-blue' : 'bg-a-action text-white'}`} data-due-tag>Due</span>}
         </>
       ),
     },

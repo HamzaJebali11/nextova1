@@ -20,8 +20,8 @@ const TXT = {
 export function Switch({ on, onChange, label, disabled, id }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} id={id}
-      className="grid h-11 w-14 shrink-0 place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] disabled:cursor-not-allowed disabled:opacity-60" data-widget-switch>
-      <span aria-hidden="true" className={`relative h-6 w-11 rounded-full transition-colors duration-200 ${on ? 'bg-[#2563EB]' : 'bg-gray-300'}`}>
+      className="grid h-11 w-14 shrink-0 place-items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue disabled:cursor-not-allowed disabled:opacity-60" data-widget-switch>
+      <span aria-hidden="true" className={`relative h-6 w-11 rounded-full transition-colors duration-200 ${on ? 'bg-a-action' : 'bg-gray-300'}`}>
         <span className={`absolute start-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${on ? 'translate-x-5 rtl:-translate-x-5' : ''}`} />
       </span>
     </button>
@@ -54,15 +54,15 @@ export default function CustomizeDashboard({ open, onClose }) {
           <motion.div ref={panel} role="dialog" aria-modal="true" aria-labelledby="nx-customize-title" dir={lang === 'ar' ? 'rtl' : undefined} lang={lang}
             initial={from} animate={{ x: 0, y: 0 }} exit={from} transition={T.panel}
             className={phone
-              ? 'absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col rounded-t-[20px] bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_40px_rgba(15,23,42,0.22)]'
-              : 'absolute inset-y-0 end-0 flex w-[min(420px,100vw)] flex-col bg-white shadow-[0_24px_50px_rgba(15,23,42,0.22)]'}>
+              ? 'absolute inset-x-0 bottom-0 flex max-h-[85vh] flex-col rounded-t-[20px] bg-a-card pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_40px_rgba(15,23,42,0.22)]'
+              : 'absolute inset-y-0 end-0 flex w-[min(420px,100vw)] flex-col bg-a-card shadow-[0_24px_50px_rgba(15,23,42,0.22)]'}>
             {phone && <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-gray-300" aria-hidden="true" />}
-            <div className="flex items-center justify-between gap-2 border-b border-[#E7EAF3] px-4 py-3">
+            <div className="flex items-center justify-between gap-2 border-b border-a-line px-4 py-3">
               <h2 id="nx-customize-title" className="text-lg font-bold">{t.title}</h2>
-              <button type="button" onClick={onClose} aria-label={t.close} className="grid h-11 w-11 place-items-center rounded-lg text-[#57534E] hover:bg-[#F1F4FA]"><X size={18} /></button>
+              <button type="button" onClick={onClose} aria-label={t.close} className="grid h-11 w-11 place-items-center rounded-lg text-a-text-2 hover:bg-a-inset"><X size={18} /></button>
             </div>
             <p className="px-4 pt-3 text-sm text-gray-500">{t.intro}</p>
-            <ul className="min-h-0 flex-1 divide-y divide-[#E7EAF3] overflow-y-auto overscroll-contain px-4" data-customize-list>
+            <ul className="min-h-0 flex-1 divide-y divide-a-line overflow-y-auto overscroll-contain px-4" data-customize-list>
               {WIDGETS.map((x) => {
                 const on = w.isOn(x.id)
                 const can = w.canToggle(x.id)
@@ -85,9 +85,9 @@ export default function CustomizeDashboard({ open, onClose }) {
                 )
               })}
             </ul>
-            <div className="flex items-center justify-between gap-2 border-t border-[#E7EAF3] px-4 py-3">
+            <div className="flex items-center justify-between gap-2 border-t border-a-line px-4 py-3">
               <span className="text-xs text-gray-500" role="status" data-prefs-state>{w.error ? <span className="text-red-700">{w.error}</span> : w.saving ? t.saving : t.saved}</span>
-              <button type="button" onClick={resetWidgets} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#E7EAF3] px-3 text-sm font-semibold hover:bg-[#F1F4FA]" data-widgets-reset>
+              <button type="button" onClick={resetWidgets} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-a-line px-3 text-sm font-semibold hover:bg-a-inset" data-widgets-reset>
                 <RotateCcw size={15} aria-hidden="true" /> {t.reset}
               </button>
             </div>
@@ -115,7 +115,7 @@ export function WidgetPin({ id }) {
   }
   return (
     <button type="button" aria-pressed={on} onClick={() => setWidget(id, !on)} data-widget-pin={id}
-      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${on ? 'bg-[#DBEAFE] text-[#2563EB]' : 'text-gray-500 hover:bg-[#F1F4FA]'}`}>
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${on ? 'bg-a-blue-soft-3 text-a-blue' : 'text-gray-500 hover:bg-a-inset'}`}>
       {on ? <Pin size={14} aria-hidden="true" /> : <PinOff size={14} aria-hidden="true" />}
       {label}
     </button>

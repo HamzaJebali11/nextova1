@@ -37,11 +37,11 @@ export default function BreakEvenWidget() {
       {err && <p className="text-sm text-red-600">{err}</p>}
       {rows === null && !err && <div className="nx-a-skel h-32 rounded-xl" aria-label="Loading" />}
       {rows?.length === 0 && <p className="text-sm text-gray-500">{t.none}</p>}
-      <ul className="divide-y divide-[#E7EAF3]">
+      <ul className="divide-y divide-a-line">
         {(rows || []).map((r) => (
           <li key={r.id}>
-            <Link to={`/admin/ads-costs/${r.id}`} className="flex min-h-11 items-center gap-3 py-2 hover:bg-[#F1F4FA]" data-break-even-row>
-              {r.image ? <img src={r.image} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" loading="lazy" /> : <span className="h-9 w-9 shrink-0 rounded-lg bg-[#F1F4FA]" />}
+            <Link to={`/admin/ads-costs/${r.id}`} className="flex min-h-11 items-center gap-3 py-2 hover:bg-a-inset" data-break-even-row>
+              {r.image ? <img src={r.image} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" loading="lazy" /> : <span className="h-9 w-9 shrink-0 rounded-lg bg-a-inset" />}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{r.name}</span>
                 <span className="block text-xs text-gray-500">
@@ -49,7 +49,7 @@ export default function BreakEvenWidget() {
                   {r.tracker.priceIsCurrent ? ` · ${t.basedOnPrice}` : ''}
                 </span>
               </span>
-              <span className="shrink-0 text-sm font-bold text-[#2563EB]">{t.more(r.tracker.piecesToBreakEven)}</span>
+              <span className="shrink-0 text-sm font-bold text-a-blue">{t.more(r.tracker.piecesToBreakEven)}</span>
               <ChevronRight size={16} className="shrink-0 text-gray-400 rtl:rotate-180" aria-hidden="true" />
             </Link>
           </li>

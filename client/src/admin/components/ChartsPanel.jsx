@@ -74,7 +74,7 @@ export default function ChartsPanel({ range: r }) {
                   <CartesianGrid stroke={C.grid} vertical={false} />
                   <XAxis dataKey="name" {...axisProps} interval="preserveStartEnd" minTickGap={28} />
                   <YAxis {...axisProps} axisLine={false} tickFormatter={compact} width={44} tickCount={5} />
-                  <Tooltip content={<ChartTip titleFormat={(t) => series.find((x) => x.name === t)?.full || t} />} cursor={{ stroke: '#93C5FD', strokeDasharray: '3 3' }} />
+                  <Tooltip content={<ChartTip titleFormat={(t) => series.find((x) => x.name === t)?.full || t} />} cursor={{ stroke: 'var(--a-chart-prev)', strokeDasharray: '3 3' }} />
                   <Area type="monotone" dataKey="revenue" name="Revenue" hide={hidden.has('revenue')} stroke={C.revenue} strokeWidth={2.25} fill="rgba(37,99,235,0.10)" dot={lastDot(series.length, C.revenue)} activeDot={activeDot(C.revenue)} {...draw} />
                   <Line type="monotone" dataKey="profit" name="Profit" hide={hidden.has('profit')} stroke={C.profit} strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={activeDot(C.profit)} {...draw} />
                   {cmp && <Line type="monotone" dataKey="prev_revenue" name="Revenue (compared period)" hide={hidden.has('prev_revenue')} stroke={C.prevRevenue} strokeWidth={1.75} strokeDasharray="4 4" dot={false} activeDot={activeDot(C.prevRevenue)} {...draw} />}
@@ -89,8 +89,8 @@ export default function ChartsPanel({ range: r }) {
             <div className="grid h-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={statusRows} dataKey="count" nameKey="name" innerRadius="55%" outerRadius="85%" paddingAngle={1} stroke="#FFFFFF" {...draw}>
-                    {statusRows.map((s) => <Cell key={s.status} fill={STATUS_COLORS[s.status] || '#D6D3D1'} />)}
+                  <Pie data={statusRows} dataKey="count" nameKey="name" innerRadius="55%" outerRadius="85%" paddingAngle={1} stroke="var(--a-card)" {...draw}>
+                    {statusRows.map((s) => <Cell key={s.status} fill={STATUS_COLORS[s.status] || 'var(--a-line-strong)'} />)}
                   </Pie>
                   <Tooltip content={<ChartTip format={(v) => `${v} orders`} />} />
                 </PieChart>
@@ -111,7 +111,7 @@ export default function ChartsPanel({ range: r }) {
                 return (
                   <div key={f.step}>
                     <div className="flex justify-between text-xs"><span className="font-medium">{f.step}</span><span><b>{f.n}</b>{i > 0 && f.drop !== null && <span className="ms-2 text-gray-500">−{f.drop}%</span>}</span></div>
-                    <div className="mt-1 h-3 overflow-hidden rounded-full bg-blue-50"><div className="h-3 rounded-full" style={{ width: `${pct}%`, background: ['#BFDBFE', '#93C5FD', '#3B82F6', '#1E3A8A'][i] }} /></div>
+                    <div className="mt-1 h-3 overflow-hidden rounded-full bg-blue-50"><div className="h-3 rounded-full" style={{ width: `${pct}%`, background: ['var(--a-chart-pale)', 'var(--a-chart-prev)', 'var(--a-chart-mid)', 'var(--a-chart-navy)'][i] }} /></div>
                   </div>
                 )
               })}
@@ -194,7 +194,7 @@ export default function ChartsPanel({ range: r }) {
                   <span key={row.w} className="pe-1 text-end font-medium text-gray-600">{row.w}</span>,
                   ...row.hours.map((n, h) => (
                     <span key={`${row.w}${h}`} title={`${row.w} ${h}:00 – ${n} order(s)`} className="aspect-square rounded-sm"
-                      style={{ background: n ? `rgba(37,99,235,${0.12 + 0.88 * (n / heatMax)})` : '#F5F5F4' }} />
+                      style={{ background: n ? `rgba(37,99,235,${0.12 + 0.88 * (n / heatMax)})` : 'var(--a-chip)' }} />
                   )),
                 ])}
               </div>

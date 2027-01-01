@@ -18,3 +18,14 @@
 /admin.webmanifest
   Cache-Control: no-cache
   Content-Type: application/manifest+json
+
+# Round 22 (B3): after a deploy the page must ask for the new index.html (it names the new chunk files), while the
+# hashed files in /assets never change and can be kept for a year. /version.json is never cached (new-version check).
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/version.json
+  Cache-Control: no-store
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

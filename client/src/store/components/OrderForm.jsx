@@ -14,13 +14,14 @@ import { friendlyError } from '../friendlyError'
 import { isValidQatarPhone, toLocalDigits } from '../../lib/phone'
 import { addonsTotalOf } from '../../lib/addons'
 import { bundleLineText } from '../../lib/bundles'
+import { session } from '../../lib/safeStorage.js'
 
 const EMPTY = { name: '', phone: '', areaKey: '', areaOther: '', zone: '', street: '', building: '', address: '', notes: '', website: '' }
 const DRAFT = 'nx_order_draft' // what the customer typed, kept for this tab until the order is placed
 
 function loadDraft() {
   try {
-    const d = JSON.parse(sessionStorage.getItem(DRAFT) || '{}')
+    const d = JSON.parse(session.get(DRAFT) || '{}')
     const clean = Object.fromEntries(Object.keys(EMPTY).filter((k) => k !== 'website' && typeof d[k] === 'string').map((k) => [k, d[k]]))
     return { ...EMPTY, ...clean }
   } catch {
@@ -67,7 +68,7 @@ export default function OrderForm({ lines, onPlaced }) {
     try {
       const { website, ...draft } = f
       void website
-      sessionStorage.setItem(DRAFT, JSON.stringify(draft))
+      session.set(DRAFT, JSON.stringify(draft))
     } catch { /* storage blocked: the form still works */ }
   }, [f])
 
@@ -105,7 +106,7 @@ export default function OrderForm({ lines, onPlaced }) {
       const signature = JSON.stringify(body)
       if (signature === lastLead.current) return
       lastLead.current = signature
-      sessionStorage.setItem('nx_lead', '1')
+      session.set('nx_lead', '1')
       api('/leads', { method: 'POST', body }).catch(() => {})
     }, 1500)
     return () => clearTimeout(timer)
@@ -168,10 +169,10 @@ export default function OrderForm({ lines, onPlaced }) {
         num_items: lines.reduce((n, l) => n + l.qty * (l.bundle ? (Number(l.bundle.pieces) || 1) : 1), 0),
       })
       if (percent > 0) clearOffer()
-      try { sessionStorage.removeItem(DRAFT) } catch { /* optional */ }
+      try { session.remove(DRAFT) } catch { /* optional */ }
       // the thank-you page leaves these products out of "add more" (this tab only; nothing is sent anywhere)
       try {
-        sessionStorage.setItem('nx_last_order', JSON.stringify({
+        session.set('nx_last_order', JSON.stringify({
           n: res.orderNumber, ids: lines.map((l) => l.productId),
           // the add-on choices, shown on the confirmation page ("With …" / "Without …")
           // bundle-only products: "3 locks + 1 lock × 2 · 8 pieces" (in the language the order was placed in)

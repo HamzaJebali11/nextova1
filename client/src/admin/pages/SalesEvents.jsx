@@ -9,7 +9,7 @@ import { EventBannerView } from '../../store/components/EventBanner'
 import { FilterChip, ListTable, PageHeader, SidePanel, Tag, Th, Toolbar } from '../components/ListKit'
 import { btn } from '../components/listStyles'
 
-const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
+const inputCls = 'w-full rounded-lg border bg-a-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 const blank = { name: { en: '', ar: '' }, startDate: '', endDate: '', minPct: 0, maxPct: '', active: true }
 
 function StatusTag({ e }) {
@@ -151,7 +151,7 @@ export default function SalesEvents() {
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Active (shown while its dates are live)
               </label>
-              <div className="rounded-xl border border-line bg-white p-3 text-sm">
+              <div className="rounded-xl border border-line bg-a-card p-3 text-sm">
                 <div className="mb-1 text-xs text-gray-500">Banner preview</div>
                 {/* the same banner the shop shows (same look, see .nx-event in index.css); English texts */}
                 <div className="px-1 pb-4 pt-1">

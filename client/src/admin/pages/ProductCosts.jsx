@@ -29,10 +29,10 @@ const isAr = () => adminLangNow() === 'ar' // the admin's Arabic switch: ?lang=a
 const tx = (en, ar) => (isAr() ? ar : en)
 const money = (n) => baseMoney((Number(n) || 0) + 0) // + 0: never "QAR -0"
 const pct = (v) => (v === null || v === undefined ? tx('n/a', 'غير متاح') : `${Number(v).toFixed(1)}%`)
-const card = 'rounded-[20px] border border-[#E7EAF3] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_rgba(37,99,235,0.06)] sm:p-5'
-const field = 'min-h-11 w-full rounded-xl border border-[#E7EAF3] bg-white px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]'
-const btnPrimary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60'
-const btnGhost = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E7EAF3] bg-white px-3 text-sm font-medium text-ink hover:bg-[#F1F4FA] disabled:opacity-60'
+const card = 'rounded-[20px] border border-a-line bg-a-card p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_rgba(37,99,235,0.06)] sm:p-5'
+const field = 'min-h-11 w-full rounded-xl border border-a-line bg-a-card px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue'
+const btnPrimary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-a-action px-4 text-sm font-semibold text-white hover:bg-a-action-hover disabled:opacity-60'
+const btnGhost = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-a-line bg-a-card px-3 text-sm font-medium text-ink hover:bg-a-inset disabled:opacity-60'
 const SOURCE = { manual: ['Manual', 'يدوي'], weekly: ['Weekly reminder', 'التذكير الأسبوعي'], 'manual-total': ['Manual total', 'إجمالي يدوي'] }
 const ACTION = {
   'cost.purchase': ['Purchase edited', 'تعديل الشراء'], 'adspend.create': ['Ad spend added', 'إضافة إنفاق إعلاني'],
@@ -75,10 +75,10 @@ function AdForm({ pid, entry, onClose, onSaved, onReload }) {
       <form onSubmit={s.run} className="space-y-3" data-ad-form>
         <ErrorBox text={s.error}><ConflictNote err={s.err} onReload={() => { onClose(); onReload?.() }} /></ErrorBox>
         {!entry && (
-          <div className="flex rounded-xl border border-[#E7EAF3] p-1 text-sm" role="radiogroup" aria-label={tx('Days', 'الأيام')}>
+          <div className="flex rounded-xl border border-a-line p-1 text-sm" role="radiogroup" aria-label={tx('Days', 'الأيام')}>
             {[[false, tx('One day', 'يوم واحد')], [true, tx('A range, split evenly', 'فترة، مقسّمة بالتساوي')]].map(([v, l]) => (
               <button key={String(v)} type="button" role="radio" aria-checked={f.range === v} onClick={() => setF({ ...f, range: v })}
-                className={`min-h-11 flex-1 rounded-lg px-2 font-medium ${f.range === v ? 'bg-[#2563EB] text-white' : 'text-gray-600 hover:bg-[#F1F4FA]'}`}>{l}</button>
+                className={`min-h-11 flex-1 rounded-lg px-2 font-medium ${f.range === v ? 'bg-a-action text-white' : 'text-gray-600 hover:bg-a-inset'}`}>{l}</button>
             ))}
           </div>
         )}
@@ -90,7 +90,7 @@ function AdForm({ pid, entry, onClose, onSaved, onReload }) {
           <Field label={tx('Platform', 'المنصة')}><input className={field} maxLength={40} value={f.platform} onChange={(e) => setF({ ...f, platform: e.target.value })} /></Field>
         </div>
         {f.range && n > 1 && Number(f.amount) > 0 && (
-          <p className="rounded-xl bg-[#F1F4FA] p-3 text-sm" data-split-preview>
+          <p className="rounded-xl bg-a-inset p-3 text-sm" data-split-preview>
             {tx(`${n} daily entries of ${money(sp.each)}`, `${n} إدخالات يومية بقيمة ${money(sp.each)}`)}
             {sp.extra > 0 && tx(` (the first ${sp.extra} get 0.01 more)`, ` (أول ${sp.extra} تزيد 0.01)`)}{tx(': they add up to exactly ', ': مجموعها بالضبط ')}<b>{money(Math.round(Number(f.amount) * 100) / 100)}</b>.
           </p>
@@ -136,14 +136,14 @@ function ManualTotalForm({ pid, onClose, onSaved }) {
       <form onSubmit={s.run} className="space-y-3" data-manual-form>
         <ErrorBox text={s.error} />
         <p className="text-sm text-gray-600">{tx('Your original entries are never changed: one adjustment entry makes the total match what you set. A new total for the same period replaces it.', 'لا تتغير إدخالاتك الأصلية: إدخال تعديل واحد يجعل الإجمالي مطابقًا لما تحدده. إجمالي جديد لنفس الفترة يستبدله.')}</p>
-        <div className="flex rounded-xl border border-[#E7EAF3] p-1 text-sm" role="radiogroup" aria-label={tx('Type', 'النوع')}>
+        <div className="flex rounded-xl border border-a-line p-1 text-sm" role="radiogroup" aria-label={tx('Type', 'النوع')}>
           {[['ads', tx('Ad spend', 'الإنفاق الإعلاني')], ['base', tx('Base cost', 'التكلفة الأساسية')]].map(([v, l]) => (
             <button key={v} type="button" role="radio" aria-checked={f.type === v} onClick={() => setF({ ...f, type: v })} data-type={v}
-              className={`min-h-11 flex-1 rounded-lg px-2 font-medium ${f.type === v ? 'bg-[#2563EB] text-white' : 'text-gray-600 hover:bg-[#F1F4FA]'}`}>{l}</button>
+              className={`min-h-11 flex-1 rounded-lg px-2 font-medium ${f.type === v ? 'bg-a-action text-white' : 'text-gray-600 hover:bg-a-inset'}`}>{l}</button>
           ))}
         </div>
         <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={f.whole} onChange={(e) => setF({ ...f, whole: e.target.checked, from: f.from || p?.from || '' })} className="h-4 w-4 accent-[#2563EB]" />
+          <input type="checkbox" checked={f.whole} onChange={(e) => setF({ ...f, whole: e.target.checked, from: f.from || p?.from || '' })} className="h-4 w-4 accent-a-blue" />
           {tx('The whole history', 'كامل السجل')}{f.whole && p?.from ? ` (${p.from} → ${p.to})` : ''}
         </label>
         {!f.whole && (
@@ -154,7 +154,7 @@ function ManualTotalForm({ pid, onClose, onSaved }) {
         )}
         <Field label={tx('The real total (QAR)', 'الإجمالي الحقيقي (ر.ق)')}><input className={field} inputMode="decimal" required value={f.total} onChange={(e) => setF({ ...f, total: e.target.value })} data-total /></Field>
         <Field label={tx('Reason (required)', 'السبب (مطلوب)')}><input className={field} required minLength={3} maxLength={300} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} data-reason /></Field>
-        <div className="rounded-xl bg-[#F1F4FA] p-3 text-sm" aria-live="polite" data-manual-preview>
+        <div className="rounded-xl bg-a-inset p-3 text-sm" aria-live="polite" data-manual-preview>
           {p?.error ? <span className="text-red-700">{p.error}</span> : !p ? tx('Calculating…', 'جارٍ الحساب…') : (
             <>
               {tx('Calculated', 'المحسوب')} <b className="tabular-nums">{money(p.calculated)}</b>
@@ -182,7 +182,7 @@ function ManualTotalEdit({ pid, entry, onClose, onSaved, onReload }) {
         <p className="text-sm text-gray-600">{entry.costType === 'base' ? tx('Base cost', 'التكلفة الأساسية') : tx('Ad spend', 'الإنفاق الإعلاني')} {entry.periodFrom} → {entry.periodTo} · {tx('calculated', 'المحسوب')} {money(entry.calculated)}</p>
         <Field label={tx('The real total (QAR)', 'الإجمالي الحقيقي (ر.ق)')} error={f.total && bad}><input className={field} inputMode="decimal" required value={f.total} onChange={(e) => setF({ ...f, total: toWestern(e.target.value) })} data-total /></Field>
         <Field label={tx('Reason (required)', 'السبب (مطلوب)')}><input className={field} required minLength={3} maxLength={300} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} data-reason /></Field>
-        <p className="rounded-xl bg-[#F1F4FA] p-3 text-sm">{tx('The adjustment is recalculated when you save: the total you set minus what is calculated now for this period.', 'يُعاد حساب التعديل عند الحفظ: الإجمالي الذي تحدده ناقص المحسوب الآن لهذه الفترة.')}</p>
+        <p className="rounded-xl bg-a-inset p-3 text-sm">{tx('The adjustment is recalculated when you save: the total you set minus what is calculated now for this period.', 'يُعاد حساب التعديل عند الحفظ: الإجمالي الذي تحدده ناقص المحسوب الآن لهذه الفترة.')}</p>
         <button type="submit" disabled={s.busy || !!bad || f.reason.trim().length < 3} className={`${btnPrimary} w-full`} data-save>{s.busy ? tx('Saving…', 'جارٍ الحفظ…') : tx('Save changes', 'حفظ التغييرات')}</button>
       </form>
     </Sheet>
@@ -227,9 +227,9 @@ function RowCounts({ pid, target, id, on, onDone }) {
 // extra: a second, information-only line; title: the tooltip of the label; data: a data-* name for the tests
 function Box({ label, value, hint, extra, tone, title, data }) {
   return (
-    <div className="rounded-2xl bg-[#F1F4FA] p-3" {...(data ? { [`data-box-${data}`]: '' } : {})}>
+    <div className="rounded-2xl bg-a-inset p-3" {...(data ? { [`data-box-${data}`]: '' } : {})}>
       <div className="text-xs text-gray-500" title={title || undefined}>{label}</div>
-      <div className={`mt-0.5 text-base font-bold tabular-nums ${tone === 'bad' ? 'text-red-700' : tone === 'good' ? 'text-[#047857]' : 'text-ink'}`} data-value>{value}</div>
+      <div className={`mt-0.5 text-base font-bold tabular-nums ${tone === 'bad' ? 'text-red-700' : tone === 'good' ? 'text-a-mint-text' : 'text-ink'}`} data-value>{value}</div>
       {hint && <div className="text-[11px] text-gray-500" data-hint>{hint}</div>}
       {extra && <div className="text-[11px] text-gray-500" data-extra>{extra}</div>}
     </div>
@@ -264,10 +264,10 @@ function Tracker({ batch, history }) {
         </div>
         <div className="text-end">
           <div className="text-xs text-gray-500">{tx('Profit so far', 'الربح حتى الآن')}</div>
-          <div className={`text-2xl font-bold ${t.profit < 0 ? 'text-red-700' : positive ? 'text-[#047857]' : 'text-ink'}`} data-profit-so-far>
+          <div className={`text-2xl font-bold ${t.profit < 0 ? 'text-red-700' : positive ? 'text-a-mint-text' : 'text-ink'}`} data-profit-so-far>
             <CountUp value={t.profit} format={money} />
           </div>
-          <div className={`text-xs tabular-nums ${t.profitPerPiece < 0 ? 'text-red-700' : positive ? 'text-[#047857]' : 'text-gray-600'}`} data-per-piece-purchased>
+          <div className={`text-xs tabular-nums ${t.profitPerPiece < 0 ? 'text-red-700' : positive ? 'text-a-mint-text' : 'text-gray-600'}`} data-per-piece-purchased>
             {money(t.profitPerPiece)} {tx('per piece purchased', 'لكل قطعة مشتراة')}
           </div>
         </div>
@@ -275,13 +275,13 @@ function Tracker({ batch, history }) {
 
       <div className="mt-4">
         <div className="mb-1 flex justify-between text-xs"><span className="font-semibold tabular-nums" data-recovered-pct>{tx('Recovered', 'تم استرداد')} {pct(rec)}</span><span className="text-gray-500">{money(batch.revenue)} / {money(batch.fullCost)}</span></div>
-        <div className="relative h-3 rounded-full bg-[#E7EAF3]" role="progressbar" aria-label={tx('Recovered', 'تم استرداد')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(rec || 0))} aria-valuetext={pct(rec)}>
-          <motion.div className={`h-3 rounded-full ${positive ? 'bg-[#10B981]' : 'bg-[#2563EB]'}`} style={{ originX: 0 }}
+        <div className="relative h-3 rounded-full bg-a-track" role="progressbar" aria-label={tx('Recovered', 'تم استرداد')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(rec || 0))} aria-valuetext={pct(rec)}>
+          <motion.div className={`h-3 rounded-full ${positive ? 'bg-a-mint' : 'bg-a-action'}`} style={{ originX: 0 }}
             initial={reduce ? false : { width: 0 }} animate={{ width: `${fill}%` }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }} />
           <span className="absolute -top-1 h-5 w-0.5 rounded bg-ink" style={{ insetInlineStart: `${mark}%` }} aria-hidden="true" />
           <span className="absolute top-4 -translate-x-1/2 text-[10px] text-gray-500 rtl:translate-x-1/2" style={{ insetInlineStart: `${mark}%` }} aria-hidden="true">100%</span>
         </div>
-        <p className={`mt-6 text-sm font-semibold ${t.status === 'reached' ? 'text-[#047857]' : 'text-ink'}`} data-break-even-text>
+        <p className={`mt-6 text-sm font-semibold ${t.status === 'reached' ? 'text-a-mint-text' : 'text-ink'}`} data-break-even-text>
           {t.status === 'reached'
             ? tx(`Break-even reached${t.breakEvenPiece ? ` (at piece ${t.breakEvenPiece})` : ''}`, `تم بلوغ نقطة التعادل${t.breakEvenPiece ? ` (عند القطعة ${t.breakEvenPiece})` : ''}`)
             : t.piecesToBreakEven === null ? tx('No price to estimate the break-even', 'لا يوجد سعر لتقدير نقطة التعادل')
@@ -359,7 +359,7 @@ export default function ProductCosts() {
   const close = useCallback(() => setDialog(null), [])
 
   if (error && !data) return <div className={card}><p className="text-sm text-red-700" role="alert">{error}</p><Link to="/admin/ads" className="mt-2 inline-block text-sm underline">{tx('Back to Ads & costs', 'العودة إلى الإعلانات والتكاليف')}</Link></div>
-  if (!data) return <div className={`${card} animate-pulse`}><div className="h-6 w-48 rounded bg-[#E7EAF3]" /><div className="mt-4 h-32 rounded bg-[#F1F4FA]" /></div>
+  if (!data) return <div className={`${card} animate-pulse`}><div className="h-6 w-48 rounded bg-a-track" /><div className="mt-4 h-32 rounded bg-a-inset" /></div>
   const { product, purchase, batch, summary, entries, deleted, log } = data
   const purchases = data.purchases || []
   const nc = data.notCounted || { total: 0, purchases: 0, units: 0, ads: 0, noRealPurchase: false }
@@ -389,7 +389,7 @@ export default function ProductCosts() {
 
       <RangeHeader r={r} quick={['month', 'last30']} basis="revenue by delivery date, stock by purchase date, ad spend by entry date"
         title={<span className="flex min-w-0 items-center gap-3">
-          {product.image ? <img src={optimizeImg(product.image, 96)} alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl object-cover" /> : <span className="h-11 w-11 shrink-0 rounded-xl bg-[#E7EAF3]" />}
+          {product.image ? <img src={optimizeImg(product.image, 96)} alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl object-cover" /> : <span className="h-11 w-11 shrink-0 rounded-xl bg-a-track" />}
           <span className="min-w-0"><span className="block truncate">{isAr() && product.nameAr ? product.nameAr : product.name}</span>
             <span className="block text-sm font-normal text-gray-500">{tx('Product costs', 'تكاليف المنتج')}{!product.active ? ` · ${tx('hidden in store', 'مخفي في المتجر')}` : ''}</span></span>
         </span>}
@@ -450,9 +450,9 @@ export default function ProductCosts() {
           </dl>
         </div>
         {purchases.length > 0 && (
-          <ul className="mt-3 divide-y divide-[#E7EAF3] rounded-2xl border border-[#E7EAF3]" data-purchase-list>
+          <ul className="mt-3 divide-y divide-a-line rounded-2xl border border-a-line" data-purchase-list>
             {purchases.map((x) => (
-              <li key={x.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm ${x.countsInCost ? '' : 'bg-[#F6F7F9] text-gray-500'}`} data-purchase-row={x.countsInCost ? 'real' : 'test'} data-purchase-id={x.id}>
+              <li key={x.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm ${x.countsInCost ? '' : 'bg-a-inset-2 text-gray-500'}`} data-purchase-row={x.countsInCost ? 'real' : 'test'} data-purchase-id={x.id}>
                 <span className="tabular-nums" data-row-date>{x.purchasedOn}</span>
                 <span className="tabular-nums" dir="ltr" data-row-math>{x.units} × {money(x.unitCost)} = <b>{money(x.total)}</b></span>
                 {!x.countsInCost && <TestTag lang={lang} />}
@@ -462,7 +462,7 @@ export default function ProductCosts() {
                   <RowCounts pid={pid} target="purchase" id={x.id} on={x.countsInCost} onDone={done} />
                   <HistoryButton items={logFor(log, x.id)} label={tx(`History of the purchase of ${x.purchasedOn}`, `سجل شراء ${x.purchasedOn}`)} />
                   <button type="button" onClick={() => setDialog({ kind: 'editPurchase', entry: x })} aria-label={tx(`Edit purchase of ${x.purchasedOn}`, `تعديل شراء ${x.purchasedOn}`)} data-edit-purchase={x.id}
-                    className="inline-grid h-11 w-11 place-items-center rounded-xl text-[#2563EB] hover:bg-[#EFF4FF]"><Pencil size={16} /></button>
+                    className="inline-grid h-11 w-11 place-items-center rounded-xl text-a-blue hover:bg-a-blue-soft"><Pencil size={16} /></button>
                   <button type="button" onClick={() => setDialog({ kind: 'deletePurchase', entry: x })} aria-label={tx(`Delete purchase of ${x.purchasedOn}`, `حذف شراء ${x.purchasedOn}`)} data-delete-purchase={x.id}
                     className="inline-grid h-11 w-11 place-items-center rounded-xl text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
                 </span>
@@ -473,7 +473,7 @@ export default function ProductCosts() {
         {showDeleted && deletedPurchases.length > 0 && (
           <ul className="mt-3 space-y-2" data-deleted-purchases>
             {deletedPurchases.map((x) => (
-              <li key={x.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#E7EAF3] p-3 text-sm text-gray-600" data-deleted-purchase={x.id}>
+              <li key={x.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-a-line p-3 text-sm text-gray-600" data-deleted-purchase={x.id}>
                 <span className="tabular-nums line-through" dir="ltr">{x.units} × {money(x.unitCost)} = {money(x.total)}</span><span>{x.purchasedOn}</span>
                 <span className="text-xs">{tx('deleted by', 'حذفه')} {x.deletedBy} · {tx('restorable until', 'قابل للاسترجاع حتى')} {new Date(x.restoreUntil).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'Asia/Qatar' })}{x.stockRemoved ? ` · ${tx(`stock +${x.stockRemoved} when restored`, `المخزون +${x.stockRemoved} عند الاسترجاع`)}` : ''}</span>
                 <RestorePurchase pid={pid} entry={x} onDone={done} />
@@ -481,7 +481,7 @@ export default function ProductCosts() {
             ))}
           </ul>
         )}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F6F7F9] p-3 text-sm text-gray-500" data-not-counted-line>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-a-inset-2 p-3 text-sm text-gray-500" data-not-counted-line>
           <span>{tx('Not counted (test)', 'غير محسوب (تجريبي)')}: <b className="tabular-nums">{money(nc.total)}</b>
             <span className="text-xs"> · {tx(`purchases ${money(nc.purchases)} (${nc.units} units), ad spend ${money(nc.ads)}`, `مشتريات ${money(nc.purchases)} (${nc.units} قطعة)، إنفاق إعلاني ${money(nc.ads)}`)}</span></span>
           <span className="flex flex-wrap gap-2">
@@ -504,8 +504,8 @@ export default function ProductCosts() {
         {manualTotals.length > 0 && (
           <ul className="mb-3 space-y-2">
             {manualTotals.map((m) => (
-              <li key={m.id} className={`flex flex-wrap items-center gap-2 rounded-xl border border-[#BFD3FB] bg-[#EFF4FF] p-3 text-sm ${m.countsInCost ? '' : 'opacity-60'}`} data-manual-total={m.id}>
-                <span className="rounded-full bg-[#2563EB] px-2 py-0.5 text-[11px] font-semibold text-white">{tx('Manual total', 'إجمالي يدوي')}</span>{!m.countsInCost && <TestTag lang={lang} />}
+              <li key={m.id} className={`flex flex-wrap items-center gap-2 rounded-xl border border-a-blue-line bg-a-blue-soft p-3 text-sm ${m.countsInCost ? '' : 'opacity-60'}`} data-manual-total={m.id}>
+                <span className="rounded-full bg-a-action px-2 py-0.5 text-[11px] font-semibold text-white">{tx('Manual total', 'إجمالي يدوي')}</span>{!m.countsInCost && <TestTag lang={lang} />}
                 <span>{m.costType === 'base' ? tx('Base cost', 'التكلفة الأساسية') : tx('Ad spend', 'الإنفاق الإعلاني')} {m.periodFrom} → {m.periodTo}: <b className="tabular-nums">{money(m.total)}</b>
                   <span className="text-gray-600"> ({tx('calculated', 'المحسوب')} {money(m.calculated)}, {tx('adjustment', 'التعديل')} {money(m.amount)})</span></span>
                 <span className="basis-full text-xs text-gray-600 sm:basis-auto">{m.reason} · {m.by}{m.at ? ` · ${new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Qatar' })}` : ''}</span>
@@ -521,9 +521,9 @@ export default function ProductCosts() {
             {/* phone: stacked cards; wider: a table */}
             <ul className="space-y-2 md:hidden">
               {entries.filter((e) => e.source !== 'manual-total').map((e) => (
-                <li key={e.id} className={`rounded-xl border border-[#E7EAF3] p-3 ${e.countsInCost ? '' : 'bg-[#F6F7F9] text-gray-500'}`} data-entry={e.id} data-counts={e.countsInCost ? 'real' : 'test'}>
+                <li key={e.id} className={`rounded-xl border border-a-line p-3 ${e.countsInCost ? '' : 'bg-a-inset-2 text-gray-500'}`} data-entry={e.id} data-counts={e.countsInCost ? 'real' : 'test'}>
                   <div className="flex items-center justify-between gap-2"><b className="tabular-nums">{money(e.amount)}{!e.countsInCost && <TestTag lang={lang} />}</b><span className="text-sm text-gray-600">{e.date}{e.days > 1 ? ` +${e.days - 1}d` : ''}</span></div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-600"><span className="rounded-full bg-[#F1F4FA] px-2 py-0.5">{tx(...SOURCE[e.source])}</span>{e.platform}{e.note && <span className="w-full">{e.note}</span>}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-600"><span className="rounded-full bg-a-inset px-2 py-0.5">{tx(...SOURCE[e.source])}</span>{e.platform}{e.note && <span className="w-full">{e.note}</span>}</div>
                   <div className="mt-2 flex gap-2">
                     <RowCounts pid={pid} target="ad" id={e.id} on={e.countsInCost} onDone={done} />
                     <HistoryButton items={logFor(log, e.id)} />
@@ -535,19 +535,19 @@ export default function ProductCosts() {
             </ul>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-sm">
-                <thead><tr className="border-b border-[#E7EAF3] text-xs text-gray-500"><th className="py-2 text-start">{tx('Date', 'التاريخ')}</th><th className="text-end">{tx('Amount', 'المبلغ')}</th><th className="ps-4 text-start">{tx('Source', 'المصدر')}</th><th className="text-start">{tx('Platform', 'المنصة')}</th><th className="text-start">{tx('Note', 'ملاحظة')}</th><th className="text-start">{tx('Counts in cost', 'يُحسب في التكلفة')}</th><th className="w-48"><span className="sr-only">{tx('Actions', 'إجراءات')}</span></th></tr></thead>
-                <tbody className="divide-y divide-[#E7EAF3]">
+                <thead><tr className="border-b border-a-line text-xs text-gray-500"><th className="py-2 text-start">{tx('Date', 'التاريخ')}</th><th className="text-end">{tx('Amount', 'المبلغ')}</th><th className="ps-4 text-start">{tx('Source', 'المصدر')}</th><th className="text-start">{tx('Platform', 'المنصة')}</th><th className="text-start">{tx('Note', 'ملاحظة')}</th><th className="text-start">{tx('Counts in cost', 'يُحسب في التكلفة')}</th><th className="w-48"><span className="sr-only">{tx('Actions', 'إجراءات')}</span></th></tr></thead>
+                <tbody className="divide-y divide-a-line">
                   {entries.filter((e) => e.source !== 'manual-total').map((e) => (
-                    <tr key={e.id} data-entry={e.id} data-counts={e.countsInCost ? 'real' : 'test'} className={e.countsInCost ? '' : 'bg-[#F6F7F9] text-gray-500'}>
+                    <tr key={e.id} data-entry={e.id} data-counts={e.countsInCost ? 'real' : 'test'} className={e.countsInCost ? '' : 'bg-a-inset-2 text-gray-500'}>
                       <td className="py-2 tabular-nums">{e.date}{e.days > 1 ? <span className="text-xs text-gray-500"> ({e.days} {tx('days', 'أيام')})</span> : ''}</td>
                       <td className="text-end font-semibold tabular-nums">{money(e.amount)}{!e.countsInCost && <TestTag lang={lang} />}</td>
-                      <td className="ps-4"><span className="rounded-full bg-[#F1F4FA] px-2 py-0.5 text-xs">{tx(...SOURCE[e.source])}</span></td>
+                      <td className="ps-4"><span className="rounded-full bg-a-inset px-2 py-0.5 text-xs">{tx(...SOURCE[e.source])}</span></td>
                       <td className="text-gray-600">{e.platform}</td>
                       <td className="max-w-[16rem] truncate text-gray-600" title={e.note}>{e.note}</td>
                       <td><RowCounts pid={pid} target="ad" id={e.id} on={e.countsInCost} onDone={done} /></td>
                       <td className="whitespace-nowrap text-end">
                         <HistoryButton items={logFor(log, e.id)} />
-                        <button type="button" onClick={() => setDialog({ kind: 'ad', entry: e })} data-edit-ad={e.id} aria-label={tx(`Edit entry of ${e.date}`, `تعديل إدخال ${e.date}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-gray-600 hover:bg-[#F1F4FA]"><Pencil size={16} /></button>
+                        <button type="button" onClick={() => setDialog({ kind: 'ad', entry: e })} data-edit-ad={e.id} aria-label={tx(`Edit entry of ${e.date}`, `تعديل إدخال ${e.date}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-gray-600 hover:bg-a-inset"><Pencil size={16} /></button>
                         <button type="button" onClick={() => setDialog({ kind: 'delete', entry: e })} aria-label={tx(`Delete entry of ${e.date}`, `حذف إدخال ${e.date}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
                       </td>
                     </tr>
@@ -558,15 +558,15 @@ export default function ProductCosts() {
           </>
         )}
         <label className="mt-4 flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} className="h-4 w-4 accent-[#2563EB]" data-show-deleted />
+          <input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} className="h-4 w-4 accent-a-blue" data-show-deleted />
           {tx('Deleted entries (restorable for 30 days)', 'الإدخالات المحذوفة (قابلة للاسترجاع لمدة 30 يومًا)')}
         </label>
         {showDeleted && (
           deleted.length === 0 ? <p className="text-sm text-gray-500">{tx('Nothing deleted in the last 30 days.', 'لا شيء محذوف في آخر 30 يومًا.')}</p> : (
             <ul className="mt-2 space-y-2">
               {deleted.map((e) => (
-                <li key={e.trashId} className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#E7EAF3] p-3 text-sm text-gray-600" data-deleted={e.id}>
-                  <span className="tabular-nums line-through">{money(e.amount)}</span><span>{e.date}</span><span className="rounded-full bg-[#F1F4FA] px-2 py-0.5 text-xs">{tx(...SOURCE[e.source])}</span>
+                <li key={e.trashId} className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-a-line p-3 text-sm text-gray-600" data-deleted={e.id}>
+                  <span className="tabular-nums line-through">{money(e.amount)}</span><span>{e.date}</span><span className="rounded-full bg-a-inset px-2 py-0.5 text-xs">{tx(...SOURCE[e.source])}</span>
                   <span className="text-xs">{tx('deleted by', 'حذفه')} {e.deletedBy} · {tx('restorable until', 'قابل للاسترجاع حتى')} {new Date(e.restoreUntil).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'Asia/Qatar' })}</span>
                   <RestoreButton pid={pid} entry={e} onDone={done} />
                 </li>
@@ -580,7 +580,7 @@ export default function ProductCosts() {
       <details className={card} data-log>
         <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold"><History size={16} aria-hidden="true" /> {tx('Change log', 'سجل التغييرات')} <span className="text-sm font-normal text-gray-500">({log.length})</span></summary>
         {log.length === 0 ? <p className="mt-2 text-sm text-gray-500">{tx('No changes yet.', 'لا توجد تغييرات بعد.')}</p> : (
-          <ul className="mt-2 divide-y divide-[#E7EAF3] text-sm">
+          <ul className="mt-2 divide-y divide-a-line text-sm">
             {log.map((l) => (
               <li key={l.id} className="py-2" data-log-row={l.action}>
                 <div className="flex flex-wrap justify-between gap-2"><b>{tx(...(ACTION[l.action] || [l.action, l.action]))}</b><span className="text-xs text-gray-500">{l.by} · {new Date(l.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Qatar' })}</span></div>
@@ -665,7 +665,7 @@ function DeletePurchase({ pid, entry, stock, onClose, onDeleted }) {
     <Sheet title={tx('Delete this purchase?', 'حذف هذا الشراء؟')} onClose={onClose} data="delete-purchase-dialog">
       <form onSubmit={s.run} className="space-y-3" data-confirm>
         <ErrorBox text={s.error} />
-        <div className="rounded-xl bg-[#F1F4FA] p-3 text-sm">
+        <div className="rounded-xl bg-a-inset p-3 text-sm">
           <p className="font-semibold tabular-nums" dir="ltr">{entry.purchasedOn} · {entry.units} × {money(entry.unitCost)} = {money(entry.total)}</p>
           {entry.note && <p className="mt-1 text-xs text-gray-600">{entry.note}</p>}
         </div>
@@ -675,8 +675,8 @@ function DeletePurchase({ pid, entry, stock, onClose, onDeleted }) {
           <li className="text-xs text-gray-500">{tx('Undo for 10 seconds, then "Deleted entries" for 30 days.', 'تراجع لمدة 10 ثوانٍ، ثم "الإدخالات المحذوفة" لمدة 30 يومًا.')}</li>
         </ul>
         {negative && (
-          <label className="flex min-h-11 items-center gap-2 rounded-xl bg-[#FEF2F2] p-3 text-sm font-medium text-[#B91C1C]">
-            <input type="checkbox" className="h-5 w-5 accent-[#DC2626]" checked={clamp} onChange={(e) => setClamp(e.target.checked)} data-clamp />
+          <label className="flex min-h-11 items-center gap-2 rounded-xl bg-a-bad-soft p-3 text-sm font-medium text-a-bad-text-2">
+            <input type="checkbox" className="h-5 w-5 accent-a-bad-text" checked={clamp} onChange={(e) => setClamp(e.target.checked)} data-clamp />
             {tx(`Stock cannot go below 0: set it to 0 (from ${now}). Orders already placed keep their quantities.`, `لا يمكن أن ينزل المخزون تحت 0: اجعله 0 (من ${now}). الطلبات المسجلة تحتفظ بكمياتها.`)}
           </label>
         )}

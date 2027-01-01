@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { captureUtm } from '../lib/utm'
 import { trackVisit } from '../lib/track'
@@ -10,10 +10,14 @@ import WhatsAppButton from './components/WhatsAppButton'
 import CartDrawer from './components/CartDrawer'
 import PixelTracker from './components/PixelTracker'
 import { whenIdle } from '../lib/idle'
+import { lazyWithRetry } from '../lib/lazyWithRetry'
+import QuietBoundary from '../QuietBoundary'
+import { applyOnNavigation, startVersionWatch } from '../lib/appVersion'
 
 // non-essential extras: their code downloads and runs only after the page is idle or on the first interaction
-const RecentOrderPopup = lazy(() => whenIdle().then(() => import('./components/RecentOrderPopup')))
-const ExitOffer = lazy(() => whenIdle().then(() => import('./components/ExitOffer')))
+// (if one of them cannot load, e.g. after a deploy, it is simply left out: QuietBoundary, never the error screen)
+const RecentOrderPopup = lazyWithRetry(() => whenIdle().then(() => import('./components/RecentOrderPopup')))
+const ExitOffer = lazyWithRetry(() => whenIdle().then(() => import('./components/ExitOffer')))
 import { MotionConfig } from 'framer-motion'
 import ClarityLoader from './components/ClarityLoader'
 
@@ -22,9 +26,16 @@ export default function StoreLayout() {
 
   useEffect(() => {
     captureUtm()
+    startVersionWatch() // a newer deploy: loaded on the next page change, never while typing (Round 22, B4)
   }, [])
 
+  // a page change (not the first page): a newer deploy is loaded now, when nobody is typing (reload = new version)
+  const lastPath = useRef(pathname)
   useEffect(() => {
+    if (lastPath.current !== pathname) {
+      lastPath.current = pathname
+      if (applyOnNavigation()) return // reloading into the new version
+    }
     trackVisit(pathname)
   }, [pathname])
 
@@ -57,10 +68,10 @@ export default function StoreLayout() {
       </main>
       <Footer />
       <WhatsAppButton />
-      <Suspense fallback={null}><RecentOrderPopup /></Suspense>
+      <QuietBoundary><Suspense fallback={null}><RecentOrderPopup /></Suspense></QuietBoundary>
       <CartDrawer />
       <PixelTracker />
-      <Suspense fallback={null}><ExitOffer /></Suspense>
+      <QuietBoundary><Suspense fallback={null}><ExitOffer /></Suspense></QuietBoundary>
       <ClarityLoader />
     </div>
     </MotionConfig>

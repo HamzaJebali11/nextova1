@@ -13,6 +13,9 @@ import AlertsBell from './components/AlertsBell'
 import TestsPill from './components/TestsPill'
 import { usePageMeta } from '../lib/seo'
 import SoundButton from './components/SoundButton'
+import ThemeSwitch from './components/ThemeSwitch'
+import NewVersionBar from './components/NewVersionBar'
+import { startVersionWatch } from '../lib/appVersion'
 import { useAdminLang } from './lib/adminLang'
 import Toasts from './components/Toasts'
 import { refreshPush, setIconBadge } from './lib/push'
@@ -22,11 +25,13 @@ const rtlPage = () => typeof document !== 'undefined' && document.documentElemen
 
 // Round 19: the top bar's three buttons, the same group on the phone bar and in the sidebar: Tests pill, speaker, bell,
 // 34px high on one centre line, 8px apart, never shrinking (the brand truncates instead). Mirrored in Arabic (RTL).
+// Round 22: the night mode switch (26px high) sits between the speaker and the bell.
 function TopButtons() {
   return (
     <span className="flex shrink-0 items-center gap-2" data-top-buttons>
       <TestsPill compact />
       <SoundButton />
+      <ThemeSwitch />
       <AlertsBell />
     </span>
   )
@@ -70,6 +75,8 @@ export default function AdminLayout() {
 
   // a push subscription the browser renewed by itself is sent to the server again (nothing is asked here)
   useEffect(() => { refreshPush() }, [])
+  // a deploy while the admin is open: the slim "New version" bar (checked every 5 minutes and when the tab is shown)
+  useEffect(() => { startVersionWatch() }, [])
 
   // refresh every 30 seconds, when you come back to the tab, and when you change page
   useEffect(() => {
@@ -139,11 +146,12 @@ export default function AdminLayout() {
   return (
     <MotionConfig reducedMotion={reduce ? 'always' : 'never'} transition={SPRING}>
       <div className="nx-admin min-h-screen lg:flex print:bg-white">
+        <NewVersionBar />
         <OrderToasts onNew={onNewOrders} />
         <QuickSearch />
         <Toasts />
         {/* Desktop sidebar (from 1024 px): the menu in groups. Narrower: the same menu in a drawer (never beside the page) */}
-        <aside className="sticky top-0 z-[2] hidden h-screen w-60 shrink-0 flex-col border-e border-[#E7EAF3] bg-white p-3 shadow-[6px_0_24px_rgba(30,64,175,0.06)] lg:flex print:hidden rtl:shadow-[-6px_0_24px_rgba(30,64,175,0.06)]">
+        <aside className="sticky top-0 z-[2] hidden h-screen w-60 shrink-0 flex-col border-e border-a-line bg-a-card p-3 shadow-[6px_0_24px_rgba(30,64,175,0.06)] lg:flex print:hidden rtl:shadow-[-6px_0_24px_rgba(30,64,175,0.06)]">
           {/* Round 19: the sidebar is 240px: the brand on its own line (min-width 0, ellipsis if ever too long), the three
               buttons on the line under it, so neither is cut off */}
           <div className="mb-4 min-w-0 ps-3 pe-2 pt-1" dir={barDir} data-topbar>
@@ -154,7 +162,7 @@ export default function AdminLayout() {
           <div className="nx-noscrollbar flex-1 overflow-y-auto pe-1">
             <AdminNav counts={counts} />
           </div>
-          <div className="border-t border-[#E7EAF3] pt-3 text-sm">
+          <div className="border-t border-a-line pt-3 text-sm">
             <div className="truncate px-3 text-gray-500">{admin?.email}</div>
             <button onClick={logout}
               className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-gray-600 hover:bg-gray-100">
@@ -165,11 +173,11 @@ export default function AdminLayout() {
 
         <div className="min-w-0 flex-1">
           {/* Under 1024 px: top bar with the menu button (the same grouped menu in a drawer) */}
-          <header dir={barDir} className="sticky top-0 z-[var(--z-header)] flex min-w-0 items-center gap-1 border-b border-[#E7EAF3] bg-white py-1.5 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] shadow-[0_4px_16px_rgba(30,64,175,0.06)] sm:gap-2 lg:hidden print:hidden">
+          <header dir={barDir} className="sticky top-0 z-[var(--z-header)] flex min-w-0 items-center gap-1 border-b border-a-line bg-a-card py-1.5 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] shadow-[0_4px_16px_rgba(30,64,175,0.06)] sm:gap-2 lg:hidden print:hidden">
             <button ref={burger} type="button" onClick={() => { setDrawerFor(pathname); setDrawer(true) }} aria-label="Open the menu" aria-expanded={drawer} aria-controls="nx-admin-drawer"
               className="relative grid h-11 w-10 shrink-0 place-items-center rounded-lg hover:bg-gray-100">
               <Menu size={20} />
-              {total > 0 && <span className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white" aria-hidden="true" />}
+              {total > 0 && <span className="absolute end-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-a-card" aria-hidden="true" />}
             </button>
             <span className="flex min-w-0 flex-1 items-center gap-2 font-bold" data-brand><span className="min-w-0 truncate" dir="ltr">Nextova</span> <LiveDot /></span>
             {/* B1: the weekly tests pill ("1/3" on the phone), the order sound speaker, the bell (34px, 8px apart), then logout */}
@@ -185,7 +193,7 @@ export default function AdminLayout() {
                 <motion.div className="absolute inset-0 bg-black/40" aria-hidden="true" onClick={() => setDrawer(false)}
                   initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DUR.enter, ease: EASE }} />
                 <motion.div ref={panel} id="nx-admin-drawer" role="dialog" aria-modal="true" aria-label="Admin menu"
-                  className="absolute inset-y-0 start-0 flex w-[min(19rem,85vw)] flex-col bg-white p-3 shadow-[var(--a-modal-shadow)]"
+                  className="absolute inset-y-0 start-0 flex w-[min(19rem,85vw)] flex-col bg-a-card p-3 shadow-[var(--a-modal-shadow)]"
                   initial={{ x: rtlPage() ? '100%' : '-100%' }} animate={{ x: 0 }} exit={{ x: rtlPage() ? '100%' : '-100%' }} transition={SPRING}>
                   <div className="mb-3 flex items-center justify-between px-2">
                     <span className="text-lg font-bold">Nextova <span className="text-xs font-normal text-gray-400">admin</span></span>

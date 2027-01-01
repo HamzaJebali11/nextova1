@@ -15,8 +15,8 @@ export default function MotionCard() {
           {system && <p className="mt-1 text-xs text-gray-500" data-motion-system>This device already asks for less motion, so animations are off anyway.</p>}
         </div>
         <button type="button" role="switch" aria-checked={on} aria-labelledby="nx-motion-title" onClick={() => setReduceSwitch(!on)} data-reduce-switch data-no-press
-          className="grid h-11 w-14 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
-          <span className={`relative h-6 w-11 rounded-full transition-colors duration-200 ${on ? 'bg-[#2563EB]' : 'bg-[#D6D3D1]'}`} aria-hidden="true">
+          className="grid h-11 w-14 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-a-blue">
+          <span className={`relative h-6 w-11 rounded-full transition-colors duration-200 ${on ? 'bg-a-action' : 'bg-a-line-strong'}`} aria-hidden="true">
             <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] start-0.5 ${on ? 'translate-x-5 rtl:-translate-x-5' : ''}`} />
           </span>
         </button>

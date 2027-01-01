@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import { optimizeImg } from '../../lib/image'
 import { AREAS } from '../areas'
 import { useStore } from '../storeContext'
+import { session } from '../../lib/safeStorage.js'
 
 function ago(date, lang) {
   const rtf = new Intl.RelativeTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en', { numeric: 'auto' })
@@ -20,7 +21,7 @@ export default function RecentOrderPopup() {
   const { pathname } = useLocation()
   const [orders, setOrders] = useState([])
   const [idx, setIdx] = useState(-1)
-  const [off, setOff] = useState(() => sessionStorage.getItem('nx_popup_off') === '1')
+  const [off, setOff] = useState(() => session.get('nx_popup_off') === '1')
 
   const enabled = settings.salesPopup !== false && !off
   const hiddenHere = ['/checkout', '/order-success'].some((p) => pathname.startsWith(p))
@@ -57,7 +58,7 @@ export default function RecentOrderPopup() {
   const areaName = lang === 'ar' && o?.areaAr ? o.areaAr : area ? (lang === 'ar' ? area.ar : area.en) : o?.area
 
   function dismiss() {
-    sessionStorage.setItem('nx_popup_off', '1')
+    session.set('nx_popup_off', '1')
     setOff(true)
     setIdx(-1)
   }

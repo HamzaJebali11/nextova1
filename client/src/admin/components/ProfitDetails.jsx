@@ -82,9 +82,9 @@ function Sub({ items, render, t }) {
   const shown = all ? items : items.slice(0, LIMIT)
   return (
     <>
-      <ul className="mt-1 space-y-1 border-s-2 border-[#E7EAF3] ps-3">{shown.map(render)}</ul>
+      <ul className="mt-1 space-y-1 border-s-2 border-a-line ps-3">{shown.map(render)}</ul>
       {items.length > LIMIT && (
-        <button type="button" onClick={() => setAll((v) => !v)} className="mt-1 min-h-8 text-xs font-semibold text-[#2563EB] underline" data-show-all>
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-1 min-h-8 text-xs font-semibold text-a-blue underline" data-show-all>
           {all ? t.showLess : t.showAll(items.length)}
         </button>
       )}
@@ -95,9 +95,9 @@ function Sub({ items, render, t }) {
 function Line({ label, hint, value, to, strong, tone, data }) {
   const text = <span className={`min-w-0 ${strong ? 'font-semibold' : ''}`}>{label}{hint && <span className="block text-xs font-normal text-gray-500">{hint}</span>}</span>
   return (
-    <div className={`flex items-start justify-between gap-3 py-2 ${strong ? 'border-t border-[#E7EAF3] text-base' : 'text-sm'}`} data-line={data}>
+    <div className={`flex items-start justify-between gap-3 py-2 ${strong ? 'border-t border-a-line text-base' : 'text-sm'}`} data-line={data}>
       {to ? <Link to={to} className="min-w-0 hover:underline">{text}</Link> : text}
-      <span className={`shrink-0 tabular-nums ${strong ? 'font-extrabold' : 'font-semibold'} ${tone === 'bad' ? 'text-red-700' : tone === 'good' ? 'text-[#047857]' : ''}`} dir="ltr">{value}</span>
+      <span className={`shrink-0 tabular-nums ${strong ? 'font-extrabold' : 'font-semibold'} ${tone === 'bad' ? 'text-red-700' : tone === 'good' ? 'text-a-mint-text' : ''}`} dir="ltr">{value}</span>
     </div>
   )
 }
@@ -129,7 +129,7 @@ function Body({ d, t }) {
         <li key={x.id} className="flex justify-between gap-3 text-xs" data-ad>
           <Link to={costsPage(x.product)} className="min-w-0 break-words hover:underline">
             {x.name || t.general} · {dayText(x.from, x.to)}
-            {tag(x) && <span className="ms-1 rounded-full bg-[#F1F4FA] px-1.5 py-px text-[10px] font-semibold text-gray-600" data-tag={x.tag}>{tag(x)}</span>}
+            {tag(x) && <span className="ms-1 rounded-full bg-a-inset px-1.5 py-px text-[10px] font-semibold text-gray-600" data-tag={x.tag}>{tag(x)}</span>}
           </Link>
           <span className="shrink-0 tabular-nums text-gray-700" dir="ltr">{money(r2(x.amount))}</span>
         </li>
@@ -139,7 +139,7 @@ function Body({ d, t }) {
       <Line data="profit" strong label={`= ${t.profit}`} value={money(r2(b.net))} tone={r2(b.net) < 0 ? 'bad' : r2(b.net) > 0 ? 'good' : undefined} />
 
       {/* never part of a total: grey, below the profit */}
-      <div className="mt-3 rounded-xl bg-[#F6F7F9] p-3 text-gray-500" data-not-counted>
+      <div className="mt-3 rounded-xl bg-a-inset-2 p-3 text-gray-500" data-not-counted>
         <div className="flex justify-between gap-3 text-sm"><span>{t.notCounted}</span><span className="tabular-nums" dir="ltr">{money(r2(ex.total))}</span></div>
         <div className="text-xs">{exItems.length ? t.notCountedHint : t.none}</div>
         <Sub t={t} items={exItems} render={(x) => (
@@ -193,7 +193,7 @@ export default function ProfitDetails({ query, light = false }) {
   const head = (
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-base font-semibold" id="nx-profit-title">{t.title}</h2>
-      <button type="button" onClick={close} aria-label={t.close} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[#57534E] hover:bg-[#F1F4FA]"><X size={18} /></button>
+      <button type="button" onClick={close} aria-label={t.close} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-a-text-2 hover:bg-a-inset"><X size={18} /></button>
     </div>
   )
   const content = err
@@ -203,7 +203,7 @@ export default function ProfitDetails({ query, light = false }) {
   return (
     <>
       <button ref={btn} type="button" onClick={() => { setErr(''); setOpen(true) }} aria-haspopup="dialog" aria-expanded={open}
-        className={`mt-1 inline-flex min-h-8 items-center gap-1 text-xs font-semibold underline-offset-2 hover:underline ${light ? 'text-white' : 'text-[#2563EB]'}`} data-profit-details>
+        className={`mt-1 inline-flex min-h-8 items-center gap-1 text-xs font-semibold underline-offset-2 hover:underline ${light ? 'text-white' : 'text-a-blue'}`} data-profit-details>
         {t.details}<ChevronDown size={14} aria-hidden="true" />
       </button>
       {createPortal(<AnimatePresence>
@@ -213,11 +213,11 @@ export default function ProfitDetails({ query, light = false }) {
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={T.panel} />
             <motion.div ref={panel} role="dialog" aria-modal="true" aria-labelledby="nx-profit-title" tabIndex={-1} data-profit-sheet={phone || undefined}
               className={phone
-                ? 'absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-[20px] bg-white px-4 pt-2 text-[#111111] shadow-[0_-10px_32px_rgba(15,23,42,0.22)] outline-none'
-                : 'relative max-h-[85vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-[20px] border border-[#E7EAF3] bg-white p-5 text-[#111111] shadow-[0_24px_50px_rgba(15,23,42,0.22)] outline-none'}
+                ? 'absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-[20px] bg-a-card px-4 pt-2 text-a-ink shadow-[0_-10px_32px_rgba(15,23,42,0.22)] outline-none'
+                : 'relative max-h-[85vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-[20px] border border-a-line bg-a-card p-5 text-a-ink shadow-[0_24px_50px_rgba(15,23,42,0.22)] outline-none'}
               style={phone ? { paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' } : undefined}
               initial={phone ? { y: '100%' } : { opacity: 0, y: 8 }} animate={phone ? { y: 0 } : { opacity: 1, y: 0 }} exit={phone ? { y: '100%' } : { opacity: 0, y: 8 }} transition={T.panel}>
-              {phone && <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#E7EAF3]" aria-hidden="true" />}
+              {phone && <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-a-track" aria-hidden="true" />}
               {head}
               {content}
             </motion.div>

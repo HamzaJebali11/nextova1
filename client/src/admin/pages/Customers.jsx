@@ -212,7 +212,7 @@ export default function Customers() {
       <Toolbar>
         <SearchBox value={q} onChange={(v) => { setQ(v); setPage(1) }} placeholder="Name or phone" />
         <label className="flex items-center gap-2 text-sm text-gray-600">Sort
-          <select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1) }} className="min-h-10 rounded-lg border bg-white px-2 text-sm">
+          <select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1) }} className="min-h-10 rounded-lg border bg-a-card px-2 text-sm">
             {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>

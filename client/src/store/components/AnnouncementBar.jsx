@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useStore } from '../storeContext'
 import { eventCountdown, rangeParts } from '../../lib/eventTime'
 import { useMedia } from '../../lib/useMedia'
+import { local } from '../../lib/safeStorage.js'
 
 // Rotating top bar: one message at a time, every N seconds (admin setting, default 4), looping forever.
 // Pauses on hover and while the tab is hidden. Reduced motion: the messages still change, without animation.
@@ -52,10 +53,10 @@ export default function AnnouncementBar() {
   // header and the page do not jump down when the messages arrive
   const loaded = Object.keys(settings).length > 0
   let hadBar = true
-  try { hadBar = localStorage.getItem('nx_has_bar') !== '0' } catch { /* storage blocked */ }
+  try { hadBar = local.get('nx_has_bar') !== '0' } catch { /* storage blocked */ }
   useEffect(() => {
     if (!loaded) return
-    try { localStorage.setItem('nx_has_bar', count > 0 ? '1' : '0') } catch { /* optional */ }
+    try { local.set('nx_has_bar', count > 0 ? '1' : '0') } catch { /* optional */ }
   }, [loaded, count])
   if (!loaded) return hadBar ? <div className="h-9 bg-ink" aria-hidden="true" /> : null
   if (count === 0) return null

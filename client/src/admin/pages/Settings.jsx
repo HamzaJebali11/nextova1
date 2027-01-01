@@ -15,12 +15,13 @@ import HeroProductsSettings, { MAX_HERO } from '../components/HeroProductsSettin
 import NotificationsCard from '../components/NotificationsCard'
 import OrderSoundCard from '../components/OrderSoundCard'
 import MotionCard from '../components/MotionCard'
+import AppearanceCard from '../components/AppearanceCard'
 import ScorecardRulesCard from '../components/ScorecardRulesCard'
 import YearGoalSettings from '../components/YearGoalSettings'
 import DeliveryAreasCard from '../components/DeliveryAreasCard'
 import { HistoryButton } from '../components/CostForms'
 
-const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
+const inputCls = 'w-full rounded-lg border bg-a-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
 const TRUST = [
   ['delivery', 'Delivery', 'Delivery time and cost'],
@@ -339,11 +340,11 @@ export default function Settings() {
                   </label>
                   <span className="ms-auto flex gap-1">
                     <button type="button" disabled={i === 0} onClick={() => moveAnn(i, -1)} aria-label="Move up"
-                      className="rounded-lg border bg-white p-1.5 hover:bg-gray-100 disabled:opacity-30"><ArrowUp size={15} /></button>
+                      className="rounded-lg border bg-a-card p-1.5 hover:bg-gray-100 disabled:opacity-30"><ArrowUp size={15} /></button>
                     <button type="button" disabled={i === list.length - 1} onClick={() => moveAnn(i, 1)} aria-label="Move down"
-                      className="rounded-lg border bg-white p-1.5 hover:bg-gray-100 disabled:opacity-30"><ArrowDown size={15} /></button>
+                      className="rounded-lg border bg-a-card p-1.5 hover:bg-gray-100 disabled:opacity-30"><ArrowDown size={15} /></button>
                     <button type="button" onClick={() => set('announcements', list.filter((_, j) => j !== i))} aria-label="Delete message"
-                      className="rounded-lg border bg-white p-1.5 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>
+                      className="rounded-lg border bg-a-card p-1.5 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>
                   </span>
                 </div>
               </li>
@@ -351,7 +352,7 @@ export default function Settings() {
           </ul>
           <div className="flex flex-wrap items-end gap-3">
             <button type="button" onClick={() => set('announcements', [...(s.announcements || []), { en: '', ar: '', active: true }])}
-              className="flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-sm hover:bg-gray-100">
+              className="flex items-center gap-1.5 rounded-lg border bg-a-card px-3 py-2 text-sm hover:bg-gray-100">
               <Plus size={15} /> Add message
             </button>
             <label className="block w-40">
@@ -421,6 +422,7 @@ export default function Settings() {
         <OrderSoundCard />
         {/* Round 20: the yearly profit goal (its own Save button; /admin/settings#goals) */}
         <YearGoalSettings />
+        <AppearanceCard />
         <MotionCard />
         <ScorecardRulesCard />
 
@@ -562,7 +564,7 @@ export default function Settings() {
       </div>
 
       {/* Sticky save bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-white/95 px-4 py-3 backdrop-blur md:start-60">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-a-card/95 px-4 py-3 backdrop-blur md:start-60">
         <div className="mx-auto flex max-w-5xl items-center justify-end gap-3">
           <span className={`text-sm ${dirty ? 'font-semibold text-ink underline decoration-2' : 'text-gray-500'}`}>
             {dirty ? 'You have unsaved changes' : 'All changes saved'}

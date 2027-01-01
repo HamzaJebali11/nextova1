@@ -80,7 +80,7 @@ export default function ProductAddons({ list, onChange, photos = [] }) {
                   <input type="checkbox" checked={a.mustChoose} onChange={(e) => setOne(i, { mustChoose: e.target.checked })} /> Customer must choose
                 </label>
                 <label className="flex min-h-11 items-center gap-2 text-sm">Position on the product page
-                  <select className="rounded-lg border bg-white px-2 py-1.5 text-sm" value={a.position} onChange={(e) => setOne(i, { position: e.target.value })}>
+                  <select className="rounded-lg border bg-a-card px-2 py-1.5 text-sm" value={a.position} onChange={(e) => setOne(i, { position: e.target.value })}>
                     <option value="after">After the packs (above Order now)</option>
                     <option value="before">Before the pack cards</option>
                   </select>

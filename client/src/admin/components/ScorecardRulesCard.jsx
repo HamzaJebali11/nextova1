@@ -77,18 +77,18 @@ export default function ScorecardRulesCard() {
       {!d && !err && <div className="nx-a-skel h-48 rounded-xl" aria-label="Loading" />}
       {!d && err && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-red-700" role="alert">{t.loadErr}
-          <button type="button" className="min-h-11 rounded-xl border border-[#E7EAF3] px-3 font-medium text-ink" onClick={() => setTick((n) => n + 1)}>{t.retry}</button>
+          <button type="button" className="min-h-11 rounded-xl border border-a-line px-3 font-medium text-ink" onClick={() => setTick((n) => n + 1)}>{t.retry}</button>
         </p>
       )}
       {d && f && (
         <>
-          <div className="divide-y divide-[#E7EAF3]">
+          <div className="divide-y divide-a-line">
             {FIELDS.map(([k, label, unit, step]) => {
               const lim = d.limits[k]
               const p = problems[k]
               return (
                 <div key={k} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                  <label htmlFor={`${id}-${k}`} className="min-w-0 flex-1 text-sm text-[#334155]">{label[lang] || label.en}
+                  <label htmlFor={`${id}-${k}`} className="min-w-0 flex-1 text-sm text-a-text-slate">{label[lang] || label.en}
                     <span className="block text-xs text-gray-500">{t.def} {d.defaults[k]}{typeof unit === 'string' ? unit : ` ${unit[lang] || unit.en}`}</span>
                   </label>
                   <span className="flex items-center gap-1.5 text-sm text-gray-600">
@@ -96,19 +96,19 @@ export default function ScorecardRulesCard() {
                       onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!invalid && changed) save() } }} // never submits the Settings form
                       aria-invalid={!!p} aria-describedby={p ? `${id}-${k}-e` : undefined}
-                      className={`min-h-11 w-24 rounded-xl border bg-white px-2 text-end text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${p ? 'border-[#DC2626]' : 'border-[#E7EAF3]'}`} data-rule={k} />
+                      className={`min-h-11 w-24 rounded-xl border bg-a-card px-2 text-end text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue ${p ? 'border-a-bad-text' : 'border-a-line'}`} data-rule={k} />
                     <span className="w-9">{typeof unit === 'string' ? unit : unit[lang] || unit.en}</span>
                   </span>
-                  {p && <span id={`${id}-${k}-e`} className="w-full text-xs text-[#DC2626]" data-rule-error={k}>{p}</span>}
+                  {p && <span id={`${id}-${k}-e`} className="w-full text-xs text-a-bad-text" data-rule-error={k}>{p}</span>}
                 </div>
               )
             })}
           </div>
-          {pair && <p className="text-xs text-[#DC2626]" role="alert" data-rule-error="pair">{pair}</p>}
-          {err && <p className="text-sm text-[#DC2626]" role="alert">{err}</p>}
+          {pair && <p className="text-xs text-a-bad-text" role="alert" data-rule-error="pair">{pair}</p>}
+          {err && <p className="text-sm text-a-bad-text" role="alert">{err}</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => save()} disabled={busy || invalid || !changed} className="min-h-11 rounded-xl bg-[#2563EB] px-4 text-sm font-semibold text-white disabled:opacity-50" data-rules-save>{t.save}</button>
-            <button type="button" onClick={reset} disabled={busy} className="min-h-11 rounded-xl border border-[#E7EAF3] bg-white px-4 text-sm font-medium text-ink disabled:opacity-50" data-rules-reset>{t.reset}</button>
+            <button type="button" onClick={() => save()} disabled={busy || invalid || !changed} className="min-h-11 rounded-xl bg-a-action px-4 text-sm font-semibold text-white disabled:opacity-50" data-rules-save>{t.save}</button>
+            <button type="button" onClick={reset} disabled={busy} className="min-h-11 rounded-xl border border-a-line bg-a-card px-4 text-sm font-medium text-ink disabled:opacity-50" data-rules-reset>{t.reset}</button>
           </div>
           <p className="text-xs text-gray-500" data-rules-note>{t.note}</p>
         </>

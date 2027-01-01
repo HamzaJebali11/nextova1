@@ -1,6 +1,7 @@
 // The conversion rate on every admin screen: the server computes it (server/src/utils/conversion.js, ONE definition);
 // this file only remembers the "Include manual (WhatsApp) orders" switch and formats the number.
 import { useSyncExternalStore } from 'react'
+import { local } from '../lib/safeStorage.js'
 
 export const MANUAL = [['whatsapp', 'WhatsApp'], ['messenger', 'Messenger'], ['instagram', 'Instagram'], ['phone', 'Phone'], ['other', 'Other']]
 const KEY = 'nx_conv_sources'
@@ -13,7 +14,7 @@ function parse(raw) {
     return { manual: v?.manual !== false, off: Array.isArray(v?.off) ? v.off.filter((x) => EXTRA.includes(x)) : [] }
   } catch { return { manual: true, off: [] } }
 }
-const snapshot = () => { try { return localStorage.getItem(KEY) || '' } catch { return '' } }
+const snapshot = () => { try { return local.get(KEY) || '' } catch { return '' } }
 const subscribe = (cb) => {
   window.addEventListener('nx:conv-sources', cb)
   window.addEventListener('storage', cb) // another tab
@@ -24,7 +25,7 @@ const subscribe = (cb) => {
 export function useConvSources() {
   const state = parse(useSyncExternalStore(subscribe, snapshot, () => ''))
   const save = (next) => {
-    try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* private mode: this page only */ }
+    try { local.set(KEY, JSON.stringify(next)) } catch { /* private mode: this page only */ }
     window.dispatchEvent(new Event('nx:conv-sources'))
   }
   const sources = state.manual ? ['website', ...EXTRA.filter((x) => !state.off.includes(x))] : ['website']

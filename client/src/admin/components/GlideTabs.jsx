@@ -60,13 +60,13 @@ export default function GlideTabs({ items, value, onChange, idBase, label, class
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKey} data-glide-tabs
       className={`nx-inset relative isolate inline-flex max-w-full gap-1 rounded-xl p-1 ${wrap ? 'flex-wrap' : ''} ${className}`}>
-      <span ref={pill} aria-hidden="true" data-glide-pill className="pointer-events-none absolute left-0 top-0 -z-10 origin-top-left rounded-lg bg-[#2563EB] opacity-0 shadow-[0_2px_8px_rgba(37,99,235,0.28)]" />
+      <span ref={pill} aria-hidden="true" data-glide-pill className="pointer-events-none absolute left-0 top-0 -z-10 origin-top-left rounded-lg bg-a-action opacity-0 shadow-[0_2px_8px_rgba(37,99,235,0.28)]" />
       {items.map((it) => {
         const on = it.key === value
         return (
           <button key={it.key} ref={(el) => { refs.current[it.key] = el }} type="button" role="tab" id={`${idBase}-tab-${it.key}`}
             aria-selected={on} aria-controls={`${idBase}-panel`} tabIndex={on ? 0 : -1} onClick={() => onChange(it.key)} data-no-press
-            className={`relative inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-1 sm:min-h-10 ${on ? 'text-white' : 'text-[#44403C] hover:text-[#111111]'}`}
+            className={`relative inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-a-blue focus-visible:ring-offset-1 sm:min-h-10 ${on ? 'text-white' : 'text-a-text-3 hover:text-a-ink'}`}
             {...it.attrs}>
             {typeof it.label === 'function' ? it.label(on) : it.label}
           </button>

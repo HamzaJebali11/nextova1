@@ -49,7 +49,7 @@ function ContactForm({ lead, onSaved }) {
       <fieldset className="flex flex-wrap gap-2">
         <legend className="sr-only">Outcome</legend>
         {OUTCOMES.map(([v, l]) => (
-          <label key={v} className={`cursor-pointer rounded-full border px-3 py-1 ${outcome === v ? 'border-ink bg-ink text-white' : 'bg-white hover:bg-gray-50'}`}>
+          <label key={v} className={`cursor-pointer rounded-full border px-3 py-1 ${outcome === v ? 'border-ink bg-ink text-white' : 'bg-a-card hover:bg-gray-50'}`}>
             <input type="radio" name="outcome" value={v} checked={outcome === v} onChange={() => setOutcome(v)} className="sr-only" /> {l}
           </label>
         ))}
@@ -221,7 +221,7 @@ export default function Leads() {
             <td className="whitespace-nowrap p-3 text-end" onClick={(e) => e.stopPropagation()}>
               {l.status !== 'converted' && (
                 <Link to={`/admin/leads/${l._id}/convert`} aria-label={`Convert ${l.name || l.phone} to an order`} title="Convert to order"
-                  className="me-1.5 inline-grid h-9 w-9 place-items-center rounded-full border bg-white text-ink hover:bg-gray-100"><ShoppingBag size={16} /></Link>
+                  className="me-1.5 inline-grid h-9 w-9 place-items-center rounded-full border bg-a-card text-ink hover:bg-gray-100"><ShoppingBag size={16} /></Link>
               )}
               <button onClick={() => chat(l, 'en')} aria-label={`WhatsApp ${l.name || l.phone}`} title="WhatsApp (English)"
                 className="inline-grid h-9 w-9 place-items-center rounded-full bg-[#25D366] text-white hover:brightness-110">

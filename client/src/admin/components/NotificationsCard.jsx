@@ -85,8 +85,8 @@ export default function NotificationsCard() {
             )}
             {state === 'enabled' && (
               <>
-                <button type="button" onClick={test} disabled={busy || !cfg?.on} data-push-test className="inline-flex h-10 items-center rounded-lg border bg-white px-4 text-sm font-semibold hover:bg-gray-100 disabled:opacity-50">Send test notification</button>
-                <button type="button" onClick={disable} disabled={busy} data-push-disable className="inline-flex h-10 items-center rounded-lg border bg-white px-4 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Disable</button>
+                <button type="button" onClick={test} disabled={busy || !cfg?.on} data-push-test className="inline-flex h-10 items-center rounded-lg border bg-a-card px-4 text-sm font-semibold hover:bg-gray-100 disabled:opacity-50">Send test notification</button>
+                <button type="button" onClick={disable} disabled={busy} data-push-disable className="inline-flex h-10 items-center rounded-lg border bg-a-card px-4 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">Disable</button>
               </>
             )}
           </div>

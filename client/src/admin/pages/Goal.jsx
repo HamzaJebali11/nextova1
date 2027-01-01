@@ -18,7 +18,7 @@ import { useMedia } from '../../lib/useMedia'
 // the "forecast QAR X" label at the end (December) of the dashed forecast line
 function FcLabel({ x, y, index, end, rtl, text }) {
   if (index !== 12 || end === null || end === undefined) return null
-  return <text x={x + (rtl ? 6 : -6)} y={y - 8} textAnchor={rtl ? 'start' : 'end'} fontSize={11} fontWeight={700} fill="#1F7A55" stroke="#FFFFFF" strokeWidth={3} paintOrder="stroke" data-forecast-label>{text}</text>
+  return <text x={x + (rtl ? 6 : -6)} y={y - 8} textAnchor={rtl ? 'start' : 'end'} fontSize={11} fontWeight={700} fill="var(--a-above-text)" stroke="var(--a-card)" strokeWidth={3} paintOrder="stroke" data-forecast-label>{text}</text>
 }
 
 function RunningChart({ d, lang }) {
@@ -47,17 +47,17 @@ function RunningChart({ d, lang }) {
     <div className="h-[260px]" data-running-chart>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={rows} margin={{ top: 22, right: 12, left: 4, bottom: 0 }}>
-          <CartesianGrid vertical={false} stroke="#EEF2FA" />
+          <CartesianGrid vertical={false} stroke="var(--a-grid)" />
           <XAxis dataKey="m" {...axisProps} reversed={rtl} tickFormatter={(m) => (m ? monthTick(lang, m, narrow) : '')} interval={0} />
           <YAxis {...axisProps} orientation={rtl ? 'right' : 'left'} width={44} tickFormatter={(v) => short(v)} />
           <Tooltip formatter={(v, k) => [qar(v, lang), k === 'plan' ? t.plan : k === 'actual' ? t.actual : t.forecast]} labelFormatter={(m) => (m ? monthName(lang, m) : '')} />
           <Line type="linear" dataKey="plan" stroke={TARGET_BLUE} strokeWidth={1.75} strokeDasharray="2 5" strokeLinecap="round" dot={false} {...anim} />
           <Line type="monotone" dataKey="forecast" stroke={KIND.above.fill} strokeWidth={2} strokeDasharray="6 4" dot={false} connectNulls={false} label={(p) => <FcLabel {...p} end={fcEnd} rtl={rtl} text={fcEnd === null || fcEnd === undefined ? '' : t.fcLine(qar(fcEnd, lang))} />} {...anim} />
-          <Line type="monotone" dataKey="actual" stroke="#2563EB" strokeWidth={2.5} dot={{ r: 2.5, fill: '#2563EB' }} connectNulls={false} {...anim} />
+          <Line type="monotone" dataKey="actual" stroke="var(--a-chart-blue)" strokeWidth={2.5} dot={{ r: 2.5, fill: 'var(--a-chart-blue)' }} connectNulls={false} {...anim} />
         </LineChart>
       </ResponsiveContainer>
-      <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#5B6475]">
-        <li className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-[#2563EB]" aria-hidden="true" />{t.actual}</li>
+      <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-a-muted-2">
+        <li className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-a-action" aria-hidden="true" />{t.actual}</li>
         <li className="inline-flex items-center gap-1.5"><svg width="18" height="6" aria-hidden="true"><line x1="1" x2="17" y1="3" y2="3" stroke={TARGET_BLUE} strokeWidth="1.5" strokeDasharray="2 4" strokeLinecap="round" /></svg>{t.plan}</li>
         <li className="inline-flex items-center gap-1.5"><svg width="18" height="6" aria-hidden="true"><line x1="1" x2="17" y1="3" y2="3" stroke={KIND.above.fill} strokeWidth="2" strokeDasharray="6 4" /></svg>{t.forecast}</li>
       </ul>
@@ -71,11 +71,11 @@ function MonthTable({ d, lang }) {
   const best = T.best ? `${monthName(lang, T.best.month)} ${qar(T.best.profit, lang)}` : ''
   return (
     <>
-      <p className="mb-2 text-sm text-[#5B6475]" data-goal-summary>{t.summary(T.counts, best)}</p>
+      <p className="mb-2 text-sm text-a-muted-2" data-goal-summary>{t.summary(T.counts, best)}</p>
       <div className="-mx-1 overflow-x-auto px-1" data-goal-table-wrap>
         <table className="w-full min-w-[460px] text-sm" data-goal-table>
           <thead>
-            <tr className="border-b border-[#E7EAF3] text-start text-xs text-[#5B6475]">
+            <tr className="border-b border-a-line text-start text-xs text-a-muted-2">
               {t.cols.map((c, i) => <th key={c} scope="col" className={`py-2 font-semibold ${i === 0 || i === 4 ? 'text-start' : 'text-end'} ${i === 4 ? 'ps-4' : ''}`}>{c}</th>)}
             </tr>
           </thead>
@@ -84,11 +84,11 @@ function MonthTable({ d, lang }) {
               const c = KIND[m.kind] || KIND.prog
               const diff = m.kind === 'on' ? '±0' : m.diff === null ? '–' : `${m.diff > 0 ? '+' : ''}${qar(m.diff, lang)}`
               return (
-                <tr key={m.month} className="border-b border-[#F1F4FA] last:border-0" data-goal-row={m.kind}>
+                <tr key={m.month} className="border-b border-a-inset last:border-0" data-goal-row={m.kind}>
                   <th scope="row" className="py-2 text-start font-medium">{monthName(lang, m.month)}</th>
                   <td className="py-2 text-end tabular-nums" dir="ltr">{qar(T.targetRounded, lang)}</td>
-                  <td className={`py-2 text-end tabular-nums ${m.profit < 0 ? 'text-[#B34742]' : ''}`} dir="ltr">{m.kind === 'none' ? '–' : qar(m.profit, lang)}</td>
-                  <td className="py-2 text-end font-semibold tabular-nums" dir="ltr" style={{ color: m.diff === null ? '#8A93A3' : c.text }} title={m.diff === null ? undefined : qar(m.diff, lang)}>{diff}</td>
+                  <td className={`py-2 text-end tabular-nums ${m.profit < 0 ? 'text-a-below-text' : ''}`} dir="ltr">{m.kind === 'none' ? '–' : qar(m.profit, lang)}</td>
+                  <td className="py-2 text-end font-semibold tabular-nums" dir="ltr" style={{ color: m.diff === null ? 'var(--a-none-text)' : c.text }} title={m.diff === null ? undefined : qar(m.diff, lang)}>{diff}</td>
                   <td className="py-2 ps-4 text-start">
                     <span className="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: c.bg, color: c.text }} data-goal-status={m.kind}>{t.status[m.kind]}</span>
                   </td>
@@ -125,15 +125,15 @@ export default function Goal() {
     <div className="space-y-4" dir={lang === 'ar' ? 'rtl' : undefined} lang={lang} data-goal-page>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <Link to={withLang('/admin', lang)} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[#2563EB] hover:underline focus-visible:outline-2 focus-visible:outline-[#2563EB]" data-goal-back>
+          <Link to={withLang('/admin', lang)} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-a-blue hover:underline focus-visible:outline-2 focus-visible:outline-a-blue" data-goal-back>
             <ChevronLeft size={16} className="rtl:-scale-x-100" aria-hidden="true" />{t.back}
           </Link>
           <h1 className="text-2xl font-bold">{t.pageTitle}</h1>
         </div>
         {d && (
-          <label className="inline-flex items-center gap-2 text-sm font-medium text-[#5B6475]">
+          <label className="inline-flex items-center gap-2 text-sm font-medium text-a-muted-2">
             {t.year}
-            <select value={d.year} onChange={(e) => pick(e.target.value)} className="min-h-11 rounded-xl border border-[#E7EAF3] bg-white px-3 text-sm font-semibold text-[#111827]" data-goal-year>
+            <select value={d.year} onChange={(e) => pick(e.target.value)} className="min-h-11 rounded-xl border border-a-line bg-a-card px-3 text-sm font-semibold text-a-ink-2" data-goal-year>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
           </label>
@@ -142,24 +142,24 @@ export default function Goal() {
 
       {err && !d && (
         <div className="nx-card" role="alert">
-          <p className="text-sm text-[#B34742]">{t.loadError}</p>
-          <button type="button" className="mt-2 inline-flex min-h-11 items-center rounded-xl border border-[#E7EAF3] bg-white px-4 text-sm font-semibold text-[#2563EB]" onClick={() => setTick((n) => n + 1)}>{t.retry}</button>
+          <p className="text-sm text-a-below-text">{t.loadError}</p>
+          <button type="button" className="mt-2 inline-flex min-h-11 items-center rounded-xl border border-a-line bg-a-card px-4 text-sm font-semibold text-a-blue" onClick={() => setTick((n) => n + 1)}>{t.retry}</button>
         </div>
       )}
-      {err && d && <p className="text-sm text-[#B34742]" role="alert">{err}</p>}
+      {err && d && <p className="text-sm text-a-below-text" role="alert">{err}</p>}
       {!d && !err && <div className="space-y-4" aria-busy="true" aria-label={t.loading}><div className="nx-a-skel h-56 rounded-[20px]" /><div className="nx-a-skel h-72 rounded-[20px]" /></div>}
 
       {d && !d.goal && (
         <section className="nx-card flex flex-col items-start gap-3 sm:flex-row sm:items-center" data-goal-card="empty">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#DDE8FD] text-[#2563EB]"><Target size={20} aria-hidden="true" /></span>
-          <div className="min-w-0 flex-1"><h2 className="font-semibold">{t.noGoalYear(d.year)}</h2><p className="text-sm text-[#5B6475]">{t.emptyText}</p></div>
-          <Link to={withLang('/admin/settings#goals', lang)} className="inline-flex min-h-11 items-center rounded-xl bg-[#2563EB] px-4 text-sm font-semibold text-white hover:bg-[#1D4ED8]" data-goal-set>{t.emptyBtn}</Link>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-a-info-soft text-a-blue"><Target size={20} aria-hidden="true" /></span>
+          <div className="min-w-0 flex-1"><h2 className="font-semibold">{t.noGoalYear(d.year)}</h2><p className="text-sm text-a-muted-2">{t.emptyText}</p></div>
+          <Link to={withLang('/admin/settings#goals', lang)} className="inline-flex min-h-11 items-center rounded-xl bg-a-action px-4 text-sm font-semibold text-white hover:bg-a-action-hover" data-goal-set>{t.emptyBtn}</Link>
         </section>
       )}
 
       {d?.goal && (
         <>
-          <section className="space-y-4 rounded-[20px] p-5 text-white shadow-[0_10px_28px_rgba(30,64,175,0.10)]" style={{ background: 'linear-gradient(135deg, #2F6BFF 0%, #1D4ED8 100%)' }} data-goal-summary-card>
+          <section className="space-y-4 rounded-[20px] p-5 text-white shadow-[0_10px_28px_rgba(30,64,175,0.10)]" style={{ background: 'var(--a-hero-bg-goal)' }} data-goal-summary-card>
             <h2 className="font-semibold text-white/90">{t.title(d.year)}</h2>
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-4xl font-extrabold tracking-tight" dir="ltr" data-goal-total><CountUp value={Math.round(T.total)} format={(v) => qar(v, lang)} /></span>
@@ -190,10 +190,10 @@ export default function Goal() {
             <MonthTable d={d} lang={lang} />
           </section>
 
-          <div className="space-y-1 px-1 text-xs text-[#5B6475]" data-goal-footer>
+          <div className="space-y-1 px-1 text-xs text-a-muted-2" data-goal-footer>
             <p>{t.footer(qar(d.margin, lang))}</p>
             {d.beforeGoal > 0 && <p data-goal-before>{t.beforeGoal}</p>}
-            <p><Link to={withLang('/admin/settings#goals', lang)} className="font-semibold text-[#2563EB] hover:underline">{t.settings}</Link></p>
+            <p><Link to={withLang('/admin/settings#goals', lang)} className="font-semibold text-a-blue hover:underline">{t.settings}</Link></p>
           </div>
         </>
       )}

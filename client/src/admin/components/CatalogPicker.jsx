@@ -106,61 +106,61 @@ export default function CatalogPicker({ onClose, onNotice, initialError = '', sh
       className={sheet ? 'flex max-h-[85vh] flex-col' : 'nx-pop flex flex-col p-3'}
       data-catalog>
       <div className="flex items-center justify-between gap-2">
-        <h3 id={`${uid}-t`} className="text-sm font-semibold text-[#111111]">Choose a product from your catalog</h3>
+        <h3 id={`${uid}-t`} className="text-sm font-semibold text-a-ink">Choose a product from your catalog</h3>
         <button type="button" onClick={onClose} aria-label="Close" data-catalog-close
-          className="-me-1.5 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[#57534E] hover:bg-[#F5F5F4]"><X size={18} /></button>
+          className="-me-1.5 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-a-text-2 hover:bg-a-chip"><X size={18} /></button>
       </div>
-      <label className="mt-1 flex min-h-11 items-center gap-2 rounded-lg border border-[#E7E5E4] px-3 focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#2563EB]/30">
-        <Search size={16} className="shrink-0 text-[#78716C]" aria-hidden="true" />
+      <label className="mt-1 flex min-h-11 items-center gap-2 rounded-lg border border-a-line-soft px-3 focus-within:border-a-blue focus-within:ring-2 focus-within:ring-a-blue/30">
+        <Search size={16} className="shrink-0 text-a-muted" aria-hidden="true" />
         <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" maxLength={100}
           role="combobox" aria-expanded="true" aria-controls={`${uid}-l`} aria-autocomplete="list" aria-label="Search your products by name"
           aria-activedescendant={items?.[active] ? `${uid}-o${active}` : undefined}
           className="min-w-0 flex-1 bg-transparent text-sm outline-none" data-catalog-search />
       </label>
-      <p className="mt-2 text-xs text-[#78716C]">It takes this slot as one of this week's test products. Its visibility does not change.</p>
-      {error && <p className="mt-2 rounded-lg bg-[#F5F5F4] px-3 py-2 text-xs text-[#111111]" role="status" data-catalog-error>{error}</p>}
+      <p className="mt-2 text-xs text-a-muted">It takes this slot as one of this week's test products. Its visibility does not change.</p>
+      {error && <p className="mt-2 rounded-lg bg-a-chip px-3 py-2 text-xs text-a-ink" role="status" data-catalog-error>{error}</p>}
 
       <ul ref={list} id={`${uid}-l`} role="listbox" aria-label="Products" aria-busy={loading}
         className={`mt-2 overflow-y-auto overscroll-contain ${sheet ? 'min-h-0 flex-1' : 'max-h-80'}`} data-catalog-list>
         {items?.length === 0 && !loading && (
-          <li className="px-2 py-3 text-sm text-[#78716C]" role="presentation">No product found. Products already in a slot this week, archived, pending deletion or "Not winning" are not listed.</li>
+          <li className="px-2 py-3 text-sm text-a-muted" role="presentation">No product found. Products already in a slot this week, archived, pending deletion or "Not winning" are not listed.</li>
         )}
         {items?.map((p, i) => (
-          <li key={p.id} role="presentation" className="border-b border-[#F5F5F4] last:border-0">
+          <li key={p.id} role="presentation" className="border-b border-a-chip last:border-0">
             <div id={`${uid}-o${i}`} role="option" aria-selected={i === active} data-index={i} data-catalog-item={p.id}
               data-visibility={p.visibility} data-winner={p.lastTest?.winner ? '1' : '0'}
               onClick={() => { setActive(i); choose(p) }} onMouseMove={() => { if (active !== i) setActive(i) }}
-              className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 ${i === active ? 'bg-[#F5F5F4]' : ''} ${busy && busy !== p.id ? 'opacity-60' : ''}`}>
-              <span className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-[#F5F5F4]">
+              className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 ${i === active ? 'bg-a-chip' : ''} ${busy && busy !== p.id ? 'opacity-60' : ''}`}>
+              <span className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-a-chip">
                 {p.image && <img src={optimizeImg(p.image, 80)} alt="" className="h-full w-full object-cover" loading="lazy" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-[#111111]">{p.name}</span>
-                <span className="block truncate text-xs text-[#78716C]">
-                  <span className={p.visibility === 'draft' ? 'font-semibold text-[#57534E]' : ''}>{VIS[p.visibility]}</span>
+                <span className="block truncate text-sm font-medium text-a-ink">{p.name}</span>
+                <span className="block truncate text-xs text-a-muted">
+                  <span className={p.visibility === 'draft' ? 'font-semibold text-a-text-2' : ''}>{VIS[p.visibility]}</span>
                   {' · '}
-                  <span className={p.lastTest?.winner ? 'font-semibold text-[#2563EB]' : ''} data-history-note>{testedText(p.lastTest)}</span>
+                  <span className={p.lastTest?.winner ? 'font-semibold text-a-blue' : ''} data-history-note>{testedText(p.lastTest)}</span>
                 </span>
               </span>
-              {p.lastTest?.winner && <span className="shrink-0 rounded-full border border-[#2563EB] px-2 py-0.5 text-[11px] font-semibold text-[#2563EB]">Winner</span>}
-              <span className="shrink-0 text-xs font-semibold text-[#2563EB]">{busy === p.id ? 'Adding…' : ''}</span>
+              {p.lastTest?.winner && <span className="shrink-0 rounded-full border border-a-blue px-2 py-0.5 text-[11px] font-semibold text-a-blue">Winner</span>}
+              <span className="shrink-0 text-xs font-semibold text-a-blue">{busy === p.id ? 'Adding…' : ''}</span>
             </div>
             {confirm === p.id && (
-              <div className="mx-2 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#E7E5E4] bg-white px-3 py-2" role="group" aria-label="Test it again?" data-retest-confirm>
-                <span className="flex-1 text-[13px] text-[#111111]">This product already won a test. Test it again?</span>
+              <div className="mx-2 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-a-line-soft bg-a-card px-3 py-2" role="group" aria-label="Test it again?" data-retest-confirm>
+                <span className="flex-1 text-[13px] text-a-ink">This product already won a test. Test it again?</span>
                 <button type="button" autoFocus disabled={!!busy} onClick={() => choose(p, true)} data-retest-yes
-                  className="inline-flex min-h-11 items-center rounded-lg border border-[#2563EB] bg-[#2563EB] px-3 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-50 sm:min-h-9">{busy === p.id ? 'Adding…' : 'Test again'}</button>
+                  className="inline-flex min-h-11 items-center rounded-lg border border-a-blue bg-a-action px-3 text-xs font-semibold text-white hover:bg-a-action-hover disabled:opacity-50 sm:min-h-9">{busy === p.id ? 'Adding…' : 'Test again'}</button>
                 <button type="button" disabled={!!busy} onClick={() => { setConfirm(''); input.current?.focus() }} data-retest-no
-                  className="inline-flex min-h-11 items-center rounded-lg border border-[#E7E5E4] bg-white px-3 text-xs font-semibold text-[#111111] hover:bg-[#F5F5F4] sm:min-h-9">Cancel</button>
+                  className="inline-flex min-h-11 items-center rounded-lg border border-a-line-soft bg-a-card px-3 text-xs font-semibold text-a-ink hover:bg-a-chip sm:min-h-9">Cancel</button>
               </div>
             )}
           </li>
         ))}
-        {items === null && <li className="px-2 py-3 text-sm text-[#78716C]" role="presentation">Loading…</li>}
+        {items === null && <li className="px-2 py-3 text-sm text-a-muted" role="presentation">Loading…</li>}
       </ul>
       {more && (
         <button type="button" onClick={showMore} disabled={loading} data-catalog-more
-          className="mt-2 inline-flex min-h-11 items-center justify-center rounded-lg border border-[#E7E5E4] bg-white text-xs font-semibold text-[#111111] hover:bg-[#F5F5F4] disabled:opacity-50">
+          className="mt-2 inline-flex min-h-11 items-center justify-center rounded-lg border border-a-line-soft bg-a-card text-xs font-semibold text-a-ink hover:bg-a-chip disabled:opacity-50">
           {loading ? 'Loading…' : 'Show more'}
         </button>
       )}
@@ -176,10 +176,10 @@ export default function CatalogPicker({ onClose, onNotice, initialError = '', sh
     <div className="fixed inset-0 z-[var(--z-modal)]" data-catalog-sheet>
       <motion.div className="absolute inset-0 bg-black/30" aria-hidden="true" onClick={onClose}
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: DUR.enter, ease: EASE }} />
-      <motion.div className="absolute inset-x-0 bottom-0 rounded-t-[20px] bg-white px-4 pt-2 shadow-[0_-10px_32px_rgba(30,64,175,0.18)]"
+      <motion.div className="absolute inset-x-0 bottom-0 rounded-t-[20px] bg-a-card px-4 pt-2 shadow-[0_-10px_32px_rgba(30,64,175,0.18)]"
         style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         initial={{ y: '100%' }} animate={{ y: 0 }} transition={SPRING}>
-        <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#E7E5E4]" aria-hidden="true" />
+        <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-a-line-soft" aria-hidden="true" />
         {body}
       </motion.div>
     </div>,

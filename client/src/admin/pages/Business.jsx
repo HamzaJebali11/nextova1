@@ -44,7 +44,7 @@ function Chart({ title, data }) {
             <XAxis dataKey="name" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
             <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
             <Tooltip />
-            <Bar dataKey="orders" name="Orders" fill="#2563EB" radius={[4, 4, 0, 0]} {...draw} />
+            <Bar dataKey="orders" name="Orders" fill="var(--a-chart-blue)" radius={[4, 4, 0, 0]} {...draw} />
           </BarChart>
         </ResponsiveContainer>
       </div>

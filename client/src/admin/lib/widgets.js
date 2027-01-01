@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { api } from '../../lib/api'
+import { local } from '../../lib/safeStorage.js'
 
 // DASHBOARD WIDGETS (Round 16): the ONE list of every Dashboard / Analytics widget, in the Dashboard's default order,
 // and the admin's choice of which ones the Dashboard shows.
@@ -9,7 +10,7 @@ import { api } from '../../lib/api'
 //  - section: the Analytics section it is listed under.
 //  - data: what it loads. A widget that is switched off is not rendered, so it does not load anything.
 // The choice is saved on the server for this admin (GET / PUT /auth/prefs), so it follows the account from phone to
-// computer; a copy in localStorage makes the first paint right before the server answers. Only the widgets changed from
+// computer; a copy in device storage makes the first paint right before the server answers. Only the widgets changed from
 // the default are saved; an id that no longer exists here (a widget removed or renamed) is ignored, so the Dashboard
 // falls back to the defaults.
 export const SECTIONS = [
@@ -47,7 +48,7 @@ export const widgetOf = (id) => BY_ID.get(id)
 
 // ---- the store (one per tab) ----
 const LS = 'nx_widgets'
-const read = () => { try { const v = JSON.parse(localStorage.getItem(LS) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null } catch { return null } }
+const read = () => { try { const v = JSON.parse(local.get(LS) || 'null'); return v && typeof v === 'object' && !Array.isArray(v) ? v : null } catch { return null } }
 // local: this device has a copy of the choice. Without one (first visit here) the widgets that load data wait for the
 // server's answer, so a widget the admin switched off never loads anything, not even for a moment.
 const first = read()
@@ -72,7 +73,7 @@ export function loadWidgetPrefs(force = false) {
   loading = api('/auth/prefs')
     .then((p) => {
       const o = clean(p?.widgets)
-      try { localStorage.setItem(LS, JSON.stringify(o)) } catch { /* private mode */ }
+      try { local.set(LS, JSON.stringify(o)) } catch { /* private mode */ }
       set({ overrides: o, loaded: true, error: '' })
     })
     .catch(() => { loading = null; set({ loaded: true }) }) // offline / older server: the local copy or the defaults
@@ -92,7 +93,7 @@ function save() {
 }
 function apply(o) {
   state = { ...state, overrides: o }
-  try { localStorage.setItem(LS, JSON.stringify(o)) } catch { /* private mode */ }
+  try { local.set(LS, JSON.stringify(o)) } catch { /* private mode */ }
   emit()
   save()
 }

@@ -76,7 +76,7 @@ export default function YearGoalSettings() {
   // inside the Settings <form>: Enter saves this card only (never the whole page)
   const onKey = (e) => { if (e.key === 'Enter') { e.preventDefault(); save() } }
   const years = now ? Array.from({ length: 7 }, (_, i) => now + 1 - i) : []
-  const inputCls = 'min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#2563EB]'
+  const inputCls = 'min-h-11 w-full rounded-lg border bg-a-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-a-blue'
 
   return (
     <section ref={box} id="goals" dir={lang === 'ar' ? 'rtl' : undefined} lang={lang} className="nx-card scroll-mt-20 space-y-4" data-goal-settings>
@@ -99,7 +99,7 @@ export default function YearGoalSettings() {
                 onChange={(e) => setAmount(digits(e.target.value).slice(0, 9))} className={inputCls} aria-invalid={tried && !!amountErr}
                 aria-describedby="goal-amount-help" data-goal-amount />
               <span id="goal-amount-help" className="mt-1 block text-xs text-gray-600" aria-live="polite" data-goal-helper>
-                {tried && amountErr ? <span className="text-[#B34742]">{amountErr}</span> : a > 0 ? t.helper(qar(a, lang), qar(a / 12, lang)) : ''}
+                {tried && amountErr ? <span className="text-a-below-text">{amountErr}</span> : a > 0 ? t.helper(qar(a, lang), qar(a / 12, lang)) : ''}
                 {from && !amountErr && <span className="ms-1 text-gray-400">({t.suggested(from)})</span>}
               </span>
             </label>
@@ -107,14 +107,14 @@ export default function YearGoalSettings() {
               <span className="mb-1 block text-sm font-medium">{t.margin}</span>
               <input type="number" inputMode="numeric" min={0} max={1000} step={1} dir="ltr" value={margin} onKeyDown={onKey}
                 onChange={(e) => setMargin(e.target.value.replace(/[^\d]/g, '').slice(0, 4))} className={inputCls} aria-invalid={tried && !!marginErr} data-goal-margin />
-              <span className="mt-1 block text-xs text-gray-500">{tried && marginErr ? <span className="text-[#B34742]">{marginErr}</span> : t.marginHint}</span>
+              <span className="mt-1 block text-xs text-gray-500">{tried && marginErr ? <span className="text-a-below-text">{marginErr}</span> : t.marginHint}</span>
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={save} disabled={busy} className="inline-flex min-h-11 items-center rounded-xl bg-[#2563EB] px-5 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60" data-goal-save>
+            <button type="button" onClick={save} disabled={busy} className="inline-flex min-h-11 items-center rounded-xl bg-a-action px-5 text-sm font-semibold text-white hover:bg-a-action-hover disabled:opacity-60" data-goal-save>
               {busy ? t.saving : t.save}
             </button>
-            <Link to={withLang(`/admin/goal${year && year !== now ? `?year=${year}` : ''}`, lang)} className="text-sm font-semibold text-[#2563EB] hover:underline">{t.view}</Link>
+            <Link to={withLang(`/admin/goal${year && year !== now ? `?year=${year}` : ''}`, lang)} className="text-sm font-semibold text-a-blue hover:underline">{t.view}</Link>
           </div>
         </>
       )}

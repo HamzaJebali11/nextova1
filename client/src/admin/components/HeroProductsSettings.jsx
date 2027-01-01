@@ -8,7 +8,7 @@ import { optimizeImg } from '../../lib/image'
 // Choose myself: up to 5 products in your order (hidden or sold-out ones are skipped on the shop;
 // if none of them can be shown, the shop uses the automatic list).
 export const MAX_HERO = 5
-const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
+const inputCls = 'w-full rounded-lg border bg-a-card px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
 export default function HeroProductsSettings({ hero, onChange }) {
   const mode = hero?.mode === 'manual' ? 'manual' : 'auto'
@@ -57,11 +57,11 @@ export default function HeroProductsSettings({ hero, onChange }) {
                     {note(p) && <span className="block text-xs text-amber-700">{note(p)}</span>}
                   </span>
                   <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up"
-                    className="rounded-lg border bg-white p-1.5 hover:bg-gray-100 disabled:opacity-30"><ArrowUp size={15} /></button>
+                    className="rounded-lg border bg-a-card p-1.5 hover:bg-gray-100 disabled:opacity-30"><ArrowUp size={15} /></button>
                   <button type="button" disabled={i === chosen.length - 1} onClick={() => move(i, 1)} aria-label="Move down"
-                    className="rounded-lg border bg-white p-1.5 hover:bg-gray-100 disabled:opacity-30"><ArrowDown size={15} /></button>
+                    className="rounded-lg border bg-a-card p-1.5 hover:bg-gray-100 disabled:opacity-30"><ArrowDown size={15} /></button>
                   <button type="button" onClick={() => set({ products: chosen.filter((x) => x !== id) })} aria-label="Remove from the hero"
-                    className="rounded-lg border bg-white p-1.5 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>
+                    className="rounded-lg border bg-a-card p-1.5 text-red-600 hover:bg-red-50"><Trash2 size={15} /></button>
                 </li>
               )
             })}
@@ -83,7 +83,7 @@ export default function HeroProductsSettings({ hero, onChange }) {
                 </select>
               </label>
               <button type="button" disabled={!pickId} onClick={() => { set({ products: [...chosen, pickId] }); setPickId('') }}
-                className="flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-sm hover:bg-gray-100 disabled:opacity-40">
+                className="flex items-center gap-1.5 rounded-lg border bg-a-card px-3 py-2 text-sm hover:bg-gray-100 disabled:opacity-40">
                 <Plus size={15} /> Add
               </button>
             </div>

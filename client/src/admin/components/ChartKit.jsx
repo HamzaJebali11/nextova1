@@ -16,7 +16,7 @@ export function Delta({ now, before, prevLabel, goodWhenUp = true, format }) {
   const up = diff > 0
   const Icon = same ? Minus : up ? ArrowUpRight : ArrowDownRight
   const bad = !same && (up !== goodWhenUp)
-  const tone = same ? 'text-gray-600' : bad ? 'text-red-700' : 'text-[#047857]'
+  const tone = same ? 'text-gray-600' : bad ? 'text-red-700' : 'text-a-mint-text'
   const verdict = same ? 'no change' : bad ? 'worse' : 'better'
   return (
     <div className={`mt-1 flex flex-wrap items-center gap-x-1 text-xs font-semibold ${tone}`} data-delta={verdict}>
@@ -30,7 +30,7 @@ export function Delta({ now, before, prevLabel, goodWhenUp = true, format }) {
 }
 
 // a tiny trend line (no axes), with a text alternative
-export function Sparkline({ values = [], color = '#2563EB', label = 'trend' }) {
+export function Sparkline({ values = [], color = 'var(--a-chart-blue)', label = 'trend' }) {
   if (values.length < 2) return null
   const min = Math.min(...values), max = Math.max(...values)
   const span = max - min || 1
@@ -54,7 +54,7 @@ export function Kpi({ title, value, format = money, now, before, prevLabel, nega
       <div className={`mt-1 text-2xl font-extrabold ${negative ? 'text-red-700' : ''}`}><CountUp value={value} format={format} /></div>
       <Delta now={now} before={before} prevLabel={prevLabel} goodWhenUp={goodWhenUp} format={format} />
       {extra}
-      {spark && <Sparkline values={spark} color={hero ? '#FFFFFF' : sparkColor} label={title} />}
+      {spark && <Sparkline values={spark} color={hero ? '#FFFFFF' /* white on the blue hero card, both themes */ : sparkColor} label={title} />}
     </div>
   )
 }
@@ -68,7 +68,7 @@ export function Legend({ items, hidden = new Set(), onToggle }) {
         const off = hidden.has(key)
         const mark = kind === 'line' || kind === 'dashed'
           ? <svg width="22" height="10" aria-hidden="true"><line x1="1" x2="21" y1="5" y2="5" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeDasharray={kind === 'dashed' ? '5 3' : undefined} /></svg>
-          : <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ background: kind === 'outline' ? '#FFFFFF' : color, boxShadow: `inset 0 0 0 1px ${kind === 'outline' ? color : 'rgba(0,0,0,0.08)'}` }} />
+          : <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm" style={{ background: kind === 'outline' ? 'var(--a-card)' : color, boxShadow: `inset 0 0 0 1px ${kind === 'outline' ? color : 'rgba(0,0,0,0.08)'}` }} />
         return (
           <li key={key}>
             {onToggle ? (
@@ -91,7 +91,7 @@ export function ChartTip({ active, payload, label: title, format = money, titleF
       {payload.filter((p) => p.type !== 'none').map((p) => (
         <div key={p.dataKey} className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-1.5 text-gray-600">
-            <span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: p.color || p.payload?.fill, boxShadow: p.color === '#FFFFFF' ? 'inset 0 0 0 1px #2563EB' : undefined }} />
+            <span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: p.color || p.payload?.fill, boxShadow: p.color === 'var(--a-card)' ? 'inset 0 0 0 1px var(--a-chart-blue)' : undefined }} />
             {p.name}
           </span>
           <b>{(p.payload?.fmt?.[p.dataKey] || format)(p.value)}</b>
@@ -117,10 +117,10 @@ export function ChartCard({ title, hint, legend, columns, rows, children, height
         <div className="flex items-center gap-2">
           {action}
           {columns && (
-            <div className="flex rounded-full border border-[#E7EAF3] p-0.5 text-xs" role="group" aria-label="View">
+            <div className="flex rounded-full border border-a-line p-0.5 text-xs" role="group" aria-label="View">
               {[['Chart', false], ['Table', true]].map(([txt, v]) => (
                 <button key={txt} type="button" onClick={() => setTable(v)} aria-pressed={table === v}
-                  className={`min-h-8 rounded-full px-3 py-1 ${table === v ? 'bg-[#2563EB] text-white' : 'text-gray-600 hover:bg-[#F1F4FA]'}`}>{txt}</button>
+                  className={`min-h-8 rounded-full px-3 py-1 ${table === v ? 'bg-a-action text-white' : 'text-gray-600 hover:bg-a-inset'}`}>{txt}</button>
               ))}
             </div>
           )}
@@ -132,7 +132,7 @@ export function ChartCard({ title, hint, legend, columns, rows, children, height
       ) : table ? (
         <div className="max-h-80 overflow-auto">
           <table className="w-full min-w-[24rem] text-sm">
-            <thead className="sticky top-0 bg-white">
+            <thead className="sticky top-0 bg-a-card">
               <tr className="border-b text-xs text-gray-500">
                 {columns.map(([key, name], i) => <th key={key} className={`py-2 ${i === 0 ? 'text-start' : 'text-end'}`}>{name}</th>)}
               </tr>

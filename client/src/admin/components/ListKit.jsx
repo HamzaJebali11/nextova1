@@ -27,7 +27,7 @@ export function FilterChip({ active, onClick, count, alert, children }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
       className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition ${
-        active ? 'bg-ink text-white' : 'border bg-white text-ink hover:bg-gray-100'
+        active ? 'bg-ink text-white' : 'border bg-a-card text-ink hover:bg-gray-100'
       }`}>
       {children}
       {count > 0 && (
@@ -44,7 +44,7 @@ export function SearchBox({ value, onChange, placeholder = 'Search…', classNam
     <label className={`relative ${className}`}>
       <Search size={16} aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-gray-400" />
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder}
-        className="min-h-10 w-full rounded-lg border bg-white py-2 pe-3 ps-9 text-sm outline-none focus:ring-2 focus:ring-gray-900" />
+        className="min-h-10 w-full rounded-lg border bg-a-card py-2 pe-3 ps-9 text-sm outline-none focus:ring-2 focus:ring-gray-900" />
     </label>
   )
 }
@@ -53,7 +53,7 @@ const TONES = {
   ink: 'bg-ink text-white',
   dark: 'bg-gray-700 text-white',
   soft: 'bg-gray-200 text-ink',
-  outline: 'bg-white text-ink ring-1 ring-inset ring-ink',
+  outline: 'bg-a-card text-ink ring-1 ring-inset ring-ink',
   muted: 'bg-gray-100 text-gray-600',
   danger: 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-200',
   alert: 'bg-red-600 text-white',
@@ -67,7 +67,7 @@ export function ListTable({ head, children, loading, empty, colSpan, minWidth = 
   return (
     <div className={`nx-card p-0 ${maxHeight} overflow-auto print:max-h-none print:overflow-visible print:shadow-none`}>
       <table className="w-full text-sm" style={{ minWidth }}>
-        <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_var(--a-row-border)]">
+        <thead className="sticky top-0 z-10 bg-a-card shadow-[0_1px_0_var(--a-row-border)]">
           <tr className="text-xs text-gray-500">{head}</tr>
         </thead>
         <tbody className="divide-y">
@@ -99,7 +99,7 @@ export function SidePanel({ title, onClose, children, width = 'max-w-lg' }) {
     <motion.div className="fixed inset-0 z-50 flex justify-end bg-black/40 print:hidden" onClick={onClose}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <motion.aside onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}
-        className={`h-full w-full ${width} overflow-y-auto bg-white p-6 shadow-[var(--a-modal-shadow)]`}
+        className={`h-full w-full ${width} overflow-y-auto bg-a-card p-6 shadow-[var(--a-modal-shadow)]`}
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'tween', duration: 0.25 }}>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-xl font-bold">{title}</h2>
@@ -116,9 +116,9 @@ export function Pager({ page, pages, total, label = 'item(s)', onPage }) {
     <div className="mt-4 flex items-center justify-between text-sm text-gray-600 print:hidden">
       <span>{total} {label}</span>
       <div className="flex items-center gap-2">
-        <button disabled={page <= 1} onClick={() => onPage(page - 1)} className="min-h-11 rounded-lg border border-[#E7EAF3] bg-white px-3 py-1.5 disabled:opacity-40 sm:min-h-9">Previous</button>
+        <button disabled={page <= 1} onClick={() => onPage(page - 1)} className="min-h-11 rounded-lg border border-a-line bg-a-card px-3 py-1.5 disabled:opacity-40 sm:min-h-9">Previous</button>
         <span>{page} / {pages || 1}</span>
-        <button disabled={page >= pages} onClick={() => onPage(page + 1)} className="min-h-11 rounded-lg border border-[#E7EAF3] bg-white px-3 py-1.5 disabled:opacity-40 sm:min-h-9">Next</button>
+        <button disabled={page >= pages} onClick={() => onPage(page + 1)} className="min-h-11 rounded-lg border border-a-line bg-a-card px-3 py-1.5 disabled:opacity-40 sm:min-h-9">Next</button>
       </div>
     </div>
   )

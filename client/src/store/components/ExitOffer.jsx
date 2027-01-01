@@ -6,11 +6,12 @@ import { claimOffer, hasOffer } from '../../lib/offer'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useStore } from '../storeContext'
 import { useCart } from '../../cart/cartContext'
+import { local, session } from '../../lib/safeStorage.js'
 
 const SEEN = 'nx_exit_seen'
 const DAY = 24 * 60 * 60 * 1000
 const seenRecently = () => {
-  const v = Number(localStorage.getItem(SEEN))
+  const v = Number(local.get(SEEN))
   return !!v && Date.now() - v < DAY
 }
 
@@ -42,7 +43,7 @@ export default function ExitOffer() {
   const hasCart = items.length > 0
   const eligible =
     !!offer?.enabled && percent > 0 &&
-    (hasCart || sessionStorage.getItem('nx_lead') === '1') &&
+    (hasCart || session.get('nx_lead') === '1') &&
     !pathname.startsWith('/order-success')
 
   useEffect(() => {
@@ -51,7 +52,7 @@ export default function ExitOffer() {
 
     function trigger() {
       if (hasOffer() || seenRecently()) return
-      localStorage.setItem(SEEN, String(Date.now()))
+      local.set(SEEN, String(Date.now()))
       setShow(true)
     }
     const arm = () => {

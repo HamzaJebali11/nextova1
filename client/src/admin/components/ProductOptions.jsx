@@ -162,7 +162,7 @@ export default function ProductOptions({ f, setF, productId, images, basePrice, 
 
             <div className="space-y-1.5">
               {t.values.map((v, vi) => (
-                <div key={vi} className="rounded-md bg-white p-1.5">
+                <div key={vi} className="rounded-md bg-a-card p-1.5">
                   <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
                     <input aria-label="Value (English)" className={`${inputCls} ${v.saved ? 'bg-gray-100' : ''}`} value={v.en} readOnly={v.saved}
                       title={v.saved ? 'Saved values keep their name (orders and stock use it). Remove it and add a new one to rename.' : undefined}
@@ -233,12 +233,12 @@ export default function ProductOptions({ f, setF, productId, images, basePrice, 
               {withBundles.length ? (
                 <>
                   <label className="flex items-center gap-1">from
-                    <select className="max-w-[14rem] rounded-md border bg-white px-2 py-1 text-sm" value={bundleSource} onChange={(e) => setBulk((b) => ({ ...b, bundleFrom: e.target.value }))}>
+                    <select className="max-w-[14rem] rounded-md border bg-a-card px-2 py-1 text-sm" value={bundleSource} onChange={(e) => setBulk((b) => ({ ...b, bundleFrom: e.target.value }))}>
                       {withBundles.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                     </select>
                   </label>
-                  <button type="button" onClick={sameQuantities} className="rounded-md border bg-white px-2 py-1 hover:bg-gray-100" data-bundle-same-qty>Use the same bundle quantities for all options</button>
-                  <button type="button" onClick={fillAll} className="rounded-md border bg-white px-2 py-1 hover:bg-gray-100" data-bundle-fill-all>{types.length > 1 ? 'Fill all combinations' : 'Copy to all options'} (quantities and prices)</button>
+                  <button type="button" onClick={sameQuantities} className="rounded-md border bg-a-card px-2 py-1 hover:bg-gray-100" data-bundle-same-qty>Use the same bundle quantities for all options</button>
+                  <button type="button" onClick={fillAll} className="rounded-md border bg-a-card px-2 py-1 hover:bg-gray-100" data-bundle-fill-all>{types.length > 1 ? 'Fill all combinations' : 'Copy to all options'} (quantities and prices)</button>
                 </>
               ) : <span className="text-xs text-gray-500">Add bundles to one option below, then copy them to the others here.</span>}
             </div>

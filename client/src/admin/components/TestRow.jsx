@@ -9,23 +9,23 @@ import { actions, run, siteOf, copyText, addedText, daysLeft } from '../lib/test
 // (a second click while busy does nothing); "Not winning" asks first, on the row itself.
 
 const btn = 'inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors duration-150 disabled:opacity-50 sm:min-h-9'
-const linkBtn = `${btn} border border-[#E7E5E4] bg-white text-[#111111] hover:bg-[#F5F5F4]`
+const linkBtn = `${btn} border border-a-line-soft bg-a-card text-a-ink hover:bg-a-chip`
 
 // an empty slot (or one whose product was deleted / archived: "Product removed"): two ways to fill it
 export function EmptyRow({ n, onAdd, onChoose, choosing = false, removed = null, compact }) {
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed border-[#D6D3D1] bg-white px-3 ${compact ? 'py-2' : 'min-h-14 py-2.5'}`}
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed border-a-line-strong bg-a-card px-3 ${compact ? 'py-2' : 'min-h-14 py-2.5'}`}
       data-test-slot={n} data-empty data-removed={removed ? '1' : undefined}>
-      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-dashed border-[#A8A29E] text-[#A8A29E]" aria-hidden="true"><Plus size={16} /></div>
+      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-dashed border-a-line-strong-2 text-a-faint" aria-hidden="true"><Plus size={16} /></div>
       <div className="min-w-0 flex-1 basis-32">
-        <div className="text-sm font-semibold text-[#57534E]">{removed ? 'Product removed' : `Product ${n}`}</div>
-        <div className="truncate text-xs text-[#78716C]">{removed ? `${removed.name ? `“${removed.name}” ` : ''}was deleted or archived` : 'Not added yet'}</div>
+        <div className="text-sm font-semibold text-a-text-2">{removed ? 'Product removed' : `Product ${n}`}</div>
+        <div className="truncate text-xs text-a-muted">{removed ? `${removed.name ? `“${removed.name}” ` : ''}was deleted or archived` : 'Not added yet'}</div>
       </div>
       <div className={`grid grid-cols-2 gap-1.5 ${compact ? 'w-full' : 'w-full sm:w-auto'}`}>
         <button type="button" onClick={onAdd} data-add-new
-          className={`${btn} gap-1 border border-[#2563EB] bg-white text-[#2563EB] hover:bg-[#2563EB]/5`}><Plus size={14} aria-hidden="true" />Create new product</button>
+          className={`${btn} gap-1 border border-a-blue bg-a-card text-a-blue hover:bg-a-blue/5`}><Plus size={14} aria-hidden="true" />Create new product</button>
         <button type="button" onClick={onChoose} data-choose-catalog aria-expanded={choosing}
-          className={`${btn} border border-[#D6D3D1] bg-white text-[#44403C] hover:bg-[#F5F5F4] ${choosing ? 'bg-[#F5F5F4]' : ''}`}>Choose from catalog</button>
+          className={`${btn} border border-a-line-strong bg-a-card text-a-text-3 hover:bg-a-chip ${choosing ? 'bg-a-chip' : ''}`}>Choose from catalog</button>
       </div>
     </div>
   )
@@ -71,10 +71,10 @@ export default function TestRow({ row, n, data, compact = false, waiting = false
   }
 
   const tone = row.result === 'lose' || row.visibility === 'archived'
-    ? 'border-[#E7E5E4] bg-[#FAFAF9]'
-    : row.adsRunning ? 'border-[#2563EB] bg-[#F5F5F4]' : 'border-[#E7E5E4] bg-white'
+    ? 'border-a-line-soft bg-a-inset-3'
+    : row.adsRunning ? 'border-a-blue bg-a-chip' : 'border-a-line-soft bg-a-card'
   const boxOn = row.adsRunning
-  const boxColor = decided ? 'border-[#A8A29E] bg-[#A8A29E]' : boxOn ? 'border-[#2563EB] bg-[#2563EB]' : 'border-[#A8A29E] bg-white'
+  const boxColor = decided ? 'border-a-line-strong-2 bg-a-grey' : boxOn ? 'border-a-blue bg-a-action' : 'border-a-line-strong-2 bg-a-card'
 
   return (
     <div className="flex flex-col gap-1.5" data-test-row={row.id} data-test-slot={n} data-visibility={row.visibility} data-result={row.result || ''} data-ads={row.adsRunning ? '1' : '0'}>
@@ -90,12 +90,12 @@ export default function TestRow({ row, n, data, compact = false, waiting = false
             </span>
           </button>
         )}
-        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-[#F5F5F4]">
+        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-a-chip">
           {row.image && <img src={optimizeImg(row.image, 80)} alt="" className="h-full w-full object-cover" loading="lazy" />}
         </div>
         <div className="min-w-0 flex-1 basis-40">
-          <div className="truncate text-sm font-semibold text-[#111111]">{row.name}</div>
-          <div className={`text-xs ${nt.blue ? 'text-[#2563EB]' : 'text-[#78716C]'}`} data-row-note>{nt.text}</div>
+          <div className="truncate text-sm font-semibold text-a-ink">{row.name}</div>
+          <div className={`text-xs ${nt.blue ? 'text-a-blue' : 'text-a-muted'}`} data-row-note>{nt.text}</div>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -110,48 +110,48 @@ export default function TestRow({ row, n, data, compact = false, waiting = false
           {!decided && row.adsRunning && (
             <>
               <button type="button" disabled={!!busy} onClick={act('win', () => actions.win(row.id))} data-win
-                className={`${btn} border border-[#2563EB] bg-[#2563EB] text-white hover:bg-[#1D4ED8]`}>{busy === 'win' ? 'Saving…' : 'Winner'}</button>
+                className={`${btn} border border-a-blue bg-a-action text-white hover:bg-a-action-hover`}>{busy === 'win' ? 'Saving…' : 'Winner'}</button>
               <button type="button" disabled={!!busy} onClick={() => { setError(''); setConfirm(true) }} data-lose aria-expanded={confirm}
-                className={`${btn} border border-[#D6D3D1] bg-white text-[#111111] hover:bg-[#F5F5F4]`}>Not winning</button>
+                className={`${btn} border border-a-line-strong bg-a-card text-a-ink hover:bg-a-chip`}>Not winning</button>
             </>
           )}
           {row.result === 'win' && (
             <>
-              <span className="whitespace-nowrap rounded-full border border-[#2563EB] px-2.5 py-1 text-xs font-semibold text-[#2563EB]" data-winner-chip>Winner</span>
+              <span className="whitespace-nowrap rounded-full border border-a-blue px-2.5 py-1 text-xs font-semibold text-a-blue" data-winner-chip>Winner</span>
               <button type="button" disabled={!!busy} onClick={act('undo', () => actions.undoWin(row.id))} data-undo-win
-                className={`${btn} text-[#57534E] underline-offset-2 hover:underline`}>{busy === 'undo' ? 'Undoing…' : 'Undo'}</button>
+                className={`${btn} text-a-text-2 underline-offset-2 hover:underline`}>{busy === 'undo' ? 'Undoing…' : 'Undo'}</button>
             </>
           )}
           {row.result === 'lose' && row.visibility === 'pending' && (
             <button type="button" disabled={!!busy} onClick={act('restore', () => actions.restore(row.id))} data-restore
-              className={`${btn} border border-[#E7E5E4] bg-white text-[#57534E] hover:bg-[#F5F5F4]`}>{busy === 'restore' ? 'Restoring…' : 'Restore'}</button>
+              className={`${btn} border border-a-line-soft bg-a-card text-a-text-2 hover:bg-a-chip`}>{busy === 'restore' ? 'Restoring…' : 'Restore'}</button>
           )}
         </div>
       </div>
 
       {draft && !waiting && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E7E5E4] bg-[#FAFAF9] px-3 py-2" data-draft-note>
-          <span className="min-w-0 flex-1 basis-48 text-xs text-[#44403C]"><span className="font-semibold text-[#111111]">Draft:</span> set it to Visible or Hidden (ads only) before running ads</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-a-line-soft bg-a-inset-3 px-3 py-2" data-draft-note>
+          <span className="min-w-0 flex-1 basis-48 text-xs text-a-text-3"><span className="font-semibold text-a-ink">Draft:</span> set it to Visible or Hidden (ads only) before running ads</span>
           <button type="button" onClick={() => navigate(`/admin?edit=${row.id}&focus=visibility`)} data-set-visibility className={linkBtn}>Set visibility</button>
         </div>
       )}
 
       {confirm && !decided && (
         <div className="flex flex-col gap-2.5 nx-pop p-3.5" role="group" aria-label={`Delete ${row.name}?`} data-confirm-lose>
-          <div className="text-sm font-semibold text-[#111111]">Delete “{row.name}”?</div>
-          <p className="text-[13px] leading-relaxed text-[#57534E]">
+          <div className="text-sm font-semibold text-a-ink">Delete “{row.name}”?</div>
+          <p className="text-[13px] leading-relaxed text-a-text-2">
             The product page and its pictures are hidden now and removed after {data?.settings?.restoreDays || 7} days. You can restore it until then. Orders already received keep all their details.
           </p>
-          <p className="text-[13px] font-medium leading-relaxed text-[#111111]">Pause the ad in Meta first, a deleted page shows an error to people who click it.</p>
+          <p className="text-[13px] font-medium leading-relaxed text-a-ink">Pause the ad in Meta first, a deleted page shows an error to people who click it.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={!!busy} onClick={act('lose', () => actions.lose(row.id))} data-confirm-yes
-              className={`${btn} min-h-11 border border-[#111111] bg-[#111111] px-4 text-[13px] text-white hover:bg-[#292524]`}>{busy === 'lose' ? 'Deleting…' : 'Yes, delete'}</button>
+              className={`${btn} min-h-11 border border-a-ink bg-a-solid px-4 text-[13px] text-white hover:bg-a-solid-hover`}>{busy === 'lose' ? 'Deleting…' : 'Yes, delete'}</button>
             <button type="button" disabled={busy === 'lose'} onClick={() => setConfirm(false)} data-confirm-cancel
-              className={`${btn} min-h-11 border border-[#E7E5E4] bg-white px-4 text-[13px] text-[#111111] hover:bg-[#F5F5F4]`}>Cancel</button>
+              className={`${btn} min-h-11 border border-a-line-soft bg-a-card px-4 text-[13px] text-a-ink hover:bg-a-chip`}>Cancel</button>
           </div>
         </div>
       )}
-      {error && <p className="px-1 text-xs text-[#57534E]" role="status">{error}</p>}
+      {error && <p className="px-1 text-xs text-a-text-2" role="status">{error}</p>}
     </div>
   )
 }

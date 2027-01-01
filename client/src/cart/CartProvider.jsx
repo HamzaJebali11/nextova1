@@ -4,13 +4,14 @@ import { MAX_LINE, repriceCart } from '../lib/pricing'
 import { lineAddonsTotal } from '../lib/addons'
 import { cartProblem, mergeLines } from './cartLines'
 import { useStore } from '../store/storeContext'
+import { local } from '../lib/safeStorage.js'
 
 const KEY = 'nx_cart'
 
 function read() {
   try {
     // a damaged saved cart (not a list, or lines without a product) is ignored rather than breaking the shop
-    const v = JSON.parse(localStorage.getItem(KEY))
+    const v = JSON.parse(local.get(KEY))
     return Array.isArray(v) ? v.filter((i) => i && typeof i === 'object' && i.productId && Number(i.qty) > 0) : []
   } catch {
     return []
@@ -35,7 +36,7 @@ export function CartProvider({ children }) {
   const { settings } = useStore()
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(items))
+    local.set(KEY, JSON.stringify(items))
   }, [items])
 
   const value = useMemo(() => ({

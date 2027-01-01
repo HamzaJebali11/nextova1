@@ -15,6 +15,7 @@ import { VERDICTS, VERDICT_DOT, VERDICT_TEXT } from '../lib/verdicts'
 import { useDateRange } from '../useDateRange'
 import { useAdminLang } from '../lib/adminLang'
 import { EASE, M, useReducedMotion } from '../lib/motion'
+import { local } from '../../lib/safeStorage.js'
 
 // PRODUCT SCORECARD (Round 18): every product in one table with a plain verdict and the reason (advice only).
 // Every number and every verdict comes from the server (GET /scorecard: server/src/modules/scorecard): this page only
@@ -52,31 +53,31 @@ const TYPES = ['test', 'ads', 'bundle', 'normal']
 // the first click on a header: smaller is better -> ascending, bigger is better -> descending
 const ASC_FIRST = new Set(['product', 'verdict', 'returns', 'adPerOrder', 'stock'])
 const COLS_KEY = 'nx_scorecard_cols'
-const readCols = () => { try { const v = JSON.parse(localStorage.getItem(COLS_KEY) || '[]'); return Array.isArray(v) ? v.filter((c) => OPTIONAL.includes(c)) : [] } catch { return [] } }
-const card = 'rounded-[20px] border border-[#E7EAF3] bg-white p-4 shadow-[0_10px_28px_rgba(30,64,175,0.10)] sm:p-5'
-const control = 'min-h-11 rounded-xl border border-[#E7EAF3] bg-white px-3 text-sm font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]'
+const readCols = () => { try { const v = JSON.parse(local.get(COLS_KEY) || '[]'); return Array.isArray(v) ? v.filter((c) => OPTIONAL.includes(c)) : [] } catch { return [] } }
+const card = 'rounded-[20px] border border-a-line bg-a-card p-4 shadow-[0_10px_28px_rgba(30,64,175,0.10)] sm:p-5'
+const control = 'min-h-11 rounded-xl border border-a-line bg-a-card px-3 text-sm font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue'
 const fmt1 = (n) => (Math.round(n * 10) / 10 + 0).toLocaleString('en-US', { maximumFractionDigits: 1 })
 const signedMoney = (v) => `${v < 0 ? '-' : ''}${money(Math.abs(v))}`
 
 // one cell's content (n/a always grey)
 function Cell({ k, r, t, rules }) {
-  const na = <span className="text-[#A8A29E]">{t.na}</span>
-  const sub = (s, cls = 'text-[#78716C]') => <span className={`block text-[11px] font-normal ${cls}`}>{s}</span>
+  const na = <span className="text-a-faint">{t.na}</span>
+  const sub = (s, cls = 'text-a-muted') => <span className={`block text-[11px] font-normal ${cls}`}>{s}</span>
   switch (k) {
-    case 'ppp': return r.profitPerPiece === null ? na : <b className={r.profitPerPiece > 0 ? 'text-[#047857]' : r.profitPerPiece < 0 ? 'text-[#DC2626]' : 'text-ink'}>{signedMoney(r.profitPerPiece)}</b>
-    case 'recovered': return r.recoveredPct === null ? na : <b className={r.recoveredPct >= 100 ? 'text-[#047857]' : 'text-ink'}>{fmt1(r.recoveredPct)}%</b>
-    case 'returns': return r.returnRate === null ? na : <><b className={r.returnRate > rules.returnRateStop ? 'text-[#DC2626]' : 'text-ink'}>{fmt1(r.returnRate)}%</b>{sub(t.of(r.returnedOrders, r.closedOrders))}</>
+    case 'ppp': return r.profitPerPiece === null ? na : <b className={r.profitPerPiece > 0 ? 'text-a-mint-text' : r.profitPerPiece < 0 ? 'text-a-bad-text' : 'text-ink'}>{signedMoney(r.profitPerPiece)}</b>
+    case 'recovered': return r.recoveredPct === null ? na : <b className={r.recoveredPct >= 100 ? 'text-a-mint-text' : 'text-ink'}>{fmt1(r.recoveredPct)}%</b>
+    case 'returns': return r.returnRate === null ? na : <><b className={r.returnRate > rules.returnRateStop ? 'text-a-bad-text' : 'text-ink'}>{fmt1(r.returnRate)}%</b>{sub(t.of(r.returnedOrders, r.closedOrders))}</>
     case 'conversion': return r.conversion === null ? na : <><b className="text-ink" title={r.conversion >= 100 ? `${fmt1(r.conversion)}%` : undefined}>{r.conversion >= 100 ? '100%+' : `${fmt1(r.conversion)}%`}</b>{sub(t.visitors(r.convOrders, r.visitors))}</>
     case 'adPerOrder': return <>{r.adPerOrder === null ? na : <b className="text-ink">{money(r.adPerOrder)}</b>}{sub(t.spent(money(r.adSpend)))}</>
     case 'stock': {
       const low = r.stock <= 0 || (r.daysLeft !== null && r.daysLeft <= rules.restockDays)
-      return <><b className="text-ink">{t.pcs(r.stock)}</b>{sub(r.stock <= 0 ? t.out : r.daysLeft === null ? t.noSales : t.daysLeft(r.daysLeft), low ? 'font-bold text-[#DC2626]' : 'text-[#78716C]')}</>
+      return <><b className="text-ink">{t.pcs(r.stock)}</b>{sub(r.stock <= 0 ? t.out : r.daysLeft === null ? t.noSales : t.daysLeft(r.daysLeft), low ? 'font-bold text-a-bad-text' : 'text-a-muted')}</>
     }
     case 'orders': return <b className="text-ink">{r.deliveredOrders}</b>
     case 'pieces': return <b className="text-ink">{r.pieces}</b>
     case 'revenue': return <b className="text-ink">{money(r.revenue)}</b>
     case 'adSpend': return <b className="text-ink">{money(r.adSpend)}</b>
-    case 'profit': return r.batchProfit === null ? na : <b className={r.batchProfit < 0 ? 'text-[#DC2626]' : r.batchProfit > 0 ? 'text-[#047857]' : 'text-ink'}>{signedMoney(r.batchProfit)}</b>
+    case 'profit': return r.batchProfit === null ? na : <b className={r.batchProfit < 0 ? 'text-a-bad-text' : r.batchProfit > 0 ? 'text-a-mint-text' : 'text-ink'}>{signedMoney(r.batchProfit)}</b>
     case 'units': return <b className="text-ink">{r.unitsPurchased}</b>
     default: return null
   }
@@ -87,10 +88,10 @@ function ProductCell({ r, t, lang }) {
     <span className="flex min-w-0 items-center gap-2.5">
       {r.image
         ? <img src={optimizeImg(r.image, 88)} alt="" width={44} height={44} loading="lazy" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
-        : <span className="h-11 w-11 shrink-0 rounded-xl bg-[#E7EAF3]" aria-hidden="true" />}
+        : <span className="h-11 w-11 shrink-0 rounded-xl bg-a-track" aria-hidden="true" />}
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-ink">{lang === 'ar' && r.nameAr ? r.nameAr : r.name}{r.archived ? (lang === 'ar' ? ' (مؤرشف)' : ' (archived)') : ''}</span>
-        <span className="block text-[11px] font-semibold text-[#57534E]" data-type={r.type}>{t.types[r.type]}</span>
+        <span className="block text-[11px] font-semibold text-a-text-2" data-type={r.type}>{t.types[r.type]}</span>
       </span>
     </span>
   )
@@ -113,7 +114,7 @@ export default function Scorecard() {
   const [archived, setArchived] = useState(false)
   const [sort, setSort] = useState({ key: 'verdict', dir: 'asc' })
   const [cols, setColsState] = useState(readCols)
-  const setCols = (c) => { setColsState(c); try { localStorage.setItem(COLS_KEY, JSON.stringify(c)) } catch { /* private mode: this visit only */ } }
+  const setCols = (c) => { setColsState(c); try { local.set(COLS_KEY, JSON.stringify(c)) } catch { /* private mode: this visit only */ } }
   const [page, setPage] = useState(1)
   const [tick, setTick] = useState(0)
   const [busyExport, setBusyExport] = useState(false)
@@ -173,7 +174,7 @@ export default function Scorecard() {
           const on = v === 'all' ? verdicts.length === 0 : verdicts.length === 1 && verdicts[0] === v
           return (
             <button key={v} type="button" aria-pressed={on} onClick={() => setVerdicts(v === 'all' || on ? [] : [v])} data-chip={v}
-              className={`inline-flex min-h-11 items-center gap-2 rounded-2xl border bg-white px-4 text-sm font-semibold text-ink shadow-[0_6px_18px_rgba(30,64,175,0.08)] transition-[translate,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${on ? 'border-[#2563EB] ring-3 ring-[#DBEAFE]' : 'border-[#E7EAF3]'}`}>
+              className={`inline-flex min-h-11 items-center gap-2 rounded-2xl border bg-a-card px-4 text-sm font-semibold text-ink shadow-[0_6px_18px_rgba(30,64,175,0.08)] transition-[translate,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${on ? 'border-a-blue ring-3 ring-a-blue-soft-3' : 'border-a-line'}`}>
               {v !== 'all' && <span className="h-2.5 w-2.5 rounded-full" style={{ background: VERDICT_DOT[v] }} aria-hidden="true" />}
               {v === 'all' ? t.all : VERDICT_TEXT[lang][v]}
               <b className="text-lg"><CountUp value={n} /></b>
@@ -196,7 +197,7 @@ export default function Scorecard() {
             options={VERDICTS.map((v) => ({ value: v, label: VERDICT_TEXT[lang][v], count: counts[v] ?? undefined }))} />
           <MultiSelect label={t.type} lang={lang} value={types} onChange={setTypes} options={TYPES.map((v) => ({ value: v, label: t.types[v] }))} />
           <button type="button" role="switch" aria-checked={archived} onClick={() => setArchived((a) => !a)} className={`${control} inline-flex items-center gap-2 font-medium`} data-archived>
-            <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ${archived ? 'bg-[#2563EB]' : 'bg-[#D6D3D1]'}`} aria-hidden="true">
+            <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ${archived ? 'bg-a-action' : 'bg-a-line-strong'}`} aria-hidden="true">
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 start-0.5 ${archived ? 'translate-x-5 rtl:-translate-x-5' : ''}`} />
             </span>
             {t.archived}
@@ -206,11 +207,11 @@ export default function Scorecard() {
             <Download size={16} aria-hidden="true" /> {busyExport ? t.exporting : t.export}
           </button>
         </div>
-        {exportErr && <p className="mb-2 text-sm text-[#DC2626]" role="alert">{exportErr}</p>}
+        {exportErr && <p className="mb-2 text-sm text-a-bad-text" role="alert">{exportErr}</p>}
 
         {res.error && !loading && (
           <div className="flex flex-wrap items-center gap-3 py-6 text-sm" role="alert" data-error>
-            <span className="text-[#DC2626]">{t.error} {res.error !== t.error ? `(${res.error})` : ''}</span>
+            <span className="text-a-bad-text">{t.error} {res.error !== t.error ? `(${res.error})` : ''}</span>
             <button type="button" className={control} onClick={() => setTick((n) => n + 1)}>{t.retry}</button>
           </div>
         )}
@@ -229,9 +230,9 @@ export default function Scorecard() {
                   {shownCols.map((k) => {
                     const on = sort.key === k
                     return (
-                      <th key={k} scope="col" aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className="border-b border-[#E7EAF3] px-2 pb-2 text-start align-bottom text-xs font-bold text-[#57534E]">
+                      <th key={k} scope="col" aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className="border-b border-a-line px-2 pb-2 text-start align-bottom text-xs font-bold text-a-text-2">
                         <button type="button" onClick={() => onSort(k)} title={t.tips[k]} data-sort={k}
-                          className={`inline-flex min-h-11 items-center gap-1 text-start ${on ? 'text-[#2563EB]' : ''} hover:text-[#2563EB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]`}>
+                          className={`inline-flex min-h-11 items-center gap-1 text-start ${on ? 'text-a-blue' : ''} hover:text-a-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue`}>
                           {t.cols[k]}
                           {on && (sort.dir === 'asc' ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />)}
                         </button>
@@ -244,13 +245,13 @@ export default function Scorecard() {
                 <AnimatePresence initial={false}>
                   {res.rows.map((row, i) => (
                     <motion.tr key={row.id} layout={layout} {...rise(i)} onClick={() => open(row.id)} data-row={row.id} data-row-verdict={row.verdict}
-                      className="cursor-pointer transition-colors duration-150 hover:bg-[#F8FAFF]">
+                      className="cursor-pointer transition-colors duration-150 hover:bg-a-row-hover">
                       {shownCols.map((k) => (
-                        <td key={k} className={`border-b border-[#EEF2FA] px-2 py-3 align-middle ${k === 'verdict' ? 'min-w-52' : k === 'product' ? 'max-w-[220px]' : '[&_b]:whitespace-nowrap'}`} data-cell={k}>
+                        <td key={k} className={`border-b border-a-row-border px-2 py-3 align-middle ${k === 'verdict' ? 'min-w-52' : k === 'product' ? 'max-w-[220px]' : '[&_b]:whitespace-nowrap'}`} data-cell={k}>
                           {k === 'product'
-                            ? <Link to={`/admin/ads-costs/${row.id}${lang === 'ar' ? '?lang=ar' : ''}`} onClick={(e) => e.stopPropagation()} className="block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"><ProductCell r={row} t={t} lang={lang} /></Link>
+                            ? <Link to={`/admin/ads-costs/${row.id}${lang === 'ar' ? '?lang=ar' : ''}`} onClick={(e) => e.stopPropagation()} className="block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue"><ProductCell r={row} t={t} lang={lang} /></Link>
                             : k === 'verdict'
-                              ? <><VerdictBadge verdict={row.verdict} lang={lang} /><span className="mt-1 block text-xs leading-snug text-[#57534E]" data-reason>{row.reason[lang] || row.reason.en}</span></>
+                              ? <><VerdictBadge verdict={row.verdict} lang={lang} /><span className="mt-1 block text-xs leading-snug text-a-text-2" data-reason>{row.reason[lang] || row.reason.en}</span></>
                               : <Cell k={k} r={row} t={t} rules={rules} />}
                         </td>
                       ))}
@@ -274,13 +275,13 @@ export default function Scorecard() {
             <AnimatePresence initial={false}>
               {res.rows.map((row, i) => (
                 <motion.div key={row.id} layout={layout} {...rise(i)} data-row={row.id} data-row-verdict={row.verdict}>
-                  <Link to={`/admin/ads-costs/${row.id}${lang === 'ar' ? '?lang=ar' : ''}`} className="block rounded-2xl border border-[#E7EAF3] bg-white p-3 shadow-[0_6px_18px_rgba(30,64,175,0.08)] active:bg-[#F8FAFF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+                  <Link to={`/admin/ads-costs/${row.id}${lang === 'ar' ? '?lang=ar' : ''}`} className="block rounded-2xl border border-a-line bg-a-card p-3 shadow-[0_6px_18px_rgba(30,64,175,0.08)] active:bg-a-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue">
                     <ProductCell r={row} t={t} lang={lang} />
-                    <div className="mt-2"><VerdictBadge verdict={row.verdict} lang={lang} /><span className="mt-1 block text-xs leading-snug text-[#57534E]" data-reason>{row.reason[lang] || row.reason.en}</span></div>
-                    <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-[#EEF2FA] pt-2 text-sm">
+                    <div className="mt-2"><VerdictBadge verdict={row.verdict} lang={lang} /><span className="mt-1 block text-xs leading-snug text-a-text-2" data-reason>{row.reason[lang] || row.reason.en}</span></div>
+                    <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-a-row-border pt-2 text-sm">
                       {shownCols.filter((k) => k !== 'product' && k !== 'verdict').map((k) => (
                         <div key={k} className="min-w-0" data-cell={k}>
-                          <dt className="text-[11px] text-[#78716C]">{t.cols[k]}</dt>
+                          <dt className="text-[11px] text-a-muted">{t.cols[k]}</dt>
                           <dd className="min-w-0 break-words"><Cell k={k} r={row} t={t} rules={rules} /></dd>
                         </div>
                       ))}

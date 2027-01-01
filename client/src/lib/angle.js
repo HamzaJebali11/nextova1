@@ -1,11 +1,12 @@
+import { session } from './safeStorage.js'
 // AD ANGLES: /product/<slug>?angle=<angle> (or ?a=<angle>) shows that angle's title block.
-// The angle is remembered for the visit (sessionStorage) and sent with the order and the unfinished-order lead.
+// The angle is remembered for the visit (tab storage) and sent with the order and the unfinished-order lead.
 
 const KEY = 'nx_angle'
 
 function read() {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY)) || null
+    return JSON.parse(session.get(KEY)) || null
   } catch {
     return null
   }
@@ -20,7 +21,7 @@ export function resolveAngle(product, search) {
   if (wanted) {
     const found = angles.find((a) => a.slug === wanted)
     if (!found) return null
-    try { sessionStorage.setItem(KEY, JSON.stringify({ slug: found.slug, product: product._id })) } catch { /* optional */ }
+    try { session.set(KEY, JSON.stringify({ slug: found.slug, product: product._id })) } catch { /* optional */ }
     return found
   }
   // no ?angle in the link: keep the angle seen earlier in this visit for this product

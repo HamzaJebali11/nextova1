@@ -103,16 +103,16 @@ export default function TestsPill({ compact = false }) {
 
   const body = data
     ? <RoutinePanel data={data} variant="pill" idBase="nx-pill" onAddNew={addNew} onLeave={() => setOpen(false)} />
-    : <p className="m-0 p-2 text-sm text-[#78716C]">Loading…</p>
+    : <p className="m-0 p-2 text-sm text-a-muted">Loading…</p>
 
   return (
     <div ref={wrap} className="relative" data-tests-pill-wrap>
       <button ref={btn} type="button" onClick={toggle} aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? 'nx-tests-panel' : undefined}
         aria-label={`Weekly routine: ${running} of 3 tests with ads running${due ? ', ad spend due' : blue ? ', behind this week' : ''}`} data-tests-pill data-blue={blue ? '1' : '0'}
-        className="flex min-h-10 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]">
+        className="flex min-h-10 items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-a-blue">
         {/* Round 19: 34px high like the speaker and the bell (the button around it keeps a 40px tap area) */}
-        <span className="flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E7EAF3] bg-white px-3 text-xs font-semibold text-[#111111] shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-colors duration-150 hover:bg-[#F8FAFF]" data-pill-face>
-          <span className={`h-1.5 w-1.5 rounded-full transition-colors duration-150 ${blue ? 'bg-[#2563EB]' : 'bg-[#A8A29E]'}`} aria-hidden="true" data-dot />
+        <span className="flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full border border-a-line bg-a-card px-3 text-xs font-semibold text-a-ink shadow-[0_1px_2px_rgba(16,24,40,0.05)] transition-colors duration-150 hover:bg-a-row-hover" data-pill-face>
+          <span className={`h-1.5 w-1.5 rounded-full transition-colors duration-150 ${blue ? 'bg-a-action' : 'bg-a-grey'}`} aria-hidden="true" data-dot />
           {!compact && <span>Tests</span>}
           <span className="tabular-nums">{label}</span>
         </span>
@@ -122,7 +122,7 @@ export default function TestsPill({ compact = false }) {
         {open && !phone && pos && (
           <motion.div key="pop" ref={panel} id="nx-tests-panel" role="dialog" aria-modal="false" aria-label="Weekly routine" tabIndex={-1} data-tests-panel
             style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}
-            className="fixed z-[var(--z-dropdown)] overflow-y-auto overscroll-contain rounded-[20px] border border-[#E7EAF3] bg-white p-4 text-[#111111] shadow-[0_24px_50px_rgba(15,23,42,0.22)] outline-none"
+            className="fixed z-[var(--z-dropdown)] overflow-y-auto overscroll-contain rounded-[20px] border border-a-line bg-a-card p-4 text-a-ink shadow-[0_24px_50px_rgba(15,23,42,0.22)] outline-none"
             initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={T.press}>
             {body}
           </motion.div>
@@ -132,13 +132,13 @@ export default function TestsPill({ compact = false }) {
             <motion.div className="absolute inset-0 bg-[rgba(15,23,42,0.4)]" aria-hidden="true" onClick={() => setOpen(false)}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={T.panel} />
             <motion.div ref={panel} id="nx-tests-panel" role="dialog" aria-modal="true" aria-label="Weekly routine" tabIndex={-1} data-tests-panel data-sheet
-              className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-[20px] bg-white px-4 pt-2 text-[#111111] shadow-[0_-10px_32px_rgba(15,23,42,0.22)] outline-none"
+              className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto overscroll-contain rounded-t-[20px] bg-a-card px-4 pt-2 text-a-ink shadow-[0_-10px_32px_rgba(15,23,42,0.22)] outline-none"
               style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={T.panel}>
-              <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[#E7EAF3]" aria-hidden="true" data-sheet-handle />
+              <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-a-track" aria-hidden="true" data-sheet-handle />
               <div className="flex items-center justify-between">
                 <span className="text-base font-semibold">Weekly routine</span>
-                <button type="button" onClick={closeToPill} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-lg text-[#57534E] hover:bg-[#F1F4FA]"><X size={18} /></button>
+                <button type="button" onClick={closeToPill} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-lg text-a-text-2 hover:bg-a-inset"><X size={18} /></button>
               </div>
               {body}
             </motion.div>

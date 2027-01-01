@@ -64,7 +64,7 @@ export default function DeliveryAreasCard() {
             return (
               <div key={m.key} className="rounded-xl border" data-areas-municipality={m.key}>
                 <button type="button" onClick={() => setOpen((o) => ({ ...o, [m.key]: !o[m.key] }))} aria-expanded={!!open[m.key]}
-                  className="flex min-h-11 w-full items-center justify-between gap-2 bg-[#F5F5F4] px-3 text-start text-sm font-semibold first:rounded-t-xl">
+                  className="flex min-h-11 w-full items-center justify-between gap-2 bg-a-chip px-3 text-start text-sm font-semibold first:rounded-t-xl">
                   <span>{m.nameEn} <span className="text-xs font-normal text-gray-500" dir="rtl" lang="ar">{m.nameAr}</span></span>
                   <span className="text-xs font-normal text-gray-500">{on}/{m.areas.length} available</span>
                 </button>
@@ -113,7 +113,7 @@ export default function DeliveryAreasCard() {
           })}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={save} disabled={busy || invalid} data-save-areas
-              className="min-h-11 rounded-lg bg-[#2563EB] px-4 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-50">{busy ? 'Saving…' : 'Save delivery areas'}</button>
+              className="min-h-11 rounded-lg bg-a-action px-4 text-sm font-semibold text-white hover:bg-a-action-hover disabled:opacity-50">{busy ? 'Saving…' : 'Save delivery areas'}</button>
             {msg && <span className="text-sm text-gray-700" role="status">{msg}</span>}
           </div>
         </div>

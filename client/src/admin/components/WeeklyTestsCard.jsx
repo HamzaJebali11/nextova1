@@ -65,31 +65,31 @@ export default function WeeklyTestsCard({ onAddNew }) {
 
   if (!data) {
     return error
-      ? <section className="nx-card text-sm text-[#57534E]" dir={lang === 'ar' ? 'rtl' : undefined} data-weekly-card>{error}</section>
+      ? <section className="nx-card text-sm text-a-text-2" dir={lang === 'ar' ? 'rtl' : undefined} data-weekly-card>{error}</section>
       : <section className="nx-card flex min-h-[52px] items-center p-0 px-4" aria-label={b.loading} aria-busy="true" data-weekly-card><span className="nx-a-skel h-4 w-40 rounded" /></section>
   }
   const due = adDue(data)
   const done = routineDone(data)
 
   return (
-    <section className={`nx-card min-w-0 p-0 transition-colors duration-200 ${due ? 'border-[#2563EB]' : ''}`}
+    <section className={`nx-card min-w-0 p-0 transition-colors duration-200 ${due ? 'border-a-blue' : ''}`}
       data-weekly-card data-due={due ? '1' : '0'} data-open={open ? '1' : '0'} data-done={done ? '1' : '0'}>
       <h2 className="m-0">
         <button type="button" id={`${ids}-bar`} onClick={toggle} aria-expanded={!!open} aria-controls={`${ids}-panel`} dir={lang === 'ar' ? 'rtl' : undefined} lang={lang} data-no-press
-          className="flex min-h-[52px] w-full items-center gap-2.5 rounded-[inherit] px-4 text-start text-sm text-[#111111] outline-none hover:bg-[#F8FAFF] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB] sm:px-5" data-routine-bar>
+          className="flex min-h-[52px] w-full items-center gap-2.5 rounded-[inherit] px-4 text-start text-sm text-a-ink outline-none hover:bg-a-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-a-blue sm:px-5" data-routine-bar>
           {done ? (
             <>
-              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#10B981] text-white" aria-hidden="true" data-routine-tick><Check size={12} strokeWidth={3} /></span>
+              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-a-mint text-white" aria-hidden="true" data-routine-tick><Check size={12} strokeWidth={3} /></span>
               <span className="min-w-0 flex-1 truncate font-semibold" data-routine-done>{b.done}</span>
             </>
           ) : (
             <>
               <span className="min-w-0 flex-1 truncate text-base font-semibold">{b.title}</span>
-              <span className="shrink-0 rounded-full bg-[#F1F4FA] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#44403C]" data-routine-tests><span className="max-[419px]:hidden">{b.tests(data.running)}</span><span className="min-[420px]:hidden">{b.testsShort(data.running)}</span></span>
-              {due && <span className="shrink-0 rounded-full bg-[#2563EB] px-2.5 py-1 text-xs font-semibold text-white" data-routine-due><span className="max-[419px]:hidden">{b.due}</span><span className="min-[420px]:hidden">{b.dueShort}</span></span>}
+              <span className="shrink-0 rounded-full bg-a-inset px-2.5 py-1 text-xs font-semibold tabular-nums text-a-text-3" data-routine-tests><span className="max-[419px]:hidden">{b.tests(data.running)}</span><span className="min-[420px]:hidden">{b.testsShort(data.running)}</span></span>
+              {due && <span className="shrink-0 rounded-full bg-a-action px-2.5 py-1 text-xs font-semibold text-white" data-routine-due><span className="max-[419px]:hidden">{b.due}</span><span className="min-[420px]:hidden">{b.dueShort}</span></span>}
             </>
           )}
-          <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-[#78716C] transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-a-muted transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${open ? 'rotate-180' : ''}`} />
         </button>
       </h2>
       <Collapse open={!!open} id={`${ids}-panel`} labelledBy={`${ids}-bar`}>

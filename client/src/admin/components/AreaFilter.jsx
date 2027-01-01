@@ -23,7 +23,7 @@ export default function AreaFilter({ value, onChange, autoFocus = true }) {
   const row = (key, label, extra = '') => (
     <button key={key} type="button" onClick={() => toggle([key], !on.has(key))} aria-pressed={on.has(key)} data-area-filter={key}
       className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-sm transition hover:bg-gray-100 ${on.has(key) ? 'font-semibold' : ''} ${extra}`}>
-      <Check size={15} aria-hidden="true" className={on.has(key) ? 'shrink-0 text-[#2563EB]' : 'shrink-0 opacity-0'} />
+      <Check size={15} aria-hidden="true" className={on.has(key) ? 'shrink-0 text-a-blue' : 'shrink-0 opacity-0'} />
       <span className="flex-1 truncate">{label}</span>
     </button>
   )
@@ -42,7 +42,7 @@ export default function AreaFilter({ value, onChange, autoFocus = true }) {
           return (
             <div key={g.key} role="group" aria-label={g.nameEn}>
               <button type="button" onClick={() => toggle(keys, !all)} aria-pressed={all}
-                className="flex w-full items-center justify-between rounded-md bg-[#F5F5F4] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#78716C] hover:text-[#111111]">
+                className="flex w-full items-center justify-between rounded-md bg-a-chip px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-a-muted hover:text-a-ink">
                 <span>{g.nameEn}</span><span className="normal-case tracking-normal">{all ? 'Clear all' : 'Select all'}</span>
               </button>
               {g.areas.map((a) => row(a.key, `${a.nameEn}${a.enabled === false ? ' (off)' : ''}`))}

@@ -32,10 +32,10 @@ export function Sheet({ title, onClose, children, data }) {
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={TR.panel} onClick={onClose}>
       <motion.div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} onClick={(e) => e.stopPropagation()} dir={isAr() ? 'rtl' : undefined}
         initial={reduce ? false : { y: 32 }} animate={{ y: 0 }} exit={reduce ? undefined : { y: 32 }} transition={TR.panel} {...(data ? { [`data-${data}`]: '' } : {})}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-[20px] bg-white shadow-[var(--a-modal-shadow)] sm:rounded-[20px]" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        <div className="flex items-center justify-between border-b border-[#E7EAF3] px-4 py-3">
+        className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-[20px] bg-a-card shadow-[var(--a-modal-shadow)] sm:rounded-[20px]" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="flex items-center justify-between border-b border-a-line px-4 py-3">
           <h2 id={id} className="text-lg font-bold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label={tx('Close', 'إغلاق')} className="grid h-11 w-11 place-items-center rounded-xl hover:bg-[#F1F4FA]"><X size={18} /></button>
+          <button type="button" onClick={onClose} aria-label={tx('Close', 'إغلاق')} className="grid h-11 w-11 place-items-center rounded-xl hover:bg-a-inset"><X size={18} /></button>
         </div>
         <div className="overflow-y-auto px-4 py-4">{children}</div>
       </motion.div>
@@ -48,12 +48,12 @@ export function Field({ label, hint, children, error }) {
     <label className="block text-sm">
       <span className="mb-1 block font-medium text-ink">{label}</span>
       {children}
-      {error ? <span className="mt-1 block text-xs font-medium text-[#B91C1C]" role="alert">{error}</span> : hint ? <span className="mt-1 block text-xs text-gray-500">{hint}</span> : null}
+      {error ? <span className="mt-1 block text-xs font-medium text-a-bad-text-2" role="alert">{error}</span> : hint ? <span className="mt-1 block text-xs text-gray-500">{hint}</span> : null}
     </label>
   )
 }
 export const ErrorBox = ({ text, children }) => (text ? (
-  <div role="alert" className="mb-3 rounded-xl bg-[#FEF2F2] p-3 text-sm font-medium text-[#B91C1C]" data-form-error>{text}{children}</div>
+  <div role="alert" className="mb-3 rounded-xl bg-a-bad-soft p-3 text-sm font-medium text-a-bad-text-2" data-form-error>{text}{children}</div>
 ) : null)
 // the "This entry was changed, reload" message (two tabs): a Reload button next to it
 export function ConflictNote({ err, onReload }) {
@@ -83,15 +83,15 @@ export function HistoryButton({ items, load, label }) {
   return (
     <span className="relative inline-flex" ref={box} data-history>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
-        className="inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-xs font-medium text-[#2563EB] hover:bg-[#EFF4FF]" aria-label={label || tx('History', 'السجل')}>
+        className="inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-xs font-medium text-a-blue hover:bg-a-blue-soft" aria-label={label || tx('History', 'السجل')}>
         <History size={14} aria-hidden="true" /> {tx('History', 'السجل')}
       </button>
       <AnimatePresence>
         {open && (
           <motion.div id={id} role="region" aria-label={tx('Last changes', 'آخر التغييرات')} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={TR.panel}
             dir={lang === 'ar' ? 'rtl' : undefined}
-            className="absolute end-0 top-full z-[var(--z-dropdown)] mt-1 w-[min(86vw,22rem)] rounded-2xl border border-[#E7EAF3] bg-white p-3 text-xs text-gray-700 shadow-[0_10px_28px_rgba(30,64,175,0.14)]" data-history-list>
-            {err ? <p className="text-[#B91C1C]">{err}</p> : !rows ? <p>{tx('Loading…', 'جارٍ التحميل…')}</p> : rows.length === 0 ? <p>{tx('No changes recorded yet.', 'لا توجد تغييرات مسجلة بعد.')}</p> : (
+            className="absolute end-0 top-full z-[var(--z-dropdown)] mt-1 w-[min(86vw,22rem)] rounded-2xl border border-a-line bg-a-card p-3 text-xs text-gray-700 shadow-[0_10px_28px_rgba(30,64,175,0.14)]" data-history-list>
+            {err ? <p className="text-a-bad-text-2">{err}</p> : !rows ? <p>{tx('Loading…', 'جارٍ التحميل…')}</p> : rows.length === 0 ? <p>{tx('No changes recorded yet.', 'لا توجد تغييرات مسجلة بعد.')}</p> : (
               <ul className="space-y-1.5">{rows.slice(0, 8).map((l) => <li key={l.id} data-history-row={l.action}>{describe(l)}</li>)}</ul>
             )}
           </motion.div>
@@ -198,19 +198,19 @@ export function PurchaseEditor({ pid, purchase, stock = 0, onClose, onSaved, onR
           </Field>
           <Field label={tx('Unit cost (QAR)', 'تكلفة القطعة (ر.ق)')} error={errs.unitCost}
             hint={f.edited === 'total' ? tx('follows the total (÷ units, 3 decimals)', 'يتبع الإجمالي (÷ القطع، 3 منازل)') : f.edited === 'unitCost' ? tx('you edited this', 'عدّلت هذا') : tx('up to 3 decimals', 'حتى 3 منازل عشرية')}>
-            <input className={`${field} ${f.edited === 'unitCost' ? 'ring-1 ring-[#2563EB]' : ''}`} inputMode="decimal" autoComplete="off" value={f.unitCost} onChange={(e) => onCost(e.target.value)} data-unit-cost aria-invalid={!!errs.unitCost} />
+            <input className={`${field} ${f.edited === 'unitCost' ? 'ring-1 ring-a-blue' : ''}`} inputMode="decimal" autoComplete="off" value={f.unitCost} onChange={(e) => onCost(e.target.value)} data-unit-cost aria-invalid={!!errs.unitCost} />
           </Field>
           <Field label={tx('Total (QAR)', 'الإجمالي (ر.ق)')} error={errs.total}
             hint={f.edited === 'total' ? tx('you edited this', 'عدّلت هذا') : tx('follows units × unit cost (2 decimals)', 'يتبع القطع × تكلفة القطعة (منزلتان)')}>
-            <input className={`${field} ${f.edited === 'total' ? 'ring-1 ring-[#2563EB]' : ''}`} inputMode="decimal" autoComplete="off" value={f.total} onChange={(e) => onTotal(e.target.value)} data-total aria-invalid={!!errs.total} />
+            <input className={`${field} ${f.edited === 'total' ? 'ring-1 ring-a-blue' : ''}`} inputMode="decimal" autoComplete="off" value={f.total} onChange={(e) => onTotal(e.target.value)} data-total aria-invalid={!!errs.total} />
           </Field>
         </div>
-        <p className={`rounded-xl p-3 text-sm ${f.counts ? 'bg-[#F1F4FA]' : 'bg-[#EEF1F6] text-[#5B6475]'}`} data-cost-line>
+        <p className={`rounded-xl p-3 text-sm ${f.counts ? 'bg-a-inset' : 'bg-a-grey-soft text-a-muted-2'}`} data-cost-line>
           {f.counts ? tx('Base cost', 'التكلفة الأساسية') : tx('Not counted (test)', 'غير محسوب (تجريبي)')}: <b className="tabular-nums" dir="ltr">{units > 0 ? `${units} × ${money(f.edited === 'total' ? r3(cost) : cost)} = ` : ''}{money(total)}</b>
         </p>
         {zero && (
-          <label className="flex min-h-11 items-center gap-2 rounded-xl bg-[#FEF3C7] p-3 text-sm">
-            <input type="checkbox" className="h-5 w-5 accent-[#2563EB]" checked={f.confirmZero} onChange={(e) => set('confirmZero', e.target.checked)} data-confirm-zero />
+          <label className="flex min-h-11 items-center gap-2 rounded-xl bg-a-warn-soft p-3 text-sm">
+            <input type="checkbox" className="h-5 w-5 accent-a-blue" checked={f.confirmZero} onChange={(e) => set('confirmZero', e.target.checked)} data-confirm-zero />
             {tx('Yes, this batch cost nothing (QAR 0)', 'نعم، هذه الدفعة لم تكلّف شيئاً (0 ر.ق)')}
           </label>
         )}
@@ -218,18 +218,18 @@ export function PurchaseEditor({ pid, purchase, stock = 0, onClose, onSaved, onR
           <p className="text-xs text-gray-500" data-main-stock-note>{tx('The main purchase does not change the stock (the stock is set in the product form).', 'الشراء الرئيسي لا يغيّر المخزون (يُحدَّد المخزون في نموذج المنتج).')}</p>
         ) : (
           <label className="flex min-h-11 items-center gap-2 text-sm">
-            <input type="checkbox" className="h-5 w-5 accent-[#2563EB]" checked={f.addToStock} onChange={(e) => set('addToStock', e.target.checked)} data-add-to-stock />
+            <input type="checkbox" className="h-5 w-5 accent-a-blue" checked={f.addToStock} onChange={(e) => set('addToStock', e.target.checked)} data-add-to-stock />
             {tx('Also add these units to stock', 'أضف هذه القطع إلى المخزون أيضاً')}
           </label>
         )}
         {!main && (
-          <div className={`rounded-xl p-3 text-sm ${negative ? 'bg-[#FEF2F2] text-[#B91C1C]' : delta ? 'bg-[#EFF4FF] text-[#1E3A8A]' : 'bg-[#F6F7F9] text-gray-600'}`} aria-live="polite" data-stock-preview={negative ? 'negative' : delta ? 'change' : 'none'}>
+          <div className={`rounded-xl p-3 text-sm ${negative ? 'bg-a-bad-soft text-a-bad-text-2' : delta ? 'bg-a-blue-soft text-a-blue-deep' : 'bg-a-inset-2 text-gray-600'}`} aria-live="polite" data-stock-preview={negative ? 'negative' : delta ? 'change' : 'none'}>
             {negative ? (
               <>
                 <b>{tx(`Stock cannot go below 0: it is ${stockNow} now and this takes off ${-delta}.`, `لا يمكن أن ينزل المخزون تحت 0: هو ${stockNow} الآن وهذا ينقص ${-delta}.`)}</b>
                 <span className="block text-xs">{tx('Orders already placed keep their quantities. If these units were already sold, you can still save the cost and set the stock to 0.', 'الطلبات المسجلة تحتفظ بكمياتها. إذا كانت هذه القطع قد بيعت، يمكنك حفظ التكلفة وجعل المخزون 0.')}</span>
                 <label className="mt-2 flex min-h-11 items-center gap-2 text-sm font-medium">
-                  <input type="checkbox" className="h-5 w-5 accent-[#DC2626]" checked={clamp} onChange={(e) => setClamp(e.target.checked)} data-clamp />
+                  <input type="checkbox" className="h-5 w-5 accent-a-bad-text" checked={clamp} onChange={(e) => setClamp(e.target.checked)} data-clamp />
                   {tx(`Save anyway and set the stock to 0 (from ${stockNow})`, `احفظ على أي حال واجعل المخزون 0 (من ${stockNow})`)}
                 </label>
               </>
@@ -244,7 +244,7 @@ export function PurchaseEditor({ pid, purchase, stock = 0, onClose, onSaved, onR
             <input className={field} maxLength={MAX_NOTE} value={f.editNote} onChange={(e) => set('editNote', e.target.value)} data-edit-note />
           </Field>
         )}
-        <div className="sticky bottom-0 -mx-4 -mb-4 border-t border-[#E7EAF3] bg-white px-4 pb-4 pt-3">
+        <div className="sticky bottom-0 -mx-4 -mb-4 border-t border-a-line bg-a-card px-4 pb-4 pt-3">
           <button type="submit" disabled={s.busy || blocked} className={`${negative && clamp ? btnDanger : btnPrimary} w-full`} data-save>
             {s.busy ? tx('Saving…', 'جارٍ الحفظ…') : adding ? tx('Add purchase', 'إضافة شراء') : negative && clamp ? tx('Save and set stock to 0', 'احفظ واجعل المخزون 0') : tx('Save changes', 'حفظ التغييرات')}
           </button>

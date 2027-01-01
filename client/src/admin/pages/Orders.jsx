@@ -22,6 +22,7 @@ import { bundleText, choiceLines } from '../../lib/addonChoice'
 import { waLink as baseWaLink } from '../whatsapp'
 import { openPrint } from '../../lib/print'
 import { claimNew, reduced } from '../lib/motion'
+import { session } from '../../lib/safeStorage.js'
 
 // a delivered order may pass a Dashboard goal (50 / 80 / 100 %): the server checks about 1.5 s later, then the bell
 // looks again (and plays the goal sound once)
@@ -41,7 +42,7 @@ function EditLog({ order }) {
       <ol className="relative space-y-3 border-s ps-4 text-xs">
         {[...log].reverse().map((e, i) => (
           <li key={i} className="relative">
-            <span className="absolute -start-[1.32rem] top-1 h-2.5 w-2.5 rounded-full bg-sky-500 ring-2 ring-white" aria-hidden="true" />
+            <span className="absolute -start-[1.32rem] top-1 h-2.5 w-2.5 rounded-full bg-sky-500 ring-2 ring-a-card" aria-hidden="true" />
             <div className="text-gray-600">{fmtDate(e.at)}{e.by ? ` · ${e.by}` : ''}</div>
             {e.reason && <div className="mt-0.5 italic text-gray-700">“{e.reason}”</div>}
             <ul className="mt-1 space-y-1">
@@ -217,7 +218,7 @@ function PhoneHistory({ order }) {
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-red-50 p-2">
           <Ban size={15} className="text-red-700" aria-hidden="true" />
           <span className="text-red-800">Blocked{data.meta.blockNote ? `: ${data.meta.blockNote}` : ''}</span>
-          <button disabled={busy} onClick={() => setBlocked(false)} className="ms-auto rounded-lg border bg-white px-3 py-1 text-xs hover:bg-gray-100">Unblock</button>
+          <button disabled={busy} onClick={() => setBlocked(false)} className="ms-auto rounded-lg border bg-a-card px-3 py-1 text-xs hover:bg-gray-100">Unblock</button>
         </div>
       ) : data && (
         <div className="flex gap-2">
@@ -233,7 +234,7 @@ function PhoneHistory({ order }) {
 // the area of an order: from the list (its saved name), "Other" (typed by the customer: confirm the delivery), or
 // "Not set" (older orders: their text below it)
 function AreaCell({ c }) {
-  if (c.areaKey === 'other') return <div><span className="font-medium">{c.areaOther || c.area}</span> <span className="rounded bg-[#2563EB]/10 px-1 text-[10px] font-semibold text-[#2563EB]" data-area-other-badge>Not in list</span></div>
+  if (c.areaKey === 'other') return <div><span className="font-medium">{c.areaOther || c.area}</span> <span className="rounded bg-a-blue/10 px-1 text-[10px] font-semibold text-a-blue" data-area-other-badge>Not in list</span></div>
   if (c.areaKey) return <div className="font-medium" data-area-cell>{c.areaNameEn || c.area}</div>
   return <div className="text-gray-500" data-area-cell="none">Not set{c.area ? <span className="block text-xs">{c.area}</span> : null}</div>
 }
@@ -243,7 +244,7 @@ function AreaDetails({ c }) {
       {c.areaKey === 'other' ? (
         <>
           <div className="font-medium text-gray-800">{c.areaOther || c.area}</div>
-          <div className="mt-1 rounded-lg border border-[#2563EB] bg-[#2563EB]/5 px-2.5 py-1.5 text-xs font-semibold text-[#111111]" role="note" data-area-confirm>
+          <div className="mt-1 rounded-lg border border-a-blue bg-a-blue/5 px-2.5 py-1.5 text-xs font-semibold text-a-ink" role="note" data-area-confirm>
             Area not in list - confirm delivery
           </div>
         </>
@@ -304,7 +305,7 @@ function Drawer({ order, onClose, onChanged }) {
     <motion.div className="fixed inset-0 z-50 flex justify-end bg-black/40"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
       <motion.aside onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Order ${order.orderNumber}`}
-        className="h-full w-full max-w-lg overflow-y-auto bg-white p-6 shadow-[var(--a-modal-shadow)]"
+        className="h-full w-full max-w-lg overflow-y-auto bg-a-card p-6 shadow-[var(--a-modal-shadow)]"
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
         transition={{ type: 'tween', duration: 0.25 }}>
         <div className="mb-4 flex items-center justify-between">
@@ -361,7 +362,7 @@ function Drawer({ order, onClose, onChanged }) {
           {parts.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-2">
               {parts.map((p) => (
-                <span key={p} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-gray-700 ring-1 ring-gray-200">{p}</span>
+                <span key={p} className="rounded-full bg-a-card px-3 py-1 text-xs font-semibold text-gray-700 ring-1 ring-gray-200">{p}</span>
               ))}
             </div>
           )}
@@ -508,7 +509,7 @@ function startParams() {
   const keys = [...now.keys()].filter((k) => k !== 'open')
   if (keys.length || !now.has('open')) return now
   try {
-    const saved = new URLSearchParams(sessionStorage.getItem(LAST_KEY) || '')
+    const saved = new URLSearchParams(session.get(LAST_KEY) || '')
     if (now.get('open')) saved.set('open', now.get('open'))
     return saved
   } catch { return now }
@@ -743,7 +744,7 @@ export default function Orders() {
   useEffect(() => {
     const next = new URLSearchParams(pageQuery)
     if (params.get('open')) next.set('open', params.get('open'))
-    try { sessionStorage.setItem(LAST_KEY, pageQuery) } catch { /* private mode: the URL still keeps them */ }
+    try { session.set(LAST_KEY, pageQuery) } catch { /* private mode: the URL still keeps them */ }
     if (next.toString() !== params.toString()) setParams(next, { replace: true })
   }, [pageQuery]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -814,7 +815,7 @@ export default function Orders() {
     }
   }
 
-  const box = 'h-10 rounded-lg border bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-gray-900'
+  const box = 'h-10 rounded-lg border bg-a-card px-3 text-sm outline-none focus:ring-2 focus:ring-gray-900'
   const pickF = (fn) => (v) => { fn(v); setPage(1); setPicked(new Set()) }
   const noop = () => {}
 
@@ -838,7 +839,7 @@ export default function Orders() {
   const eventOpts = [...events.map((e) => ({ value: e._id, label: e.name?.en || 'Sales event', sub: e.startDate })), ...eventIds.filter((id) => !events.some((e) => e._id === id)).map((id) => ({ value: id, label: 'Sales event' }))]
   const allProductsSwitch = productIds.length > 1 && (
     <label className="flex min-h-11 items-center gap-2 px-1 text-sm">
-      <input type="checkbox" checked={productAll} onChange={(e) => pickF(setProductAll)(e.target.checked)} className="h-4 w-4 accent-[#2563EB]" data-product-all />
+      <input type="checkbox" checked={productAll} onChange={(e) => pickF(setProductAll)(e.target.checked)} className="h-4 w-4 accent-a-blue" data-product-all />
       Order must contain all selected products
     </label>
   )
@@ -937,7 +938,7 @@ export default function Orders() {
           <p className="text-sm text-gray-500">Click an order to open it; tick orders to change or export several at once.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/admin/delivery" className="flex h-10 items-center gap-2 rounded-lg border bg-white px-4 text-sm font-semibold hover:bg-gray-100">
+          <Link to="/admin/delivery" className="flex h-10 items-center gap-2 rounded-lg border bg-a-card px-4 text-sm font-semibold hover:bg-gray-100">
             <Truck size={16} /> Delivery sheet
           </Link>
           <button onClick={() => exportExcel(false)} disabled={exporting}
@@ -973,7 +974,7 @@ export default function Orders() {
           )}
         </div>
         <button type="button" onClick={() => { setPanelOpen(true); setNeedOpts(true) }} aria-haspopup="dialog"
-          className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium xl:hidden ${filterCount ? 'border-ink bg-ink text-white' : 'bg-white hover:bg-gray-100'}`}>
+          className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium xl:hidden ${filterCount ? 'border-ink bg-ink text-white' : 'bg-a-card hover:bg-gray-100'}`}>
           <SlidersHorizontal size={16} aria-hidden="true" /> Filters
           {filterCount > 0 && <span className="rounded-full bg-white/20 px-1.5 text-xs font-bold">{filterCount}</span>}
           {!filterCount && counts.new > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">{counts.new}</span>}
@@ -997,7 +998,7 @@ export default function Orders() {
             onKeyDown={(e) => e.key === 'Escape' && setPanelOpen(false)}>
             <motion.div ref={panelRef} role="dialog" aria-modal="true" aria-label="Filters" onClick={(e) => e.stopPropagation()}
               initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }} transition={{ type: 'tween', duration: 0.2 }}
-              className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-[20px] bg-white shadow-[var(--a-modal-shadow)] sm:rounded-[20px]">
+              className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-[20px] bg-a-card shadow-[var(--a-modal-shadow)] sm:rounded-[20px]">
               <div className="flex items-center justify-between border-b px-4 py-3">
                 <h2 className="text-lg font-bold">Filters</h2>
                 <button onClick={() => setPanelOpen(false)} aria-label="Close filters" className="grid h-10 w-10 place-items-center rounded-lg hover:bg-gray-100"><X size={18} /></button>
@@ -1034,12 +1035,12 @@ export default function Orders() {
             <span className="mx-1 opacity-50">|</span>
             <label className="flex items-center gap-2">Change status to
               <select value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}
-                className="rounded-lg bg-white px-2 py-1.5 text-ink">
+                className="rounded-lg bg-a-card px-2 py-1.5 text-ink">
                 {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
             </label>
             <button onClick={() => applyBulk()} disabled={bulkBusy}
-              className="rounded-lg bg-white px-3 py-1.5 font-bold text-ink hover:bg-gray-100 disabled:opacity-60">
+              className="rounded-lg bg-a-card px-3 py-1.5 font-bold text-ink hover:bg-gray-100 disabled:opacity-60">
               {bulkBusy ? 'Saving…' : 'Apply'}
             </button>
             <button onClick={() => exportExcel(true)} disabled={exporting}
@@ -1060,7 +1061,7 @@ export default function Orders() {
       {/* Table with sticky header */}
       <div className="nx-card p-0 max-h-[70vh] overflow-auto">
         <table className="w-full min-w-[64rem] text-sm">
-          <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_var(--a-row-border)]">
+          <thead className="sticky top-0 z-10 bg-a-card shadow-[0_1px_0_var(--a-row-border)]">
             <tr className="text-xs text-gray-500">
               <th className="w-10 p-3 text-start">
                 <input type="checkbox" checked={allPicked} onChange={toggleAll} aria-label="Select all orders on this page" />
@@ -1131,7 +1132,7 @@ export default function Orders() {
                 <td className="whitespace-nowrap p-3 text-end" onClick={(e) => e.stopPropagation()}>
                   {canEdit(o) && (
                     <Link to={`/admin/orders/${o._id}/edit`} aria-label={`Edit ${o.orderNumber}`} title="Edit order"
-                      className="me-1.5 inline-grid h-9 w-9 place-items-center rounded-full border bg-white text-ink hover:bg-gray-100" data-row-edit>
+                      className="me-1.5 inline-grid h-9 w-9 place-items-center rounded-full border bg-a-card text-ink hover:bg-gray-100" data-row-edit>
                       <Pencil size={15} aria-hidden="true" />
                     </Link>
                   )}
@@ -1151,10 +1152,10 @@ export default function Orders() {
         <span>{data.total} order(s)</span>
         <div className="flex items-center gap-2">
           <button disabled={page <= 1} onClick={() => setPage(page - 1)}
-            className="rounded-lg border bg-white px-3 py-1.5 disabled:opacity-40">Previous</button>
+            className="rounded-lg border bg-a-card px-3 py-1.5 disabled:opacity-40">Previous</button>
           <span>{page} / {data.pages || 1}</span>
           <button disabled={page >= data.pages} onClick={() => setPage(page + 1)}
-            className="rounded-lg border bg-white px-3 py-1.5 disabled:opacity-40">Next</button>
+            className="rounded-lg border bg-a-card px-3 py-1.5 disabled:opacity-40">Next</button>
         </div>
       </div>
 

@@ -1,3 +1,4 @@
+import { session } from './safeStorage.js'
 // PAID ADD-ONS on the storefront (display only: the server recalculates everything from the database).
 // A cart / order line may carry addons: [{ id, qty, price, name, image }]. Their price is flat (per line, not per
 // piece), never discounted and never changed by packs or sales events. Lines without add-ons are not affected.
@@ -54,7 +55,7 @@ export function mergeAddons(a = [], b = []) {
 const KEY = (productId) => `nx_addons:${productId}`
 export function loadAddonChoice(productId) {
   try {
-    const v = JSON.parse(sessionStorage.getItem(KEY(productId)) || '{}')
+    const v = JSON.parse(session.get(KEY(productId)) || '{}')
     return v && typeof v === 'object' && !Array.isArray(v) ? v : {}
   } catch {
     return {}
@@ -62,7 +63,7 @@ export function loadAddonChoice(productId) {
 }
 export function saveAddonChoice(productId, choice) {
   try {
-    if (Object.keys(choice).length) sessionStorage.setItem(KEY(productId), JSON.stringify(choice))
-    else sessionStorage.removeItem(KEY(productId))
+    if (Object.keys(choice).length) session.set(KEY(productId), JSON.stringify(choice))
+    else session.remove(KEY(productId))
   } catch { /* storage blocked: the choice still works on this page */ }
 }

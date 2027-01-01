@@ -37,7 +37,7 @@ export default function AreaReport({ r }) {
         <div className="flex rounded-lg border p-0.5 text-sm" role="group" aria-label="Group by">
           {[['area', 'Area'], ['municipality', 'Municipality']].map(([k, l]) => (
             <button key={k} type="button" aria-pressed={group === k} onClick={() => setGroup(k)} data-area-group={k}
-              className={`min-h-9 rounded-md px-3 font-semibold transition-colors duration-150 ${group === k ? 'bg-[#2563EB] text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{l}</button>
+              className={`min-h-9 rounded-md px-3 font-semibold transition-colors duration-150 ${group === k ? 'bg-a-action text-white' : 'text-gray-600 hover:bg-gray-100'}`}>{l}</button>
           ))}
         </div>
       </div>
@@ -52,7 +52,7 @@ export default function AreaReport({ r }) {
                 <li key={x.key} className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-2 text-xs">
                   <span className="truncate text-gray-700" title={x.name.en}>{x.name.en}</span>
                   <span className="flex items-center gap-1.5">
-                    <span className={`h-3 rounded-e ${x.key === 'none' ? 'bg-gray-300' : 'bg-[#2563EB]'}`} style={{ width: `${Math.max(2, (x.orders / max) * 100)}%` }} />
+                    <span className={`h-3 rounded-e ${x.key === 'none' ? 'bg-gray-300' : 'bg-a-action'}`} style={{ width: `${Math.max(2, (x.orders / max) * 100)}%` }} />
                     <span className="tabular-nums font-semibold text-gray-800">{x.orders}</span>
                   </span>
                 </li>
@@ -62,7 +62,7 @@ export default function AreaReport({ r }) {
           </figure>
           <div className="max-h-96 overflow-auto">
             <table className="w-full text-sm" data-area-table>
-              <thead className="sticky top-0 bg-white text-xs text-gray-500">
+              <thead className="sticky top-0 bg-a-card text-xs text-gray-500">
                 <tr>
                   <th className="p-2 text-start">{group === 'area' ? 'Area' : 'Municipality'}</th>
                   <th className="p-2 text-end">Orders</th>

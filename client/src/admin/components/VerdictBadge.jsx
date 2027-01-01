@@ -19,7 +19,7 @@ const B = {
   en: { title: 'Scorecard verdict', profit: 'Profit so far', recovered: 'Cost recovered', base: 'Base cost (whole batch)', ads: 'Ad spend (whole batch)', open: 'Open the scorecard', na: 'n/a', advice: 'Advice only; nothing changes automatically.', err: 'The verdict could not be loaded.', retry: 'Retry' },
   ar: { title: 'تقييم المنتج', profit: 'الربح حتى الآن', recovered: 'التكلفة المستردة', base: 'التكلفة الأساسية (الدفعة كاملة)', ads: 'الإنفاق الإعلاني (الدفعة كاملة)', open: 'افتح تقييم المنتجات', na: 'غير متاح', advice: 'نصيحة فقط؛ لا يتغير شيء تلقائياً.', err: 'تعذر تحميل التقييم.', retry: 'إعادة المحاولة' },
 }
-const box = 'rounded-xl bg-[#F1F4FA] p-2.5 text-xs text-gray-600'
+const box = 'rounded-xl bg-a-inset p-2.5 text-xs text-gray-600'
 export function ScorecardBadge({ productId, query }) {
   const lang = useAdminLang()
   const t = B[lang] || B.en
@@ -38,26 +38,26 @@ export function ScorecardBadge({ productId, query }) {
   if (loading && !row) return <div className="nx-a-skel h-28 rounded-[20px]" aria-label="Loading" data-scorecard-badge-loading />
   if (state.error && !row) {
     return (
-      <div className="flex flex-wrap items-center gap-3 rounded-[20px] border border-[#E7EAF3] bg-white p-4 text-sm" role="alert" data-scorecard-badge-error>
+      <div className="flex flex-wrap items-center gap-3 rounded-[20px] border border-a-line bg-a-card p-4 text-sm" role="alert" data-scorecard-badge-error>
         <span className="text-red-700">{t.err}</span>
-        <button type="button" onClick={() => setTick((n) => n + 1)} className="min-h-11 rounded-xl border border-[#E7EAF3] px-3 font-medium">{t.retry}</button>
+        <button type="button" onClick={() => setTick((n) => n + 1)} className="min-h-11 rounded-xl border border-a-line px-3 font-medium">{t.retry}</button>
       </div>
     )
   }
   const pct = (v) => (v === null || v === undefined ? t.na : `${v}%`)
   return (
-    <section className={`rounded-[20px] border border-[#E7EAF3] bg-white p-4 shadow-[0_10px_28px_rgba(30,64,175,0.10)] transition-opacity sm:p-5 ${loading ? 'opacity-60' : ''}`} data-scorecard-badge>
+    <section className={`rounded-[20px] border border-a-line bg-a-card p-4 shadow-[0_10px_28px_rgba(30,64,175,0.10)] transition-opacity sm:p-5 ${loading ? 'opacity-60' : ''}`} data-scorecard-badge>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">{t.title}</h2>
           <VerdictBadge verdict={row.verdict} lang={lang} size="lg" />
           <p className="mt-1.5 text-sm text-gray-600" data-scorecard-reason>{row.reason[lang] || row.reason.en}</p>
         </div>
-        <Link to={`/admin/scorecard${lang === 'ar' ? '?lang=ar' : ''}`} className="inline-flex min-h-11 items-center rounded-xl px-2 text-sm font-medium text-[#2563EB] underline-offset-2 hover:underline">{t.open}</Link>
+        <Link to={`/admin/scorecard${lang === 'ar' ? '?lang=ar' : ''}`} className="inline-flex min-h-11 items-center rounded-xl px-2 text-sm font-medium text-a-blue underline-offset-2 hover:underline">{t.open}</Link>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div className={box} data-badge-box="profit">{t.profit}<b className={`mt-0.5 block text-base ${row.batchProfit === null ? 'text-gray-400' : row.batchProfit < 0 ? 'text-[#DC2626]' : row.batchProfit > 0 ? 'text-[#047857]' : 'text-ink'}`}>{row.batchProfit === null ? t.na : money(row.batchProfit)}</b></div>
-        <div className={box} data-badge-box="recovered">{t.recovered}<b className={`mt-0.5 block text-base ${row.recoveredPct >= 100 ? 'text-[#047857]' : 'text-ink'}`}>{pct(row.recoveredPct)}</b></div>
+        <div className={box} data-badge-box="profit">{t.profit}<b className={`mt-0.5 block text-base ${row.batchProfit === null ? 'text-gray-400' : row.batchProfit < 0 ? 'text-a-bad-text' : row.batchProfit > 0 ? 'text-a-mint-text' : 'text-ink'}`}>{row.batchProfit === null ? t.na : money(row.batchProfit)}</b></div>
+        <div className={box} data-badge-box="recovered">{t.recovered}<b className={`mt-0.5 block text-base ${row.recoveredPct >= 100 ? 'text-a-mint-text' : 'text-ink'}`}>{pct(row.recoveredPct)}</b></div>
         <div className={box} data-badge-box="base">{t.base}<b className="mt-0.5 block text-base text-ink">{money(row.baseCost)}</b></div>
         <div className={box} data-badge-box="ads">{t.ads}<b className="mt-0.5 block text-base text-ink">{money(row.adSpendTotal)}</b></div>
       </div>

@@ -1,54 +1,65 @@
-import { lazy, Suspense } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Suspense, useLayoutEffect } from 'react'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { isThemedPath, setAdminActive } from './admin/lib/theme'
 import { AuthProvider } from './admin/AuthContext'
 import StoreShell from './store/StoreShell'
 // The product page is what ad visitors land on: it stays in the main bundle so it renders without an extra download.
 import Product from './store/pages/Product'
+import { lazyWithRetry } from './lib/lazyWithRetry'
 
-// Everything else loads only when it is opened (the admin, with recharts, never reaches the storefront bundle)
-const Home = lazy(() => import('./store/pages/Home'))
-const Shop = lazy(() => import('./store/pages/Shop'))
-const Checkout = lazy(() => import('./store/pages/Checkout'))
-const OrderSuccess = lazy(() => import('./store/pages/OrderSuccess'))
-const Page = lazy(() => import('./store/pages/Page'))
-const NotFound = lazy(() => import('./store/pages/NotFound'))
+// Everything else loads only when it is opened (the admin, with recharts, never reaches the storefront bundle).
+// lazyWithRetry: a chunk gone after a deploy is retried once, then the page reloads once (lib/lazyWithRetry.js).
+const Home = lazyWithRetry(() => import('./store/pages/Home'))
+const Shop = lazyWithRetry(() => import('./store/pages/Shop'))
+const Checkout = lazyWithRetry(() => import('./store/pages/Checkout'))
+const OrderSuccess = lazyWithRetry(() => import('./store/pages/OrderSuccess'))
+const Page = lazyWithRetry(() => import('./store/pages/Page'))
+const NotFound = lazyWithRetry(() => import('./store/pages/NotFound'))
 
-const ProtectedRoute = lazy(() => import('./admin/ProtectedRoute'))
-const AdminLayout = lazy(() => import('./admin/AdminLayout'))
-const Login = lazy(() => import('./admin/pages/Login'))
-const Dashboard = lazy(() => import('./admin/pages/Dashboard'))
-const Insights = lazy(() => import('./admin/pages/Insights'))
-const Orders = lazy(() => import('./admin/pages/Orders'))
-const NewOrder = lazy(() => import('./admin/pages/NewOrder'))
-const DeliverySheet = lazy(() => import('./admin/pages/DeliverySheet'))
-const Leads = lazy(() => import('./admin/pages/Leads'))
-const Waitlist = lazy(() => import('./admin/pages/Waitlist'))
-const Products = lazy(() => import('./admin/pages/Products'))
-const Categories = lazy(() => import('./admin/pages/Categories'))
-const Reviews = lazy(() => import('./admin/pages/Reviews'))
-const AdSpend = lazy(() => import('./admin/pages/AdSpend'))
-const Visitors = lazy(() => import('./admin/pages/Visitors'))
-const Pages = lazy(() => import('./admin/pages/Pages'))
-const Settings = lazy(() => import('./admin/pages/Settings'))
-const Pixel = lazy(() => import('./admin/pages/Pixel'))
-const Business = lazy(() => import('./admin/pages/Business'))
-const Planner = lazy(() => import('./admin/pages/Planner'))
-const SalesEvents = lazy(() => import('./admin/pages/SalesEvents'))
-const Customers = lazy(() => import('./admin/pages/Customers'))
-const Reports = lazy(() => import('./admin/pages/Reports'))
-const BestPeriods = lazy(() => import('./admin/pages/BestPeriods'))
-const Goal = lazy(() => import('./admin/pages/Goal'))
-const Analytics = lazy(() => import('./admin/pages/Analytics'))
-const Scorecard = lazy(() => import('./admin/pages/Scorecard'))
-const ProductCosts = lazy(() => import('./admin/pages/ProductCosts'))
-const SystemStatus = lazy(() => import('./admin/pages/SystemStatus'))
-const PrintOrders = lazy(() => import('./admin/pages/PrintOrders'))
+const ProtectedRoute = lazyWithRetry(() => import('./admin/ProtectedRoute'))
+const AdminLayout = lazyWithRetry(() => import('./admin/AdminLayout'))
+const Login = lazyWithRetry(() => import('./admin/pages/Login'))
+const Dashboard = lazyWithRetry(() => import('./admin/pages/Dashboard'))
+const Insights = lazyWithRetry(() => import('./admin/pages/Insights'))
+const Orders = lazyWithRetry(() => import('./admin/pages/Orders'))
+const NewOrder = lazyWithRetry(() => import('./admin/pages/NewOrder'))
+const DeliverySheet = lazyWithRetry(() => import('./admin/pages/DeliverySheet'))
+const Leads = lazyWithRetry(() => import('./admin/pages/Leads'))
+const Waitlist = lazyWithRetry(() => import('./admin/pages/Waitlist'))
+const Products = lazyWithRetry(() => import('./admin/pages/Products'))
+const Categories = lazyWithRetry(() => import('./admin/pages/Categories'))
+const Reviews = lazyWithRetry(() => import('./admin/pages/Reviews'))
+const AdSpend = lazyWithRetry(() => import('./admin/pages/AdSpend'))
+const Visitors = lazyWithRetry(() => import('./admin/pages/Visitors'))
+const Pages = lazyWithRetry(() => import('./admin/pages/Pages'))
+const Settings = lazyWithRetry(() => import('./admin/pages/Settings'))
+const Pixel = lazyWithRetry(() => import('./admin/pages/Pixel'))
+const Business = lazyWithRetry(() => import('./admin/pages/Business'))
+const Planner = lazyWithRetry(() => import('./admin/pages/Planner'))
+const SalesEvents = lazyWithRetry(() => import('./admin/pages/SalesEvents'))
+const Customers = lazyWithRetry(() => import('./admin/pages/Customers'))
+const Reports = lazyWithRetry(() => import('./admin/pages/Reports'))
+const BestPeriods = lazyWithRetry(() => import('./admin/pages/BestPeriods'))
+const Goal = lazyWithRetry(() => import('./admin/pages/Goal'))
+const Analytics = lazyWithRetry(() => import('./admin/pages/Analytics'))
+const Scorecard = lazyWithRetry(() => import('./admin/pages/Scorecard'))
+const ProductCosts = lazyWithRetry(() => import('./admin/pages/ProductCosts'))
+const SystemStatus = lazyWithRetry(() => import('./admin/pages/SystemStatus'))
+const PrintOrders = lazyWithRetry(() => import('./admin/pages/PrintOrders'))
 
 const AdminLoading = () => <div className="grid min-h-screen place-items-center text-sm text-gray-500">Loading…</div>
+
+// Round 22: the admin night mode is on only while an admin page is open (login included); the shop never gets it
+function AdminThemeScope() {
+  const { pathname } = useLocation()
+  useLayoutEffect(() => { setAdminActive(isThemedPath(pathname)) }, [pathname])
+  return null
+}
 
 export default function App() {
   return (
     <AuthProvider>
+      <AdminThemeScope />
       <Suspense fallback={<AdminLoading />}>
         <Routes>
           <Route element={<StoreShell />}>

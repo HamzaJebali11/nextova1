@@ -34,7 +34,7 @@ export default function Login() {
       <motion.form onSubmit={submit}
         initial={{ opacity: 0, y: 20, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.35 }}
-        className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-lg">
+        className="w-full max-w-sm rounded-2xl bg-a-card p-8 shadow-lg">
         <h1 className="text-2xl font-bold">Nextova Admin</h1>
         <p className="mb-6 mt-1 text-sm text-gray-500">Sign in to manage your store</p>
 

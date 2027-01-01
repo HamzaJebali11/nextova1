@@ -33,7 +33,7 @@ export default function TodayPanel() {
           const warn = n > 0 && ['overdue', 'failedToday', 'lowStock'].includes(k)
           return (
             <Link key={k} to={to} data-today-item={k} title={hint}
-              className="nx-card group flex min-h-11 min-w-0 items-center justify-between gap-3 p-3 hover:border-[#BFD3FB] focus-visible:ring-2 focus-visible:ring-[#2563EB] min-[480px]:block">
+              className="nx-card group flex min-h-11 min-w-0 items-center justify-between gap-3 p-3 hover:border-a-blue-line focus-visible:ring-2 focus-visible:ring-a-blue min-[480px]:block">
               <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-gray-500"><Icon size={14} aria-hidden="true" className={`shrink-0 ${warn ? 'text-red-600' : ''}`} /><span className="truncate">{label}</span></div>
               <div className={`shrink-0 text-xl font-extrabold leading-tight min-[480px]:mt-1 min-[480px]:text-2xl ${warn ? 'text-red-700' : ''}`}>{n === null ? <span className="nx-a-skel inline-block h-7 w-10 rounded" /> : <CountUp value={n} />}</div>
             </Link>

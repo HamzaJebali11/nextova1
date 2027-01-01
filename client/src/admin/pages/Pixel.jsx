@@ -113,7 +113,7 @@ export default function Pixel() {
               Run check
             </button>
             <button type="button" onClick={sendTest} disabled={checks.loaded !== 'ok'}
-              className="flex items-center gap-2 rounded-lg border border-ink bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-gray-100 disabled:opacity-50">
+              className="flex items-center gap-2 rounded-lg border border-ink bg-a-card px-4 py-2 text-sm font-semibold text-ink hover:bg-gray-100 disabled:opacity-50">
               <Send size={16} aria-hidden="true" /> Send test event
             </button>
           </div>

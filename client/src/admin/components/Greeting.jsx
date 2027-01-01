@@ -30,8 +30,8 @@ export default function Greeting({ lang = 'en' }) {
 
   return (
     <div className="min-h-[3.25rem]" dir={lang === 'ar' ? 'rtl' : undefined} lang={lang} data-greeting data-slot={g.slot}>
-      <p className="text-xl font-bold tracking-tight text-[#111111] sm:text-2xl" data-greeting-text>{g.text}</p>
-      <p className="text-sm text-[#78716C]" data-greeting-date>{g.date}</p>
+      <p className="text-xl font-bold tracking-tight text-a-ink sm:text-2xl" data-greeting-text>{g.text}</p>
+      <p className="text-sm text-a-muted" data-greeting-date>{g.date}</p>
     </div>
   )
 }

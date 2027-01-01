@@ -1,14 +1,15 @@
 import { api, getToken } from './api'
 import { getUtm } from './utm'
+import { local } from './safeStorage.js'
 
 const KEY = 'nx_vid'
 
 // a random anonymous id kept in this browser (no name, phone or other personal data)
 function visitorId() {
-  let id = localStorage.getItem(KEY)
+  let id = local.get(KEY)
   if (!id) {
     id = (crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`).replace(/[^a-zA-Z0-9-]/g, '')
-    localStorage.setItem(KEY, id)
+    local.set(KEY, id)
   }
   return id
 }

@@ -32,7 +32,7 @@ function Change({ v, goodWhenUp = true, prev, on }) {
   if (!on) return null
   const good = v === null || v === undefined || v === 0 ? null : (v > 0) === goodWhenUp
   const arrow = v > 0 ? '↑' : v < 0 ? '↓' : v === 0 ? '=' : ''
-  return <span className={`text-xs font-semibold ${good === null ? 'text-gray-500' : good ? 'text-[#047857]' : 'text-red-700'}`} data-delta={good === null ? 'no change' : good ? 'better' : 'worse'}>{arrow} {pctTxt(v)} <span className="font-normal text-gray-500">vs {prev}</span></span>
+  return <span className={`text-xs font-semibold ${good === null ? 'text-gray-500' : good ? 'text-a-mint-text' : 'text-red-700'}`} data-delta={good === null ? 'no change' : good ? 'better' : 'worse'}>{arrow} {pctTxt(v)} <span className="font-normal text-gray-500">vs {prev}</span></span>
 }
 
 function Kpi({ label, value, change, goodWhenUp, strong, prev, on, note = '', tip = '', extra = null }) {
@@ -66,8 +66,8 @@ function ProfitChart({ days, cmp }) {
     <div className="relative">
       <div className="overflow-x-auto">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-48 w-full min-w-[30rem]" role="img" aria-label="Profit per step of the range">
-          {[max, max / 2].filter((v) => v > 0).map((v) => <line key={v} x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke="#E7E5E4" strokeWidth="1" />)}
-          <line x1={pad.l} x2={W - pad.r} y1={zero} y2={zero} stroke="#D6D3D1" strokeWidth="1" />
+          {[max, max / 2].filter((v) => v > 0).map((v) => <line key={v} x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke="var(--a-line-soft)" strokeWidth="1" />)}
+          <line x1={pad.l} x2={W - pad.r} y1={zero} y2={zero} stroke="var(--a-line-strong)" strokeWidth="1" />
           {days.map((d, i) => {
             const x = pad.l + i * slot + (slot - bw) / 2
             const top = Math.min(y(d.profit), zero)
@@ -76,13 +76,13 @@ function ProfitChart({ days, cmp }) {
               <g key={d.key} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
                 <rect x={pad.l + i * slot} y={pad.t} width={slot} height={H - pad.t - pad.b} fill="transparent" />
                 <rect x={x} y={top} width={bw} height={hh} rx={Math.min(4, bw / 2)}
-                  fill={d.profit < 0 ? '#DC2626' : hover === i ? '#1E3A8A' : '#2563EB'} opacity={hover === null || hover === i ? 1 : 0.55} />
+                  fill={d.profit < 0 ? 'var(--a-chart-red)' : hover === i ? 'var(--a-chart-navy)' : 'var(--a-chart-blue)'} opacity={hover === null || hover === i ? 1 : 0.55} />
                 {cmp && (
                   <rect x={x + bw + 1} y={Math.min(y(d.prev_profit), zero)} width={Math.max(2, Math.min(4, bw / 4))} height={Math.max(1, Math.abs(y(d.prev_profit) - zero))}
-                    rx={1} fill="#A5B4FC" data-prev-bar />
+                    rx={1} fill="var(--a-prev)" data-prev-bar />
                 )}
                 {(days.length <= 10 || i % Math.ceil(days.length / 8) === 0) && (
-                  <text x={pad.l + i * slot + slot / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="#6B6864">{d.name}</text>
+                  <text x={pad.l + i * slot + slot / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--a-axis)">{d.name}</text>
                 )}
               </g>
             )
@@ -98,9 +98,9 @@ function ProfitChart({ days, cmp }) {
         </div>
       )}
       <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] text-gray-600">
-        <span className="flex items-center gap-1"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-[#2563EB]" /> Profit</span>
-        <span className="flex items-center gap-1"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-[#DC2626]" /> Loss (below the line)</span>
-        {cmp && <span className="flex items-center gap-1"><span aria-hidden="true" className="h-2.5 w-1 rounded-sm bg-[#A5B4FC]" /> Compared period (thin bar)</span>}
+        <span className="flex items-center gap-1"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-a-action" /> Profit</span>
+        <span className="flex items-center gap-1"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-a-danger" /> Loss (below the line)</span>
+        {cmp && <span className="flex items-center gap-1"><span aria-hidden="true" className="h-2.5 w-1 rounded-sm bg-a-prev" /> Compared period (thin bar)</span>}
       </p>
     </div>
   )
@@ -163,9 +163,9 @@ function ProfitTab({ r }) {
     <div>
       <Toolbar>
         <div className="flex items-center gap-1">
-          <button onClick={() => move(-1)} aria-label="Previous range of the same length" className="grid h-10 w-10 place-items-center rounded-lg border bg-white hover:bg-gray-100"><ChevronLeft size={18} /></button>
+          <button onClick={() => move(-1)} aria-label="Previous range of the same length" className="grid h-10 w-10 place-items-center rounded-lg border bg-a-card hover:bg-gray-100"><ChevronLeft size={18} /></button>
           <span className="min-w-[13rem] text-center text-sm font-semibold">{rangeText(r.from, r.to)}</span>
-          <button onClick={() => move(1)} aria-label="Next range of the same length" disabled={isCurrent} className="grid h-10 w-10 place-items-center rounded-lg border bg-white hover:bg-gray-100 disabled:opacity-40"><ChevronRight size={18} /></button>
+          <button onClick={() => move(1)} aria-label="Next range of the same length" disabled={isCurrent} className="grid h-10 w-10 place-items-center rounded-lg border bg-a-card hover:bg-gray-100 disabled:opacity-40"><ChevronRight size={18} /></button>
         </div>
         <div className="flex flex-wrap gap-2 md:ms-auto">
           <button onClick={() => downloadFile(`/reports/profit.xlsx?${r.query}`, file).catch((e) => setMsg(e.message))} className={btn.dark} title={`File: ${file}. First row: ${label}`}><Download size={15} /> Export to Excel</button>
@@ -325,7 +325,7 @@ function DeliveryTab({ r }) {
                   {d.byReason.filter((r) => r.failed > 0).map((r) => (
                     <li key={r.key}>
                       <div className="flex justify-between"><span>{r.key === 'none' ? 'No reason saved (older orders)' : reasonLabel(r.key)}</span><b>{r.failed}</b></div>
-                      <div className="mt-1 h-2 rounded-full bg-[#E7E5E4]"><div className="h-2 rounded-full bg-[#2563EB]" style={{ width: `${(r.failed / maxReason) * 100}%` }} /></div>
+                      <div className="mt-1 h-2 rounded-full bg-a-line-soft"><div className="h-2 rounded-full bg-a-action" style={{ width: `${(r.failed / maxReason) * 100}%` }} /></div>
                     </li>
                   ))}
                 </ul>
@@ -335,7 +335,7 @@ function DeliveryTab({ r }) {
               <h3 className="mb-2 font-semibold">By day (orders placed)</h3>
               <div className="max-h-72 overflow-y-auto">
                 <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-white"><tr className="text-xs text-gray-500"><th className="py-1 text-start">Day</th><th className="py-1 text-end">Placed</th><th className="py-1 text-end">Delivered</th><th className="py-1 text-end">Failed</th></tr></thead>
+                  <thead className="sticky top-0 bg-a-card"><tr className="text-xs text-gray-500"><th className="py-1 text-start">Day</th><th className="py-1 text-end">Placed</th><th className="py-1 text-end">Delivered</th><th className="py-1 text-end">Failed</th></tr></thead>
                   <tbody className="divide-y">
                     {[...d.byDay].reverse().filter((x) => x.placed).map((x) => (
                       <tr key={x.day}><td className="py-1">{fmtK(x.day)}</td><td className="py-1 text-end">{x.placed}</td><td className="py-1 text-end">{x.delivered}</td><td className={`py-1 text-end ${x.failed ? 'font-semibold' : ''}`}>{x.failed}</td></tr>

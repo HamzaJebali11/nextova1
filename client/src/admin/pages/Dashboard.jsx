@@ -89,7 +89,7 @@ export default function Dashboard() {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1"><Greeting /></div>
         <button type="button" onClick={() => setCustomize(true)} aria-haspopup="dialog" aria-expanded={customize}
-          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[#E7EAF3] bg-white px-3 text-sm font-semibold text-ink shadow-sm hover:bg-[#F1F4FA]" data-customize-open>
+          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-a-line bg-a-card px-3 text-sm font-semibold text-ink shadow-sm hover:bg-a-inset" data-customize-open>
           <Settings2 size={17} aria-hidden="true" />
           <span className="max-sm:sr-only">{lang === 'ar' ? 'تخصيص لوحة التحكم' : 'Customize dashboard'}</span>
         </button>
@@ -107,7 +107,7 @@ export default function Dashboard() {
       </AnimatePresence>
 
       {ranged && <RangeHeader title={<>Dashboard <LiveChip /></>} subtitle="Revenue, profit and orders." r={r} basis={BASIS} note={NOTE} />}
-      {editId && editError?.id === editId && <p className="nx-card px-4 py-3 text-sm text-[#57534E]" role="status">{editError.message}</p>}
+      {editId && editError?.id === editId && <p className="nx-card px-4 py-3 text-sm text-a-text-2" role="status">{editError.message}</p>}
       {/* drawn in document.body: inside this page's space-y list the full-screen backdrop got a 24px bottom margin */}
       {createPortal(<AnimatePresence>
         {formOpen && cats && !editId && (

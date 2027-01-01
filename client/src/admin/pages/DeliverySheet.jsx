@@ -249,7 +249,7 @@ export default function DeliverySheet() {
           </div>
           <div className="text-sm text-gray-700">
             <b>{c.areaKey === 'other' ? c.areaOther || c.area : c.areaNameEn || c.area}</b>
-            {c.areaKey === 'other' && <span className="ms-1.5 rounded bg-[#2563EB]/10 px-1 text-[10px] font-semibold text-[#2563EB]">Area not in list - confirm delivery</span>}
+            {c.areaKey === 'other' && <span className="ms-1.5 rounded bg-a-blue/10 px-1 text-[10px] font-semibold text-a-blue">Area not in list - confirm delivery</span>}
             {parts.length > 0 && (
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {parts.map((p) => <span key={p} className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold">{p}</span>)}
@@ -337,10 +337,10 @@ export default function DeliverySheet() {
           </FilterChip>
         ))}
         <label className="flex items-center gap-1 text-sm text-gray-600">From
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="min-h-10 rounded-lg border bg-white px-2 text-sm" />
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="min-h-10 rounded-lg border bg-a-card px-2 text-sm" />
         </label>
         <label className="flex items-center gap-1 text-sm text-gray-600">To
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="min-h-10 rounded-lg border bg-white px-2 text-sm" />
+          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="min-h-10 rounded-lg border bg-a-card px-2 text-sm" />
         </label>
         <MultiSelect label="Product" value={productIds} onChange={setProductIds} searchLabel="Search products" width="w-80"
           options={[...productOptions].sort((a, b) => b.orders - a.orders || a.name.localeCompare(b.name)).map((o) => ({ value: o.id, label: o.name, image: o.image || '', count: o.orders }))}

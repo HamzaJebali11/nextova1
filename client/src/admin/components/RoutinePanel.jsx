@@ -39,21 +39,21 @@ export default function RoutinePanel({ data, variant = 'card', idBase, initialTa
     <div className="flex flex-col gap-3">
       {/* plain block text under the tabs: it can wrap, it never overlaps anything */}
       <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="m-0 text-sm font-semibold leading-snug text-[#111111]">Add and test 3 new products this week</h3>
-        <p className="m-0 text-[13px] leading-snug text-[#78716C]" data-week-label>
-          {data.week.label} · Added <b className="tabular-nums text-[#111111]" data-added>{Math.round(added)}/3</b> · Ads running <b className="tabular-nums text-[#2563EB]" data-running>{Math.round(running)}/3</b>
+        <h3 className="m-0 text-sm font-semibold leading-snug text-a-ink">Add and test 3 new products this week</h3>
+        <p className="m-0 text-[13px] leading-snug text-a-muted" data-week-label>
+          {data.week.label} · Added <b className="tabular-nums text-a-ink" data-added>{Math.round(added)}/3</b> · Ads running <b className="tabular-nums text-a-blue" data-running>{Math.round(running)}/3</b>
         </p>
       </div>
-      <div className="h-1 overflow-hidden rounded-full bg-[#E7EAF3]" role="progressbar" aria-label="This week's progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-        <div className="h-full origin-left rounded-full bg-[#2563EB] transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] rtl:origin-right" style={{ transform: `scaleX(${pct / 100})` }} />
+      <div className="h-1 overflow-hidden rounded-full bg-a-track" role="progressbar" aria-label="This week's progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <div className="h-full origin-left rounded-full bg-a-action transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] rtl:origin-right" style={{ transform: `scaleX(${pct / 100})` }} />
       </div>
 
       {card && data.allRunning && (
         <div className="nx-inset flex items-center gap-3.5 rounded-2xl p-4" data-week-done role="status">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#2563EB] text-white" aria-hidden="true"><Check size={15} strokeWidth={3} /></span>
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-a-action text-white" aria-hidden="true"><Check size={15} strokeWidth={3} /></span>
           <div className="flex flex-col gap-0.5">
-            <div className="text-[15px] font-semibold text-[#111111]">This week is done: 3 new products with ads running.</div>
-            <div className="text-[13px] text-[#57534E]">Mark each one Winner or Not winning when the ads have run. Next 3 slots appear on {DAYS[data.settings.weekStartsOn]}.</div>
+            <div className="text-[15px] font-semibold text-a-ink">This week is done: 3 new products with ads running.</div>
+            <div className="text-[13px] text-a-text-2">Mark each one Winner or Not winning when the ads have run. Next 3 slots appear on {DAYS[data.settings.weekStartsOn]}.</div>
           </div>
         </div>
       )}
@@ -69,31 +69,31 @@ export default function RoutinePanel({ data, variant = 'card', idBase, initialTa
               {at === i && <CatalogPicker sheet={card && phone} initialError={notice} onNotice={setNotice} onClose={closePicker} />}
             </div>
           )))}
-        {at === -1 && notice && <p className="m-0 rounded-lg bg-[#F1F4FA] px-3 py-2 text-xs text-[#111111]" role="status" data-catalog-notice>{notice}</p>}
+        {at === -1 && notice && <p className="m-0 rounded-lg bg-a-inset px-3 py-2 text-xs text-a-ink" role="status" data-catalog-notice>{notice}</p>}
       </div>
 
       {data.extras.length > 0 && (card ? (
         <div className="flex flex-col gap-2" data-extras>
-          <div className="text-xs font-semibold text-[#57534E]">+{data.extras.length} extra</div>
+          <div className="text-xs font-semibold text-a-text-2">+{data.extras.length} extra</div>
           {data.extras.map((row) => <TestRow key={row.id} row={row} n={0} data={data} />)}
         </div>
-      ) : <div className="text-xs text-[#78716C]">+{data.extras.length} extra on the Dashboard</div>)}
+      ) : <div className="text-xs text-a-muted">+{data.extras.length} extra on the Dashboard</div>)}
 
-      {card && <div className="text-xs text-[#78716C]">Missed slots do not carry over. Next week is again 3.</div>}
+      {card && <div className="text-xs text-a-muted">Missed slots do not carry over. Next week is again 3.</div>}
 
       {card && data.waiting.total > 0 && (
-        <div className="flex flex-col gap-2 border-t border-[#E7EAF3] pt-3" data-waiting>
-          <div className="text-sm font-semibold text-[#111111]">Waiting for a result</div>
-          <p className="m-0 text-xs text-[#78716C]">Test products of earlier weeks with ads running for more than {data.settings.reminderDays} days and no result yet.</p>
+        <div className="flex flex-col gap-2 border-t border-a-line pt-3" data-waiting>
+          <div className="text-sm font-semibold text-a-ink">Waiting for a result</div>
+          <p className="m-0 text-xs text-a-muted">Test products of earlier weeks with ads running for more than {data.settings.reminderDays} days and no result yet.</p>
           {data.waiting.items.map((row) => <TestRow key={row.id} row={row} n={0} data={data} waiting />)}
           {data.waiting.total > data.waiting.items.length && (
-            <div className="text-xs text-[#78716C]" data-waiting-more>and {data.waiting.total - data.waiting.items.length} more</div>
+            <div className="text-xs text-a-muted" data-waiting-more>and {data.waiting.total - data.waiting.items.length} more</div>
           )}
         </div>
       )}
 
       {card && (
-        <div className="flex min-w-0 flex-col gap-0.5 text-xs text-[#78716C]" data-history>
+        <div className="flex min-w-0 flex-col gap-0.5 text-xs text-a-muted" data-history>
           <div>Weeks with 3 products running: {data.history.full} of the last {data.history.of}</div>
           {data.results?.length > 0 && (
             <div className="truncate" data-last-results>
@@ -112,7 +112,7 @@ export default function RoutinePanel({ data, variant = 'card', idBase, initialTa
         {tab === 'adspend' ? <AdSpendTab state={data.adSpend} compact={!card} /> : tests}
       </TabFade>
       {!card && (
-        <Link to="/admin" onClick={onLeave} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-[#2563EB] hover:underline" data-open-dashboard>
+        <Link to="/admin" onClick={onLeave} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-a-blue hover:underline" data-open-dashboard>
           Open on Dashboard
         </Link>
       )}

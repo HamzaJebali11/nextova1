@@ -21,7 +21,7 @@ export function RecoveredCell({ tr, className = 'text-end' }) {
   if (tr.status === 'no-purchase') return <td className={`${className} text-xs text-gray-500`}>{t('none')}</td>
   if (tr.recoveredPct === null) return <td className={`${className} text-gray-500`}>{t('na')}</td>
   return (
-    <td className={`${className} tabular-nums ${tr.recoveredPct >= 100 ? 'font-semibold text-[#047857]' : 'text-ink'}`} data-recovered>
+    <td className={`${className} tabular-nums ${tr.recoveredPct >= 100 ? 'font-semibold text-a-mint-text' : 'text-ink'}`} data-recovered>
       {pct(tr.recoveredPct)}
     </td>
   )
@@ -30,7 +30,7 @@ export function PerPieceCell({ tr, className = 'text-end' }) {
   if (!tr) return <td className={`${className} text-gray-400`}>…</td>
   if (tr.status === 'no-purchase') return <td className={`${className} text-xs text-gray-500`}>{t('none')}</td>
   const v = tr.profitPerPiece
-  return <td className={`${className} tabular-nums ${v < 0 ? 'text-red-600' : v > 0 ? 'text-[#047857]' : 'text-ink'}`} data-per-piece>{money(v)}</td>
+  return <td className={`${className} tabular-nums ${v < 0 ? 'text-red-600' : v > 0 ? 'text-a-mint-text' : 'text-ink'}`} data-per-piece>{money(v)}</td>
 }
 
 // a sortable header: click = sort (high to low first), again = the other way; aria-sort for screen readers
@@ -40,7 +40,7 @@ export function SortTh({ k, sort, setSort, className = 'text-end' }) {
   return (
     <th className={className} aria-sort={on ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none'} title={t(`${k}Tip`)}>
       <button type="button" onClick={() => setSort(on ? { k, key: k, dir: -sort.dir } : { k, key: k, dir: -1 })}
-        className="inline-flex min-h-8 items-center gap-1 rounded px-1 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]" data-sort={k}>
+        className="inline-flex min-h-8 items-center gap-1 rounded px-1 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue" data-sort={k}>
         {t(k)} <Icon size={12} aria-hidden="true" />
       </button>
     </th>

@@ -7,7 +7,7 @@ import { rangeLabelText } from '../useDateRange'
 // list, "Last N days", Custom (From / To pickers) and the Compare switch. Native inputs: keyboard and phone friendly.
 // r = useDateRange(...) from ../useDateRange.js
 const pill = (on) => `min-h-9 rounded-full px-3 text-sm font-medium transition-colors ${on ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`
-const field = 'min-h-9 rounded-lg border bg-white px-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]'
+const field = 'min-h-9 rounded-lg border bg-a-card px-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue'
 
 export function DateRangeControl({ r, quick = ['today', 'week', 'month'], compareOff = false }) {
   const id = useId()
@@ -41,7 +41,7 @@ export function DateRangeControl({ r, quick = ['today', 'week', 'month'], compar
   const nBad = r.preset === 'lastN' && !(Number.isInteger(Number(nDraft)) && Number(nDraft) >= 1 && Number(nDraft) <= MAX_DAYS)
   return (
     <div className="flex flex-wrap items-center gap-2" data-range-control>
-      <div className="flex rounded-full border bg-white p-0.5" role="group" aria-label="Quick ranges">
+      <div className="flex rounded-full border bg-a-card p-0.5" role="group" aria-label="Quick ranges">
         {r.allowAll && <button type="button" className={pill(r.preset === 'all')} aria-pressed={r.preset === 'all'} onClick={() => choose('all')}>All time</button>}
         {quick.map((k) => {
           const p = PRESETS.find((x) => x[0] === k)
@@ -87,8 +87,8 @@ export function DateRangeControl({ r, quick = ['today', 'week', 'month'], compar
       {!compareOff && r.preset !== 'all' && (
         <span className="flex items-center gap-2">
           <button type="button" role="switch" aria-checked={r.compare !== 'none'} onClick={() => r.set({ compare: r.compare === 'none' ? 'previous' : 'none' })}
-            className="flex min-h-9 items-center gap-2 rounded-full px-1 text-sm font-medium text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]" data-range-compare>
-            <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${r.compare !== 'none' ? 'bg-[#2563EB]' : 'bg-gray-300'}`}>
+            className="flex min-h-9 items-center gap-2 rounded-full px-1 text-sm font-medium text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue" data-range-compare>
+            <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${r.compare !== 'none' ? 'bg-a-action' : 'bg-gray-300'}`}>
               <span className={`absolute start-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${r.compare !== 'none' ? 'translate-x-4 rtl:-translate-x-4' : ''}`} />
             </span>
             Compare
@@ -113,14 +113,14 @@ export function RangeLabel({ r, basis, note }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   return (
-    <div className="sticky top-[57px] z-20 -mx-[var(--nx-main-pad)] border-b border-[#E7EAF3] bg-white/95 px-[var(--nx-main-pad)] py-2 backdrop-blur lg:top-0" data-range-label>
+    <div className="sticky top-[57px] z-20 -mx-[var(--nx-main-pad)] border-b border-a-line bg-a-card/95 px-[var(--nx-main-pad)] py-2 backdrop-blur lg:top-0" data-range-label>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <CalendarRange size={15} className="shrink-0 text-[#2563EB]" aria-hidden="true" />
+        <CalendarRange size={15} className="shrink-0 text-a-blue" aria-hidden="true" />
         <span className="font-semibold text-ink" aria-live="polite" data-range-text>{rangeLabelText(r, basis)}</span>
         {r.preset === 'restock' && <span className="text-xs text-gray-500">(since the restock of {r.restock}{r.restockFrom === 'product' ? ', this product' : ', from Settings'})</span>}
         {note && (
           <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={id}
-            className="grid h-7 w-7 place-items-center rounded-full text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]" aria-label="Which date is used">
+            className="grid h-7 w-7 place-items-center rounded-full text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue" aria-label="Which date is used">
             <Info size={15} aria-hidden="true" />
           </button>
         )}

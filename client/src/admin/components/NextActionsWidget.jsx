@@ -35,14 +35,14 @@ export default function NextActionsWidget() {
       <p className="mb-2 text-xs text-gray-500">{t.hint}</p>
       {err && !d && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-red-700" role="alert">{t.err}
-          <button type="button" className="min-h-11 rounded-xl border border-[#E7EAF3] px-3 font-medium text-ink" onClick={() => setTick((n) => n + 1)}>{t.retry}</button>
+          <button type="button" className="min-h-11 rounded-xl border border-a-line px-3 font-medium text-ink" onClick={() => setTick((n) => n + 1)}>{t.retry}</button>
         </p>
       )}
       {!d && !err && <div className="nx-a-skel h-40 rounded-xl" aria-label="Loading" />}
-      <ul className="divide-y divide-[#E7EAF3]">
+      <ul className="divide-y divide-a-line">
         {shown.map((k) => (
           <li key={k}>
-            <Link to={`/admin/scorecard?verdict=${k}&preset=last30${lang === 'ar' ? '&lang=ar' : ''}`} className="flex min-h-11 items-center gap-3 py-2 hover:bg-[#F1F4FA]" data-next-action={k}>
+            <Link to={`/admin/scorecard?verdict=${k}&preset=last30${lang === 'ar' ? '&lang=ar' : ''}`} className="flex min-h-11 items-center gap-3 py-2 hover:bg-a-inset" data-next-action={k}>
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: VERDICT_DOT[k] }} aria-hidden="true" />
               <span className="flex-1 text-sm font-semibold"><CountUp value={d.counts[k]} /> {t.lines[k]}</span>
               <ChevronRight size={16} className="shrink-0 text-gray-400 rtl:rotate-180" aria-hidden="true" />

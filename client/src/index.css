@@ -461,7 +461,7 @@ html.nx-reduce .nx-await :is(.recharts-bar-rectangle, .recharts-line-curve, .rec
 .nx-admin tbody.nx-a-rows > tr:nth-child(12) { --nx-row: 12; }
 .nx-admin tbody > tr.nx-row-new, .nx-admin tbody.nx-a-rows > tr.nx-row-new { animation: nx-m-row-in var(--m-row-in) var(--m-ease) both; }
 .nx-admin tr.nx-row-new > td { position: relative; isolation: isolate; }
-.nx-admin tr.nx-row-new > td::after { content: ''; position: absolute; inset: 0; z-index: -1; background: #DBEAFE; pointer-events: none; animation: nx-m-out var(--m-flash) var(--m-ease) forwards; }
+.nx-admin tr.nx-row-new > td::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--a-blue-soft-3); pointer-events: none; animation: nx-m-out var(--m-flash) var(--m-ease) forwards; }
 .nx-admin tr.nx-row-push { transition: transform var(--m-row-in) var(--m-ease); }
 /* the bell swings once, the red badge pops once */
 .nx-a-ring { display: inline-flex; transform-origin: 50% 10%; animation: nx-m-bell var(--m-bell) var(--m-ease); }
@@ -470,16 +470,16 @@ html.nx-reduce .nx-await :is(.recharts-bar-rectangle, .recharts-line-curve, .rec
 .nx-a-check { display: inline-grid; animation: nx-a-check 1.4s var(--m-ease) forwards; }
 /* the "goal reached" tick: ONE soft ring */
 .nx-ring-once { position: relative; }
-.nx-ring-once::after { content: ''; position: absolute; inset: 0; border-radius: 9999px; border: 2px solid #10B981; pointer-events: none; animation: nx-m-ring var(--m-ring) var(--m-ease) 1 forwards; }
+.nx-ring-once::after { content: ''; position: absolute; inset: 0; border-radius: 9999px; border: 2px solid var(--a-mint); pointer-events: none; animation: nx-m-ring var(--m-ring) var(--m-ease) 1 forwards; }
 /* 7. live visitors: the only endless animation, a soft mint ping */
-.nx-ping { position: absolute; inset: 0; border-radius: 9999px; background: #10B981; animation: nx-m-ping var(--m-ping) var(--m-ease) infinite; }
+.nx-ping { position: absolute; inset: 0; border-radius: 9999px; background: var(--a-mint); animation: nx-m-ping var(--m-ping) var(--m-ease) infinite; }
 /* 8. skeletons: a soft shimmer at the final size; the real content fades in over it */
-.nx-admin .nx-a-skel, .nx-a-skel { position: relative; overflow: hidden; background: #E7EAF3; }
-.nx-a-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); animation: nx-m-shimmer var(--m-shimmer) linear infinite; }
+.nx-admin .nx-a-skel, .nx-a-skel { position: relative; overflow: hidden; background: var(--a-track); }
+.nx-a-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--a-shimmer), transparent); animation: nx-m-shimmer var(--m-shimmer) linear infinite; }
 /* the older "pulse" placeholders of the admin become the same shimmer skeletons (same sizes, no blinking) */
 .nx-admin .animate-pulse { animation: none; }
-.nx-admin :is(.animate-pulse :is(.bg-gray-100, .bg-gray-200), :is(.bg-gray-100, .bg-gray-200, .bg-\[\#F5F5F4\]).animate-pulse) { position: relative; overflow: hidden; background: #E7EAF3; }
-.nx-admin :is(.animate-pulse :is(.bg-gray-100, .bg-gray-200), :is(.bg-gray-100, .bg-gray-200, .bg-\[\#F5F5F4\]).animate-pulse)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); animation: nx-m-shimmer var(--m-shimmer) linear infinite; }
+.nx-admin :is(.animate-pulse :is(.bg-gray-100, .bg-gray-200), :is(.bg-gray-100, .bg-gray-200, .bg-a-chip).animate-pulse) { position: relative; overflow: hidden; background: var(--a-track); }
+.nx-admin :is(.animate-pulse :is(.bg-gray-100, .bg-gray-200), :is(.bg-gray-100, .bg-gray-200, .bg-a-chip).animate-pulse)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--a-shimmer), transparent); animation: nx-m-shimmer var(--m-shimmer) linear infinite; }
 html.nx-hidden .nx-admin .animate-pulse *::after, html.nx-hidden .nx-admin .animate-pulse::after { animation-play-state: paused; }
 html.nx-hidden :is(.nx-ping, .nx-a-skel::after) { animation-play-state: paused; }
 /* 10. the routine bar: the panel opens with grid rows 0fr -> 1fr (no measuring, it can grow) */
@@ -497,7 +497,7 @@ html.nx-reduce :is(.nx-ping, .nx-a-skel::after) { animation: none !important; op
 
 /* ---- BOX STYLE "B2" for the whole admin (Round 14, Part 1): every block is a white box with a soft blue shadow on a
    grey-blue page, so each chart and component stands apart. ONE place: these tokens and classes. The storefront is not
-   touched (everything is inside .nx-admin or an nx- admin class). The admin has no dark mode, so there is none here.
+   touched (everything is inside .nx-admin or an nx- admin class). Night mode (Round 22): the same tokens get Graphite values at the end of this file.
      .nx-card        the card: white, 1px #E7EAF3, radius 16px (20px from 768px), shadow, padding 16px (20px desktop)
      .nx-card-hero   ONE key number per page: blue gradient, white text
      .nx-inset       a soft grey-blue box inside a card (stat boxes, segmented controls), no shadow
@@ -539,7 +539,7 @@ html.nx-reduce :is(.nx-ping, .nx-a-skel::after) { animation: none !important; op
     .nx-card { border-radius: 20px; padding: 20px; }
   }
   /* a card inside a card: no second shadow, the soft page colour instead */
-  .nx-card .nx-card { box-shadow: none; background: var(--a-page); border-color: var(--a-card-border); }
+  .nx-card .nx-card { box-shadow: none; background: var(--a-inset); border-color: var(--a-card-border); }
   .nx-card-hero {
     background: var(--a-hero-bg);
     border-color: transparent;
@@ -547,7 +547,7 @@ html.nx-reduce :is(.nx-ping, .nx-a-skel::after) { animation: none !important; op
     box-shadow: var(--a-hero-shadow);
     border-radius: 20px;
   }
-  .nx-inset { background: var(--a-page); }
+  .nx-inset { background: var(--a-inset); }
   .nx-pop {
     background: var(--a-card);
     border: 1px solid var(--a-card-border);
@@ -563,10 +563,10 @@ html.nx-reduce :is(.nx-ping, .nx-a-skel::after) { animation: none !important; op
   .nx-admin table :is(thead, tbody, tfoot, tr, th, td) { border-color: var(--a-row-border); }
   .nx-admin table tbody tr:hover > td { background-color: var(--a-row-hover); }
   .nx-admin .nx-card table thead th { position: sticky; top: 0; z-index: 1; background: var(--a-card); }
-  .nx-admin .nx-card .nx-card table thead th { background: var(--a-page); }
+  .nx-admin .nx-card .nx-card table thead th { background: var(--a-inset); }
   /* primary button: solid blue with a small shadow; secondary: white with a border (admin/components/listStyles.js) */
-  .nx-btn-primary { background-color: #2563EB; color: #FFFFFF; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28); }
-  .nx-btn-primary:hover:not(:disabled) { background-color: #1D4ED8; }
+  .nx-btn-primary { background-color: var(--a-action); color: #FFFFFF; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28); }
+  .nx-btn-primary:hover:not(:disabled) { background-color: var(--a-action-hover); }
 }
 /* inside the blue hero card: every text white (4.5:1 at the light corner #2F6BFF, 6.7:1 at #1D4ED8) */
 .nx-admin .nx-card-hero :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-gray-700, .text-red-700, .text-ink) { color: #FFFFFF; }
@@ -606,4 +606,541 @@ html.nx-reduce :is(.nx-ping, .nx-a-skel::after) { animation: none !important; op
 .nx-sound-pulse { animation: nx-sound-pulse 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
 @media (prefers-reduced-motion: reduce) {
   .nx-sound-pulse { animation: none; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.45); }
+}
+
+/* ==== ROUND 22: ADMIN NIGHT MODE "GRAPHITE" ==========================================================================
+   Only on admin routes: admin/lib/theme.js (and the tiny script in index.html, before the first paint) puts
+   data-admin-theme="dark" on <html> while an /admin page is open and takes it away when leaving. The storefront never
+   gets it, and stays light even when the phone or computer is in dark mode (color-scheme: light below).
+   The admin colours are theme tokens: the "a-" colours (classes bg-a-card, text-a-blue, border-a-line ...; charts use
+   var(--a-...)), plus the grey / red / green / amber / blue tints, which are given Graphite values inside the dark scope.
+   Light values are exactly the colours used before (nothing changes in light mode). Printing always uses light
+   (the dark values exist on screen only). */
+html { color-scheme: light; }
+@theme inline {
+  --color-a-inset: var(--a-inset);
+  --color-a-track: var(--a-track);
+  --color-a-line: var(--a-line);
+  --color-a-ink: var(--a-ink);
+  --color-a-blue: var(--a-blue);
+  --color-a-action: var(--a-action);
+  --color-a-action-hover: var(--a-action-hover);
+  --color-a-solid: var(--a-solid);
+  --color-a-solid-hover: var(--a-solid-hover);
+  --color-a-solid-grey: var(--a-solid-grey);
+  --color-a-chip: var(--a-chip);
+  --color-a-muted: var(--a-muted);
+  --color-a-text-2: var(--a-text-2);
+  --color-a-line-soft: var(--a-line-soft);
+  --color-a-muted-2: var(--a-muted-2);
+  --color-a-blue-strong: var(--a-blue-strong);
+  --color-a-bad-text: var(--a-bad-text);
+  --color-a-below-text: var(--a-below-text);
+  --color-a-bad-text-2: var(--a-bad-text-2);
+  --color-a-danger: var(--a-danger);
+  --color-a-danger-strong: var(--a-danger-strong);
+  --color-a-inset-2: var(--a-inset-2);
+  --color-a-inset-3: var(--a-inset-3);
+  --color-a-blue-soft: var(--a-blue-soft);
+  --color-a-blue-soft-2: var(--a-blue-soft-2);
+  --color-a-blue-soft-3: var(--a-blue-soft-3);
+  --color-a-blue-line: var(--a-blue-line);
+  --color-a-faint: var(--a-faint);
+  --color-a-line-strong: var(--a-line-strong);
+  --color-a-line-strong-2: var(--a-line-strong-2);
+  --color-a-line-slate: var(--a-line-slate);
+  --color-a-grey: var(--a-grey);
+  --color-a-grey-soft: var(--a-grey-soft);
+  --color-a-grey-dot: var(--a-grey-dot);
+  --color-a-text-3: var(--a-text-3);
+  --color-a-text-4: var(--a-text-4);
+  --color-a-text-5: var(--a-text-5);
+  --color-a-text-slate: var(--a-text-slate);
+  --color-a-text-2b: var(--a-text-2b);
+  --color-a-ink-2: var(--a-ink-2);
+  --color-a-none-text: var(--a-none-text);
+  --color-a-navy: var(--a-navy);
+  --color-a-bad-soft: var(--a-bad-soft);
+  --color-a-bad-soft-2: var(--a-bad-soft-2);
+  --color-a-warn-soft: var(--a-warn-soft);
+  --color-a-above: var(--a-above);
+  --color-a-above-soft: var(--a-above-soft);
+  --color-a-above-text: var(--a-above-text);
+  --color-a-on: var(--a-on);
+  --color-a-info-soft: var(--a-info-soft);
+  --color-a-info-text: var(--a-info-text);
+  --color-a-blue-deep: var(--a-blue-deep);
+  --color-a-below: var(--a-below);
+  --color-a-below-soft: var(--a-below-soft);
+  --color-a-prog: var(--a-prog);
+  --color-a-none: var(--a-none);
+  --color-a-none-soft: var(--a-none-soft);
+  --color-a-track-2: var(--a-track-2);
+  --color-a-track-3: var(--a-track-3);
+  --color-a-prev: var(--a-prev);
+  --color-a-chart-blue: var(--a-chart-blue);
+  --color-a-chart-navy: var(--a-chart-navy);
+  --color-a-chart-pale: var(--a-chart-pale);
+  --color-a-chart-sky: var(--a-chart-sky);
+  --color-a-chart-prev: var(--a-chart-prev);
+  --color-a-chart-red: var(--a-chart-red);
+  --color-a-chart-mid: var(--a-chart-mid);
+  --color-a-axis: var(--a-axis);
+  --color-a-grid-warm: var(--a-grid-warm);
+  --color-a-neg-bar: var(--a-neg-bar);
+  --color-a-page: var(--a-page);
+  --color-a-card: var(--a-card);
+  --color-a-row-hover: var(--a-row-hover);
+  --color-a-row-border: var(--a-row-border);
+  --color-a-grid: var(--a-grid);
+  --color-a-bar: var(--a-bar);
+  --color-a-mint: var(--a-mint);
+  --color-a-mint-soft: var(--a-mint-soft);
+  --color-a-mint-text: var(--a-mint-text);
+  --color-a-card-border: var(--a-card-border);
+}
+:root {
+  --a-inset: #F1F4FA;
+  --a-track: #E7EAF3;
+  --a-line: #E7EAF3;
+  --a-ink: #111111;
+  --a-blue: #2563EB;
+  --a-action: #2563EB;
+  --a-action-hover: #1D4ED8;
+  --a-solid: #111111;
+  --a-solid-hover: #292524;
+  --a-solid-grey: #6B7280;
+  --a-chip: #F5F5F4;
+  --a-muted: #78716C;
+  --a-text-2: #57534E;
+  --a-line-soft: #E7E5E4;
+  --a-muted-2: #5B6475;
+  --a-blue-strong: #1D4ED8;
+  --a-bad-text: #DC2626;
+  --a-below-text: #B34742;
+  --a-bad-text-2: #B91C1C;
+  --a-danger: #DC2626;
+  --a-danger-strong: #B91C1C;
+  --a-inset-2: #F6F7F9;
+  --a-inset-3: #FAFAF9;
+  --a-blue-soft: #EFF4FF;
+  --a-blue-soft-2: #EEF4FF;
+  --a-blue-soft-3: #DBEAFE;
+  --a-blue-line: #BFD3FB;
+  --a-faint: #A8A29E;
+  --a-line-strong: #D6D3D1;
+  --a-line-strong-2: #A8A29E;
+  --a-line-slate: #CBD5E1;
+  --a-grey: #A8A29E;
+  --a-grey-soft: #EEF1F6;
+  --a-grey-dot: #94A3B8;
+  --a-text-3: #44403C;
+  --a-text-4: #4B5563;
+  --a-text-5: #374151;
+  --a-text-slate: #334155;
+  --a-text-2b: #55524E;
+  --a-ink-2: #111827;
+  --a-none-text: #8A93A3;
+  --a-navy: #0B1B4D;
+  --a-bad-soft: #FEF2F2;
+  --a-bad-soft-2: #FEE2E2;
+  --a-warn-soft: #FEF3C7;
+  --a-above: #3FB984;
+  --a-above-soft: #DDF3E8;
+  --a-above-text: #1F7A55;
+  --a-on: #5B8DEF;
+  --a-info-soft: #DDE8FD;
+  --a-info-text: #2F5DC4;
+  --a-blue-deep: #1E3A8A;
+  --a-below: #E5766F;
+  --a-below-soft: #FBE4E2;
+  --a-prog: #C5CCD8;
+  --a-none: #F3F5F9;
+  --a-none-soft: #F7F8FB;
+  --a-track-2: #E5E7EB;
+  --a-track-3: #D1D5DB;
+  --a-prev: #A5B4FC;
+  --a-chart-blue: #2563EB;
+  --a-chart-navy: #1E3A8A;
+  --a-chart-pale: #BFDBFE;
+  --a-chart-sky: #60A5FA;
+  --a-chart-prev: #93C5FD;
+  --a-chart-red: #DC2626;
+  --a-chart-mid: #3B82F6;
+  --a-axis: #6B6864;
+  --a-grid-warm: #E2E0DC;
+  --a-neg-bar: #FCA5A5;
+  --a-shimmer: rgba(255,255,255,0.7);
+  --a-hero-bg-goal: linear-gradient(135deg, #2F6BFF 0%, #1D4ED8 100%);
+}
+@media not print {
+  /* also on .nx-admin: it carries its own light copy of the tokens (Round 14) */
+  html[data-admin-theme="dark"], html[data-admin-theme="dark"] .nx-admin {
+    color-scheme: dark;
+    --a-page: #262A33;
+    --a-card: #30353F;
+    --a-card-border: #434A58;
+    --a-card-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
+    --a-hero-bg: linear-gradient(145deg, #3D5FA8, #33529A);
+    --a-hero-shadow: 0 14px 30px rgba(0, 0, 0, 0.30);
+    --a-pop-shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
+    --a-modal-shadow: 0 24px 60px rgba(0, 0, 0, 0.50);
+    --a-row-hover: #363C48;
+    --a-row-border: #3B4250;
+    --a-grid: #3B4250;
+    --a-bar: #4A6296;
+    --a-mint: #3FB984;
+    --a-mint-soft: rgba(63, 185, 132, 0.16);
+    --a-mint-text: #7ADBB2;
+    --a-inset: #3A404C;
+    --a-track: #414858;
+    --a-line: #434A58;
+    --a-ink: #EEF0F4;
+    --a-blue: #7AA8FF;
+    --a-action: #3A6BD8;
+    --a-action-hover: #2F5CC2;
+    --a-solid: #4B5366;
+    --a-solid-hover: #586176;
+    --a-solid-grey: #5E6678;
+    --a-chip: #3A404C;
+    --a-muted: #AEB6C4;
+    --a-text-2: #C3C9D4;
+    --a-line-soft: #434A58;
+    --a-muted-2: #AEB6C4;
+    --a-blue-strong: #A9C5FF;
+    --a-bad-text: #F2A19C;
+    --a-below-text: #F2A19C;
+    --a-bad-text-2: #F2A19C;
+    --a-danger: #C4463E;
+    --a-danger-strong: #AE3C35;
+    --a-inset-2: #3A404C;
+    --a-inset-3: #363B46;
+    --a-blue-soft: rgba(122,168,255,0.18);
+    --a-blue-soft-2: rgba(122,168,255,0.18);
+    --a-blue-soft-3: rgba(122,168,255,0.26);
+    --a-blue-line: rgba(122,168,255,0.45);
+    --a-faint: #A4ACBB;
+    --a-line-strong: #596174;
+    --a-line-strong-2: #6B7487;
+    --a-line-slate: #596174;
+    --a-grey: #6E7894;
+    --a-grey-soft: rgba(255,255,255,0.07);
+    --a-grey-dot: #8E97A8;
+    --a-text-3: #D0D5DE;
+    --a-text-4: #C3C9D4;
+    --a-text-5: #D0D5DE;
+    --a-text-slate: #D0D5DE;
+    --a-text-2b: #BDC4D0;
+    --a-ink-2: #EEF0F4;
+    --a-none-text: #AEB7C8;
+    --a-navy: #0B1B4D;
+    --a-bad-soft: rgba(229,118,111,0.17);
+    --a-bad-soft-2: rgba(229,118,111,0.24);
+    --a-warn-soft: rgba(245,178,66,0.16);
+    --a-above: #3FB984;
+    --a-above-soft: rgba(63,185,132,0.16);
+    --a-above-text: #7ADBB2;
+    --a-on: #5B8DEF;
+    --a-info-soft: rgba(91,141,239,0.20);
+    --a-info-text: #A8C3F8;
+    --a-blue-deep: #A9C5FF;
+    --a-below: #E5766F;
+    --a-below-soft: rgba(229,118,111,0.17);
+    --a-prog: #6E7894;
+    --a-none: #3A404C;
+    --a-none-soft: rgba(255,255,255,0.05);
+    --a-track-2: #414858;
+    --a-track-3: #4A5161;
+    --a-prev: #7C86C9;
+    --a-chart-blue: #7AA8FF;
+    --a-chart-navy: #A9C5FF;
+    --a-chart-pale: #4F6DA6;
+    --a-chart-sky: #5B8DEF;
+    --a-chart-prev: #6F8FC9;
+    --a-chart-red: #E5766F;
+    --a-chart-mid: #5B8DEF;
+    --a-axis: #AEB6C4;
+    --a-grid-warm: #3B4250;
+    --a-neg-bar: #9A524D;
+    --a-shimmer: rgba(255,255,255,0.08);
+    --a-hero-bg-goal: linear-gradient(135deg, #3D5FA8 0%, #33529A 100%);
+    --color-ink: #EEF0F4;
+    --color-gray-50: #363B46;
+    --color-gray-100: #3A404C;
+    --color-gray-200: #434A58;
+    --color-gray-300: #566072;
+    --color-gray-400: #A4ACBB;
+    --color-gray-500: #AEB6C4;
+    --color-gray-600: #BDC4D0;
+    --color-gray-700: #D0D5DE;
+    --color-gray-800: #E0E4EA;
+    --color-gray-900: #EEF0F4;
+    --color-gray-950: #F6F7F9;
+    --color-slate-50: #363B46;
+    --color-slate-100: #3A404C;
+    --color-slate-200: #434A58;
+    --color-slate-300: #566072;
+    --color-slate-400: #A4ACBB;
+    --color-slate-500: #AEB6C4;
+    --color-slate-600: #BDC4D0;
+    --color-slate-700: #D0D5DE;
+    --color-slate-800: #E0E4EA;
+    --color-slate-900: #EEF0F4;
+    --color-slate-950: #F6F7F9;
+    --color-stone-50: #363B46;
+    --color-stone-100: #3A404C;
+    --color-stone-200: #434A58;
+    --color-stone-300: #566072;
+    --color-stone-400: #A4ACBB;
+    --color-stone-500: #AEB6C4;
+    --color-stone-600: #BDC4D0;
+    --color-stone-700: #D0D5DE;
+    --color-stone-800: #E0E4EA;
+    --color-stone-900: #EEF0F4;
+    --color-stone-950: #F6F7F9;
+    --color-zinc-50: #363B46;
+    --color-zinc-100: #3A404C;
+    --color-zinc-200: #434A58;
+    --color-zinc-300: #566072;
+    --color-zinc-400: #A4ACBB;
+    --color-zinc-500: #AEB6C4;
+    --color-zinc-600: #BDC4D0;
+    --color-zinc-700: #D0D5DE;
+    --color-zinc-800: #E0E4EA;
+    --color-zinc-900: #EEF0F4;
+    --color-zinc-950: #F6F7F9;
+    --color-neutral-50: #363B46;
+    --color-neutral-100: #3A404C;
+    --color-neutral-200: #434A58;
+    --color-neutral-300: #566072;
+    --color-neutral-400: #A4ACBB;
+    --color-neutral-500: #AEB6C4;
+    --color-neutral-600: #BDC4D0;
+    --color-neutral-700: #D0D5DE;
+    --color-neutral-800: #E0E4EA;
+    --color-neutral-900: #EEF0F4;
+    --color-neutral-950: #F6F7F9;
+    --color-emerald-50: #3A404C;
+    --color-emerald-100: #434A58;
+    --color-emerald-200: #4A5161;
+    --color-emerald-300: #596174;
+    --color-emerald-400: #9AA3B3;
+    --color-emerald-500: #C9CFD9;
+    --color-emerald-600: #EEF0F4;
+    --color-emerald-700: #EEF0F4;
+    --color-emerald-800: #F4F5F8;
+    --color-emerald-900: #F4F5F8;
+    --color-emerald-950: #FFFFFF;
+    --color-red-50: rgba(229,118,111,0.16);
+    --color-red-100: rgba(229,118,111,0.24);
+    --color-red-200: rgba(229,118,111,0.38);
+    --color-red-300: rgba(229,118,111,0.55);
+    --color-red-400: #EE8C86;
+    --color-red-500: #E5766F;
+    --color-red-600: #F2A19C;
+    --color-red-700: #F2A19C;
+    --color-red-800: #F6B8B4;
+    --color-red-900: #F8C9C6;
+    --color-red-950: #FADAD8;
+    --color-rose-50: rgba(229,118,111,0.16);
+    --color-rose-100: rgba(229,118,111,0.24);
+    --color-rose-200: rgba(229,118,111,0.38);
+    --color-rose-300: rgba(229,118,111,0.55);
+    --color-rose-400: #EE8C86;
+    --color-rose-500: #E5766F;
+    --color-rose-600: #F2A19C;
+    --color-rose-700: #F2A19C;
+    --color-rose-800: #F6B8B4;
+    --color-rose-900: #F8C9C6;
+    --color-rose-950: #FADAD8;
+    --color-green-50: rgba(63,185,132,0.16);
+    --color-green-100: rgba(63,185,132,0.24);
+    --color-green-200: rgba(63,185,132,0.38);
+    --color-green-300: rgba(63,185,132,0.55);
+    --color-green-400: #5FCB9C;
+    --color-green-500: #3FB984;
+    --color-green-600: #7ADBB2;
+    --color-green-700: #7ADBB2;
+    --color-green-800: #9DE5C6;
+    --color-green-900: #B8EDD6;
+    --color-green-950: #CFF3E3;
+    --color-lime-50: rgba(63,185,132,0.16);
+    --color-lime-100: rgba(63,185,132,0.24);
+    --color-lime-200: rgba(63,185,132,0.38);
+    --color-lime-300: rgba(63,185,132,0.55);
+    --color-lime-400: #5FCB9C;
+    --color-lime-500: #3FB984;
+    --color-lime-600: #7ADBB2;
+    --color-lime-700: #7ADBB2;
+    --color-lime-800: #9DE5C6;
+    --color-lime-900: #B8EDD6;
+    --color-lime-950: #CFF3E3;
+    --color-teal-50: rgba(63,185,132,0.16);
+    --color-teal-100: rgba(63,185,132,0.24);
+    --color-teal-200: rgba(63,185,132,0.38);
+    --color-teal-300: rgba(63,185,132,0.55);
+    --color-teal-400: #5FCB9C;
+    --color-teal-500: #3FB984;
+    --color-teal-600: #7ADBB2;
+    --color-teal-700: #7ADBB2;
+    --color-teal-800: #9DE5C6;
+    --color-teal-900: #B8EDD6;
+    --color-teal-950: #CFF3E3;
+    --color-amber-50: rgba(245,178,66,0.16);
+    --color-amber-100: rgba(245,178,66,0.24);
+    --color-amber-200: rgba(245,178,66,0.38);
+    --color-amber-300: rgba(245,178,66,0.55);
+    --color-amber-400: #F3C97A;
+    --color-amber-500: #F5B242;
+    --color-amber-600: #F3C97A;
+    --color-amber-700: #F3C97A;
+    --color-amber-800: #F6D699;
+    --color-amber-900: #F8E2B5;
+    --color-amber-950: #FAEBCC;
+    --color-yellow-50: rgba(245,178,66,0.16);
+    --color-yellow-100: rgba(245,178,66,0.24);
+    --color-yellow-200: rgba(245,178,66,0.38);
+    --color-yellow-300: rgba(245,178,66,0.55);
+    --color-yellow-400: #F3C97A;
+    --color-yellow-500: #F5B242;
+    --color-yellow-600: #F3C97A;
+    --color-yellow-700: #F3C97A;
+    --color-yellow-800: #F6D699;
+    --color-yellow-900: #F8E2B5;
+    --color-yellow-950: #FAEBCC;
+    --color-orange-50: rgba(245,178,66,0.16);
+    --color-orange-100: rgba(245,178,66,0.24);
+    --color-orange-200: rgba(245,178,66,0.38);
+    --color-orange-300: rgba(245,178,66,0.55);
+    --color-orange-400: #F3C97A;
+    --color-orange-500: #F5B242;
+    --color-orange-600: #F3C97A;
+    --color-orange-700: #F3C97A;
+    --color-orange-800: #F6D699;
+    --color-orange-900: #F8E2B5;
+    --color-orange-950: #FAEBCC;
+    --color-blue-50: rgba(122,168,255,0.16);
+    --color-blue-100: rgba(122,168,255,0.24);
+    --color-blue-200: rgba(122,168,255,0.38);
+    --color-blue-300: rgba(122,168,255,0.55);
+    --color-blue-400: #8FB5FF;
+    --color-blue-500: #7AA8FF;
+    --color-blue-600: #7AA8FF;
+    --color-blue-700: #A9C5FF;
+    --color-blue-800: #A9C5FF;
+    --color-blue-900: #C4D7FF;
+    --color-blue-950: #D6E3FF;
+    --color-sky-50: rgba(122,168,255,0.16);
+    --color-sky-100: rgba(122,168,255,0.24);
+    --color-sky-200: rgba(122,168,255,0.38);
+    --color-sky-300: rgba(122,168,255,0.55);
+    --color-sky-400: #8FB5FF;
+    --color-sky-500: #7AA8FF;
+    --color-sky-600: #7AA8FF;
+    --color-sky-700: #A9C5FF;
+    --color-sky-800: #A9C5FF;
+    --color-sky-900: #C4D7FF;
+    --color-sky-950: #D6E3FF;
+    --color-indigo-50: rgba(122,168,255,0.16);
+    --color-indigo-100: rgba(122,168,255,0.24);
+    --color-indigo-200: rgba(122,168,255,0.38);
+    --color-indigo-300: rgba(122,168,255,0.55);
+    --color-indigo-400: #8FB5FF;
+    --color-indigo-500: #7AA8FF;
+    --color-indigo-600: #7AA8FF;
+    --color-indigo-700: #A9C5FF;
+    --color-indigo-800: #A9C5FF;
+    --color-indigo-900: #C4D7FF;
+    --color-indigo-950: #D6E3FF;
+    --color-violet-50: rgba(122,168,255,0.16);
+    --color-violet-100: rgba(122,168,255,0.24);
+    --color-violet-200: rgba(122,168,255,0.38);
+    --color-violet-300: rgba(122,168,255,0.55);
+    --color-violet-400: #8FB5FF;
+    --color-violet-500: #7AA8FF;
+    --color-violet-600: #7AA8FF;
+    --color-violet-700: #A9C5FF;
+    --color-violet-800: #A9C5FF;
+    --color-violet-900: #C4D7FF;
+    --color-violet-950: #D6E3FF;
+    /* admin menu (Round 13 part 2) */
+    --admin-group-title: #7AA8FF;
+    --admin-group-title-hover: #A9C5FF;
+    --admin-link: #D0D5DE;
+    --admin-link-active-bg: #3A6BD8;
+    --admin-group-divider: #434A58;
+    scrollbar-color: #596174 transparent;
+  }
+  html[data-admin-theme="dark"] body { background: var(--a-page); color: var(--a-ink); }
+  html[data-admin-theme="dark"] ::selection { background: rgba(122, 168, 255, 0.35); color: #FFFFFF; }
+  html[data-admin-theme="dark"] :focus-visible { outline-color: #7AA8FF; }
+  /* solid coloured buttons and pills keep WHITE text on a darker fill (the tints above are for text and soft backgrounds) */
+  html[data-admin-theme="dark"] :is(.bg-gray-700, .bg-gray-800, .bg-gray-900, .bg-black, .bg-ink) { background-color: var(--a-solid); }
+  html[data-admin-theme="dark"] :is(.hover\:bg-gray-700, .hover\:bg-gray-800, .hover\:bg-gray-900):hover { background-color: var(--a-solid-hover); }
+  html[data-admin-theme="dark"] .bg-gray-900.border-gray-900 { border-color: var(--a-solid); }
+  html[data-admin-theme="dark"] :is(.bg-red-600, .bg-red-700, .bg-rose-600) { background-color: var(--a-danger); }
+  html[data-admin-theme="dark"] :is(.hover\:bg-red-700, .hover\:bg-red-800):hover { background-color: var(--a-danger-strong); }
+  html[data-admin-theme="dark"] :is(.bg-green-600, .bg-green-700, .bg-emerald-600, .bg-emerald-700) { background-color: #2A7F58; }
+  html[data-admin-theme="dark"] :is(.bg-blue-600, .bg-blue-700, .bg-blue-800) { background-color: var(--a-action); }
+  html[data-admin-theme="dark"] .nx-admin .bg-ink.text-white, html[data-admin-theme="dark"] .bg-ink.text-white { background-color: var(--a-solid); }
+  /* blue text on a soft blue / grey chip uses the stronger blue (4.5:1 or more); #7AA8FF stays for links on cards */
+  html[data-admin-theme="dark"] :is(.bg-a-blue-soft, .bg-a-blue-soft-2, .bg-a-blue-soft-3, .bg-a-info-soft, .bg-blue-50, .bg-blue-100, .bg-a-inset, .bg-a-inset-2, .bg-a-chip, .nx-inset, .bg-gray-100, .bg-gray-50) :is(.text-a-blue, .text-blue-600, .text-blue-700),
+  html[data-admin-theme="dark"] :is(.bg-a-blue-soft, .bg-a-blue-soft-2, .bg-a-blue-soft-3, .bg-a-info-soft, .bg-blue-50, .bg-blue-100, .bg-a-inset, .bg-a-inset-2, .bg-a-chip, .nx-inset, .bg-gray-100, .bg-gray-50):is(.text-a-blue, .text-blue-600, .text-blue-700) { color: #A9C5FF; }
+  /* product pictures keep their real colours; a hairline so white photos sit well on the dark card */
+  html[data-admin-theme="dark"] .nx-admin img:not([data-no-frame]) { outline: 1px solid rgba(255, 255, 255, 0.10); outline-offset: -1px; }
+  /* recharts' own defaults (grey ticks, light grid, white tooltip) */
+  html[data-admin-theme="dark"] .nx-admin .recharts-text[fill="#666"], html[data-admin-theme="dark"] .nx-admin .recharts-cartesian-axis-tick-value[fill="#666"] { fill: var(--a-axis); }
+  html[data-admin-theme="dark"] .nx-admin :is(.recharts-cartesian-grid line, .recharts-cartesian-axis-line)[stroke="#ccc"] { stroke: var(--a-grid); }
+  html[data-admin-theme="dark"] .nx-admin :is(.recharts-cartesian-axis-line, .recharts-cartesian-axis-tick-line)[stroke="#666"] { stroke: var(--a-line-strong); }
+  html[data-admin-theme="dark"] .nx-admin .recharts-default-tooltip { background: var(--a-card) !important; border-color: var(--a-card-border) !important; color: var(--a-ink); }
+  html[data-admin-theme="dark"] .nx-admin .recharts-legend-item-text { color: var(--a-muted) !important; }
+  html[data-admin-theme="dark"] .nx-admin .recharts-sector[stroke="#fff"], html[data-admin-theme="dark"] .nx-admin .recharts-rectangle[stroke="#fff"] { stroke: var(--a-card); }
+  html[data-admin-theme="dark"] .nx-admin .recharts-tooltip-cursor[fill="#ccc"] { fill: rgba(122, 168, 255, 0.10); }
+}
+
+/* ---- theme switch: the new theme spreads as a circle from the tapped point (View Transitions), 1100 ms, with a
+   700 ms fade of the new layer. Only clip-path and opacity move. Set up by admin/lib/theme.js (class on <html> only
+   during the switch); without View Transitions: 800 ms colour blend on the admin only; reduced motion: instant. ---- */
+@keyframes nx-theme-clip { from { clip-path: circle(0 at var(--nx-vt-x, 50%) var(--nx-vt-y, 0)); } to { clip-path: circle(var(--nx-vt-r, 150vmax) at var(--nx-vt-x, 50%) var(--nx-vt-y, 0)); } }
+@keyframes nx-theme-fade { from { opacity: 0; } to { opacity: 1; } }
+html.nx-theme-vt::view-transition-old(root) { animation: none; }
+html.nx-theme-vt::view-transition-new(root) {
+  animation: nx-theme-clip 1100ms cubic-bezier(0.45, 0, 0.2, 1) both, nx-theme-fade 700ms cubic-bezier(0.45, 0, 0.2, 1) both;
+  mix-blend-mode: normal;
+}
+html.nx-theme-vt::view-transition-group(nx-theme-knob) { animation-duration: 800ms; animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+html.nx-theme-vt::view-transition-group(nx-theme-track) { animation-duration: 800ms; animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+html.nx-theme-vt :is(::view-transition-old(nx-theme-track), ::view-transition-new(nx-theme-track)) { animation-duration: 800ms; animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+html.nx-theme-fade :is(.nx-admin, .nx-admin *, .nx-theme-portal, .nx-theme-portal *) {
+  transition-property: color, background-color, border-color, fill, stroke !important;
+  transition-duration: 800ms !important;
+  transition-timing-function: cubic-bezier(0.45, 0, 0.2, 1) !important;
+}
+/* the sun / moon switch in the top bar: 26px high (the 44px tap area is padding, see ThemeSwitch.jsx) */
+.nx-theme-switch { --knob-x: 0px; }
+.nx-theme-switch[aria-checked="true"] { --knob-x: 24px; }
+[dir="rtl"] .nx-theme-switch[aria-checked="true"] { --knob-x: -24px; }
+.nx-theme-track { position: relative; display: block; width: 50px; height: 26px; border-radius: 999px; overflow: hidden;
+  background: linear-gradient(180deg, #BFD7FF, #8DB5FF); box-shadow: inset 0 0 0 1px rgba(17, 17, 17, 0.08); }
+.nx-theme-track-night { position: absolute; inset: 0; background: linear-gradient(180deg, #2A3350, #1C2236); opacity: 0;
+  transition: opacity 800ms cubic-bezier(0.45, 0, 0.2, 1); }
+.nx-theme-switch[aria-checked="true"] .nx-theme-track-night { opacity: 1; }
+.nx-theme-star { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #FFFFFF; opacity: 0;
+  transition: opacity 800ms cubic-bezier(0.45, 0, 0.2, 1); }
+.nx-theme-switch[aria-checked="true"] .nx-theme-star { opacity: 0.9; }
+.nx-theme-cloud { position: absolute; inset-inline-end: 5px; top: 9px; width: 14px; height: 7px; border-radius: 999px; background: #FFFFFF;
+  box-shadow: 4px -3px 0 1px #FFFFFF; transition: transform 800ms cubic-bezier(0.45, 0, 0.2, 1), opacity 800ms cubic-bezier(0.45, 0, 0.2, 1); }
+.nx-theme-switch[aria-checked="true"] .nx-theme-cloud { transform: translate3d(18px, 0, 0); opacity: 0; }
+[dir="rtl"] .nx-theme-switch[aria-checked="true"] .nx-theme-cloud { transform: translate3d(-18px, 0, 0); }
+.nx-theme-knob { position: absolute; top: 3px; inset-inline-start: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #FFE9A8, #FFC83D); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transform: translate3d(var(--knob-x), 0, 0); transition: transform 800ms cubic-bezier(0.45, 0, 0.2, 1); }
+.nx-theme-switch[aria-checked="true"] .nx-theme-knob { background: radial-gradient(circle at 35% 35%, #F4F6FB, #C9D1E3); }
+.nx-theme-crater { position: absolute; border-radius: 50%; background: rgba(120, 130, 155, 0.45); opacity: 0; transition: opacity 800ms cubic-bezier(0.45, 0, 0.2, 1); }
+.nx-theme-switch[aria-checked="true"] .nx-theme-crater { opacity: 1; }
+.nx-theme-switch:focus-visible { outline: none; }
+.nx-theme-switch:focus-visible .nx-theme-track { outline: 2px solid var(--a-blue); outline-offset: 2px; }
+html.nx-reduce :is(.nx-theme-knob, .nx-theme-cloud, .nx-theme-star, .nx-theme-track-night, .nx-theme-crater) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.nx-theme-knob, .nx-theme-cloud, .nx-theme-star, .nx-theme-track-night, .nx-theme-crater) { transition: none; }
 }

@@ -7,10 +7,10 @@ import { adminLangNow } from './adminLang'
 export const isAr = () => adminLangNow() === 'ar'
 export const tx = (en, ar) => (isAr() ? ar : en)
 export const money = (n) => baseMoney((Number(n) || 0) + 0)
-export const field = 'min-h-11 w-full rounded-xl border border-[#E7EAF3] bg-white px-3 text-base sm:text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]'
-export const btnPrimary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60'
-export const btnGhost = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E7EAF3] bg-white px-3 text-sm font-medium text-ink hover:bg-[#F1F4FA] disabled:opacity-60'
-export const btnDanger = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-4 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60'
+export const field = 'min-h-11 w-full rounded-xl border border-a-line bg-a-card px-3 text-base sm:text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-a-blue'
+export const btnPrimary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-a-action px-4 text-sm font-semibold text-white hover:bg-a-action-hover disabled:opacity-60'
+export const btnGhost = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-a-line bg-a-card px-3 text-sm font-medium text-ink hover:bg-a-inset disabled:opacity-60'
+export const btnDanger = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-a-danger px-4 text-sm font-semibold text-white hover:bg-a-danger-strong disabled:opacity-60'
 export const today = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10) // Qatar day
 export const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100 + 0
 export const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000 + 0

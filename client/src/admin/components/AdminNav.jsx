@@ -5,10 +5,11 @@ import { ChevronDown } from 'lucide-react'
 import { LiveDot } from './LiveNow'
 import { DUR, EASE } from '../lib/motion'
 import { GROUPS, activeItem } from '../navGroups'
+import { local } from '../../lib/safeStorage.js'
 
 const STORE_KEY = 'nx_admin_nav'
 const readOpen = () => {
-  try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {} } catch { return {} }
+  try { return JSON.parse(local.get(STORE_KEY) || '{}') || {} } catch { return {} }
 }
 
 function Badge({ n, className = '', pulse = 0 }) {
@@ -42,7 +43,7 @@ export default function AdminNav({ counts = {}, onNavigate, highlightId = 'nx-ad
     if (!open[activeGroup]) setOpen((o) => ({ ...o, [activeGroup]: true }))
   }
   useEffect(() => {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(open)) } catch { /* works without storage */ }
+    try { local.set(STORE_KEY, JSON.stringify(open)) } catch { /* works without storage */ }
   }, [open])
 
   // arrow keys move between the group buttons and the visible links; Home / End jump to the first / last

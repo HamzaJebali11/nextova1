@@ -15,7 +15,7 @@ export function LiveDot({ className = '' }) {
     <span className={`inline-flex items-center gap-1.5 ${className}`} title={`${n} live now`} aria-label={`${n} visitors live now`}>
       <span className="relative flex h-2.5 w-2.5">
         {n > 0 && <span className="nx-ping" aria-hidden="true" data-live-ping />}
-        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${n > 0 ? 'bg-[#10B981]' : 'bg-gray-300'}`} />
+        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${n > 0 ? 'bg-a-mint' : 'bg-gray-300'}`} />
       </span>
       {n > 0 && <CountUp value={n} className="text-xs font-semibold tabular-nums" />}
     </span>
@@ -26,13 +26,13 @@ export function LiveDot({ className = '' }) {
 export function LiveChip() {
   const live = useLive()
   return (
-    <Link to="/admin/visitors" className="inline-flex items-center gap-2 rounded-full border bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">
+    <Link to="/admin/visitors" className="inline-flex items-center gap-2 rounded-full border bg-a-card px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">
       <LiveDot /> Live: {live ? <CountUp value={live.total} className="font-bold tabular-nums" /> : <span className="font-bold">–</span>}
     </Link>
   )
 }
 
-const BLUE = '#2563EB' // the admin chart colour
+const BLUE = 'var(--a-chart-blue)' // the admin chart colour
 const PAGES = [
   ['Browsing', (p) => p.home + p.shop + p.category + p.other],
   ['On product pages', (p) => p.product],

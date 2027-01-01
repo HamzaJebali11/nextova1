@@ -72,7 +72,7 @@ function Delivery({ range }) {
   const zones = d.zones.map((z) => ({ ...z, prev_failRate: p ? (p.zones.find((x) => x.zone === z.zone)?.failRate ?? null) : undefined }))
   return (
     <div className="space-y-4">
-      <p className="text-sm"><Link to={`?tab=stock&${range.query}#pieces-by-variant`} className="font-semibold text-[#1D4ED8] underline" data-pieces-link>Pieces sold by variant →</Link> <span className="text-xs text-gray-500">(Stock and batches tab, same dates)</span></p>
+      <p className="text-sm"><Link to={`?tab=stock&${range.query}#pieces-by-variant`} className="font-semibold text-a-blue-strong underline" data-pieces-link>Pieces sold by variant →</Link> <span className="text-xs text-gray-500">(Stock and batches tab, same dates)</span></p>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat hero label="Delivery success rate" cmp={c('successRate', true, (v) => `${v} pts`)} value={pc(d.successRate)} hint={`${d.delivered} delivered / ${d.delivered + d.failed} finished (orders that reached shipping)`} />
         <Stat label="Average delivery time" cmp={c('avgHours', false, (v) => `${Math.round(v * 10) / 10} h`)} value={hours(d.avgHours)} hint={`Confirmed → delivered · median ${hours(d.medianHours)} · ${d.timedOrders} orders with times`} />

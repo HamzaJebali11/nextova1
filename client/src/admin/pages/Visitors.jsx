@@ -13,7 +13,7 @@ import { useFirstDraw } from '../lib/motion'
 // Part 1: the shared date range (visits by visit day, orders by order date); the old 7 / 30 / 90 days are presets
 const BASIS = 'visits by visit day, orders by order date'
 const NOTE = 'A visitor counts on the day of the visit (one visitor a day). Website orders count on the day they were PLACED; their revenue = the ones delivered.'
-const C = { visitors: '#111111', orders: '#55524E', grid: '#E2E0DC', axis: '#6B6864' }
+const C = { visitors: 'var(--a-ink)', orders: 'var(--a-text-2b)', grid: 'var(--a-grid-warm)', axis: 'var(--a-axis)' }
 const axisProps = { tick: { fontSize: 11, fill: C.axis }, tickLine: false, axisLine: { stroke: C.grid } }
 
 const rate = (v) => (v === null || v === undefined ? '–' : `${v}%`)
@@ -33,7 +33,7 @@ function DayChart({ title, rows, dataKey, name, color, cmp }) {
   return (
     <section className="nx-card">
       <h2 className="font-semibold">{title}</h2>
-      {cmp && <p className="text-xs text-gray-500"><span aria-hidden="true" className="me-1 inline-block h-2.5 w-1 rounded-sm bg-[#A5B4FC] align-middle" />thin bar = the compared period, same day number</p>}
+      {cmp && <p className="text-xs text-gray-500"><span aria-hidden="true" className="me-1 inline-block h-2.5 w-1 rounded-sm bg-a-prev align-middle" />thin bar = the compared period, same day number</p>}
       <div className="mt-2 h-52">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
@@ -42,7 +42,7 @@ function DayChart({ title, rows, dataKey, name, color, cmp }) {
             <YAxis {...axisProps} axisLine={false} allowDecimals={false} width={32} />
             <Tooltip content={<Tip />} cursor={{ fill: 'rgba(0,0,0,0.05)' }} />
             <Bar dataKey={dataKey} name={name} fill={color} radius={[4, 4, 0, 0]} maxBarSize={18} {...draw} />
-            {cmp && <Bar dataKey={`prev_${dataKey}`} name={`${name} (compared period)`} fill="#A5B4FC" radius={[2, 2, 0, 0]} maxBarSize={4} {...draw} />}
+            {cmp && <Bar dataKey={`prev_${dataKey}`} name={`${name} (compared period)`} fill="var(--a-prev)" radius={[2, 2, 0, 0]} maxBarSize={4} {...draw} />}
           </BarChart>
         </ResponsiveContainer>
       </div>

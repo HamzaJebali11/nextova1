@@ -394,11 +394,11 @@ export default function NewOrder() {
       {!editing && !converting && (
         <div className="flex gap-2">
           <button type="button" onClick={() => chooseMode(false)} aria-pressed={!past}
-            className={`rounded-full px-5 py-2 text-sm font-medium ${!past ? 'bg-gray-900 text-white' : 'border bg-white hover:bg-gray-100'}`}>
+            className={`rounded-full px-5 py-2 text-sm font-medium ${!past ? 'bg-gray-900 text-white' : 'border bg-a-card hover:bg-gray-100'}`}>
             New order
           </button>
           <button type="button" onClick={() => chooseMode(true)} aria-pressed={past}
-            className={`rounded-full px-5 py-2 text-sm font-medium ${past ? 'bg-gray-900 text-white' : 'border bg-white hover:bg-gray-100'}`}>
+            className={`rounded-full px-5 py-2 text-sm font-medium ${past ? 'bg-gray-900 text-white' : 'border bg-a-card hover:bg-gray-100'}`}>
             Past sale (already delivered)
           </button>
         </div>
@@ -430,7 +430,7 @@ export default function NewOrder() {
             <a href={updatedSummaryLink(done.order, settings)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-[#25D366] px-3 py-2 font-semibold text-white hover:brightness-110" data-wa-summary>
               <WhatsAppIcon size={16} /> Send updated summary to customer on WhatsApp
             </a>
-            <Link to={`/admin/orders?open=${orderId}`} className="inline-flex items-center rounded-lg border bg-white px-3 py-2 font-semibold text-ink hover:bg-gray-50">Back to the order</Link>
+            <Link to={`/admin/orders?open=${orderId}`} className="inline-flex items-center rounded-lg border bg-a-card px-3 py-2 font-semibold text-ink hover:bg-gray-50">Back to the order</Link>
           </div>
         </div>
       )}
@@ -588,7 +588,7 @@ export default function NewOrder() {
                       <div className="min-w-0 sm:min-h-[2.5rem]">
                         <div className="text-gray-700" data-line-breakdown>{q.breakdown}{q.sharedWith > 0 && <span className="text-gray-500"> · priced together with the other line{q.sharedWith > 1 ? 's' : ''} of this product (as in the cart)</span>}</div>
                         {/* always one line high, empty when there is no saving (no jump while typing) */}
-                        <div className="min-h-4 text-xs font-semibold text-[#1D4ED8]" data-line-saving>{q.saving > 0 ? `Saving ${money(q.saving)} compared with the unit price` : ''}</div>
+                        <div className="min-h-4 text-xs font-semibold text-a-blue-strong" data-line-saving>{q.saving > 0 ? `Saving ${money(q.saving)} compared with the unit price` : ''}</div>
                       </div>
                       <div className="sm:text-end">
                         {it.override === null ? (
@@ -604,7 +604,7 @@ export default function NewOrder() {
                                 onChange={(e) => setItem(i, { override: e.target.value })} data-line-override />
                             </label>
                             <div className="pb-2 text-xs text-gray-600" data-line-auto-note>Auto: {money(q.auto)}</div>
-                            <button type="button" onClick={() => setItem(i, { override: null })} className="mb-1 flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs hover:bg-white" data-line-reset><RotateCcw size={13} /> Reset</button>
+                            <button type="button" onClick={() => setItem(i, { override: null })} className="mb-1 flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs hover:bg-a-card" data-line-reset><RotateCcw size={13} /> Reset</button>
                             {overBad && <div className="basis-full text-end text-xs font-medium text-red-700" role="alert">{overBad}</div>}
                           </div>
                         )}
@@ -649,7 +649,7 @@ export default function NewOrder() {
             )
           })}
           {quote.gifts.length > 0 && (
-            <ul className="space-y-1 rounded-xl bg-blue-50 p-3 text-sm text-[#1E3A8A]" data-gifts>
+            <ul className="space-y-1 rounded-xl bg-blue-50 p-3 text-sm text-a-blue-deep" data-gifts>
               {quote.gifts.map((g) => <li key={g.id} className="flex items-center gap-2"><Gift size={15} aria-hidden="true" /> Free gift: {g.name} × {g.qty} (QAR 0, added to the order as on the storefront)</li>)}
             </ul>
           )}

@@ -7,10 +7,10 @@ export const VERDICT_TEXT = {
   ar: { stop: 'أوقف', restock: 'أعد التخزين', scale: 'وسّع', keep: 'تابع الاختبار', add_cost: 'أضف تكلفة الشراء' },
 }
 export const VERDICT_STYLE = {
-  scale: 'bg-[#D1FAE5] text-[#047857]',
-  restock: 'bg-[#DBEAFE] text-[#1D4ED8]',
-  keep: 'bg-[#F1F4FA] text-[#334155]',
-  stop: 'bg-[#FEE2E2] text-[#B91C1C]',
-  add_cost: 'border border-dashed border-[#CBD5E1] bg-[#F1F4FA] text-[#334155]',
+  scale: 'bg-a-mint-soft text-a-mint-text',
+  restock: 'bg-a-blue-soft-3 text-a-blue-strong',
+  keep: 'bg-a-inset text-a-text-slate',
+  stop: 'bg-a-bad-soft-2 text-a-bad-text-2',
+  add_cost: 'border border-dashed border-a-line-slate bg-a-inset text-a-text-slate',
 }
-export const VERDICT_DOT = { scale: '#10B981', restock: '#2563EB', keep: '#94A3B8', stop: '#DC2626', add_cost: '#CBD5E1' }
+export const VERDICT_DOT = { scale: 'var(--a-mint)', restock: 'var(--a-chart-blue)', keep: 'var(--a-grey-dot)', stop: 'var(--a-chart-red)', add_cost: 'var(--a-line-slate)' }

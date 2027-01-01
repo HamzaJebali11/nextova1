@@ -13,6 +13,39 @@
 <meta property="og:description" content="Carefully picked products with fast delivery across Qatar. Cash on delivery." />
 <meta property="og:type" content="website" />
 <meta name="theme-color" content="#ffffff" />
+<script>
+  /* Admin night mode (Round 22): the saved theme before the first paint, ONLY on admin pages (the shop is always light).
+     Same rule as src/admin/lib/theme.js. Storage blocked or anything odd: light. */
+  (function () {
+    try {
+      var p = location.pathname
+      if (!(p === '/admin' || p.indexOf('/admin/') === 0) || p.indexOf('/admin/print') === 0) return
+      var t = JSON.parse(localStorage.getItem('nx_admin_theme') || 'null') || {}
+      var ok = /^([01]\d|2[0-3]):[0-5]\d$/
+      var dark = false
+      if (t.mode === 'dark') dark = true
+      else if (t.mode === 'auto') dark = !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)
+      else if (t.mode === 'scheduled') {
+        var f = ok.test(t.from) ? t.from : '19:00', to = ok.test(t.to) ? t.to : '06:00'
+        var m = function (s) { return +s.slice(0, 2) * 60 + +s.slice(3, 5) }
+        var d = new Date(), now = ((d.getUTCHours() + 3) % 24) * 60 + d.getUTCMinutes()
+        var a = m(f), b = m(to)
+        dark = a === b ? false : a < b ? now >= a && now < b : now >= a || now < b
+      }
+      if (!dark) return
+      var r = document.documentElement
+      r.setAttribute('data-admin-theme', 'dark')
+      r.style.colorScheme = 'dark'
+      var meta = document.querySelector('meta[name="theme-color"]')
+      if (meta) meta.setAttribute('content', '#262A33')
+      /* the page colour at once, before the stylesheet arrives */
+      var st = document.createElement('style')
+      st.id = 'nx-theme-first'
+      st.textContent = '@media screen{html[data-admin-theme="dark"],html[data-admin-theme="dark"] body{background:#262A33;color:#EEF0F4}}'
+      document.head.appendChild(st)
+    } catch (e) { /* light */ }
+  })()
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <!-- product pictures come from Cloudinary: open the connection early -->

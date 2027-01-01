@@ -4,6 +4,7 @@ import { fetchOnce } from '../lib/prefetch'
 import { dict } from './i18n'
 import { extra } from './i18nExtra'
 import { StoreCtx } from './storeContext'
+import { local } from '../lib/safeStorage.js'
 
 const merged = {
   en: { ...dict.en, ...extra.en },
@@ -18,12 +19,16 @@ export function StoreProvider({ children }) {
   const [lang, setLang] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('lang')
     if (q === 'ar' || q === 'en') return q
-    return localStorage.getItem('nx_lang') || 'en'
+    return local.get('nx_lang') || 'en'
   })
 
   useEffect(() => {
     fetchOnce('/settings')
-      .then((d) => setSettings(d && typeof d === 'object' ? d : {}))
+      .then((d) => {
+        const v = d && typeof d === 'object' ? d : {}
+        window.__nxSettings = { whatsappNumber: v.whatsappNumber || '' } // the error screen's WhatsApp help link
+        setSettings(v)
+      })
       .catch(() => {})
     api('/categories')
       .then((d) => setCategories(Array.isArray(d) ? d : []))
@@ -40,7 +45,7 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     document.documentElement.lang = lang
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
-    localStorage.setItem('nx_lang', lang)
+    local.set('nx_lang', lang)
     return () => {
       document.documentElement.dir = 'ltr'
       document.documentElement.lang = 'en'

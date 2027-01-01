@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from 'lucide-react'
 import { uploadImage } from '../../lib/upload'
 import { optimizeImg } from '../../lib/image'
 
-const capCls = 'mt-1 w-full rounded-lg border bg-white px-2.5 py-1.5 text-sm font-normal outline-none focus:ring-2 focus:ring-gray-900'
+const capCls = 'mt-1 w-full rounded-lg border bg-a-card px-2.5 py-1.5 text-sm font-normal outline-none focus:ring-2 focus:ring-gray-900'
 
 export default function DescriptionImages({ title, images, onChange }) {
   const [uploading, setUploading] = useState(false)
@@ -47,7 +47,7 @@ export default function DescriptionImages({ title, images, onChange }) {
         <h4 className="text-sm font-semibold">{title}</h4>
         <label className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm nx-btn-primary">
           {uploading
-            ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+            ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-a-card border-t-transparent" />
             : <ImagePlus size={16} />}
           {uploading ? 'Uploading…' : 'Add pictures'}
           <input type="file" accept="image/*" multiple hidden onChange={addFiles} disabled={uploading} />
@@ -68,11 +68,11 @@ export default function DescriptionImages({ title, images, onChange }) {
               </div>
               <div className="flex gap-1">
                 <button type="button" onClick={() => move(i, -1)} disabled={i === 0}
-                  className="rounded-lg border bg-white p-1.5 hover:bg-gray-100 disabled:opacity-30" title="Move up" aria-label="Move up"><ArrowUp size={15} /></button>
+                  className="rounded-lg border bg-a-card p-1.5 hover:bg-gray-100 disabled:opacity-30" title="Move up" aria-label="Move up"><ArrowUp size={15} /></button>
                 <button type="button" onClick={() => move(i, 1)} disabled={i === images.length - 1}
-                  className="rounded-lg border bg-white p-1.5 hover:bg-gray-100 disabled:opacity-30" title="Move down" aria-label="Move down"><ArrowDown size={15} /></button>
+                  className="rounded-lg border bg-a-card p-1.5 hover:bg-gray-100 disabled:opacity-30" title="Move down" aria-label="Move down"><ArrowDown size={15} /></button>
                 <button type="button" onClick={() => onChange(images.filter((_, j) => j !== i))}
-                  className="rounded-lg border bg-white p-1.5 text-red-600 hover:bg-red-50" title="Remove" aria-label="Remove picture"><Trash2 size={15} /></button>
+                  className="rounded-lg border bg-a-card p-1.5 text-red-600 hover:bg-red-50" title="Remove" aria-label="Remove picture"><Trash2 size={15} /></button>
               </div>
             </div>
             {/* text shown in the box next to this picture (empty = the text area stays blank) */}

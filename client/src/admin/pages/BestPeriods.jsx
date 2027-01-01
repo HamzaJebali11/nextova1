@@ -16,8 +16,8 @@ import GlideTabs, { TabFade } from '../components/GlideTabs'
 // delivered date). This page only shows it: tabs Year / Month / All time, metric switch, "hide periods in progress".
 // Everything chosen is kept in the URL (view, year, month, metric, hide, lang). English and Arabic (RTL).
 
-const BLUE = '#2563EB'
-const LIGHT = '#BFD3FB' // the other bars: light blue (box style B2, chartStyle C.bar)
+const BLUE = 'var(--a-chart-blue)'
+const LIGHT = 'var(--a-bar)' // the other bars: light blue (box style B2, chartStyle C.bar)
 const METRICS = ['profit', 'revenue', 'orders', 'pieces']
 const qToday = () => new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10)
 // bars grow in once, within the admin motion range (350 ms)
@@ -124,7 +124,7 @@ function Change({ v, label, t }) {
   if (v === null || v === undefined) return <p className="mt-1 text-xs text-gray-500">{label ? `${t.na} · ${t.vs(label)}` : ''}</p>
   const Icon = v > 0 ? ArrowUpRight : v < 0 ? ArrowDownRight : Minus
   return (
-    <p className={`mt-1 flex flex-wrap items-center gap-1 text-xs font-semibold ${v > 0 ? 'text-[#047857]' : v < 0 ? 'text-red-700' : 'text-gray-600'}`} data-bp-change={v > 0 ? 'up' : v < 0 ? 'down' : 'same'}>
+    <p className={`mt-1 flex flex-wrap items-center gap-1 text-xs font-semibold ${v > 0 ? 'text-a-mint-text' : v < 0 ? 'text-red-700' : 'text-gray-600'}`} data-bp-change={v > 0 ? 'up' : v < 0 ? 'down' : 'same'}>
       <Icon size={14} aria-hidden="true" className="rtl:-scale-x-100" /><span dir="ltr">{pctTxt(v)}</span><span className="font-normal text-gray-500">{t.vs(label)}</span>
     </p>
   )
@@ -149,7 +149,7 @@ function Highlight({ title, h, kind, metric, lang, t, avgYear, hero = false }) {
     <div className={box} data-bp-card={title}>
       <div className="flex items-start justify-between gap-2">
         <div className="text-xs font-medium text-gray-500">{title}</div>
-        {(p.partial || p.status === 'current') && <span className={`rounded-full px-2 py-0.5 text-[11px] ${hero ? 'bg-white/20 text-white' : 'bg-[#F1F4FA] text-gray-600'}`}>{p.status === 'current' ? t.inProgress : t.partial}</span>}
+        {(p.partial || p.status === 'current') && <span className={`rounded-full px-2 py-0.5 text-[11px] ${hero ? 'bg-white/20 text-white' : 'bg-a-inset text-gray-600'}`}>{p.status === 'current' ? t.inProgress : t.partial}</span>}
       </div>
       <div className="mt-1 truncate text-base font-semibold" title={name}>{name}</div>
       <div className={`text-2xl font-extrabold ${h.value < 0 ? 'text-red-700' : ''}`} data-bp-value={h.value}>
@@ -186,7 +186,7 @@ function PeriodBars({ title, rows, kind, metric, bestKey, lang, t, height = 'h-5
   const rtl = lang === 'ar'
   const data = rows.map((p) => ({ ...p, name: axisName(kind, p, lang), v: p.status === 'future' ? 0 : p[metric] }))
   const draw = useFirstDraw(data.length > 0)
-  const fill = (p) => (p.status === 'current' ? `url(#h${id})` : p.key === bestKey ? BLUE : p.v < 0 ? '#FCA5A5' : LIGHT)
+  const fill = (p) => (p.status === 'current' ? `url(#h${id})` : p.key === bestKey ? BLUE : p.v < 0 ? 'var(--a-neg-bar)' : LIGHT)
   const money = metric === 'profit' || metric === 'revenue'
   const hasCurrent = data.some((p) => p.status === 'current')
   // Arabic month names are long: slanted, so 12 of them fit on a phone
@@ -199,7 +199,7 @@ function PeriodBars({ title, rows, kind, metric, bestKey, lang, t, height = 'h-5
         {slant
           ? <text dy={10} transform="rotate(-40)" textAnchor="end" fontSize={10} fill={C.axis}>{payload.value}{p?.status === 'current' ? ` · ${t.inProgress}` : ''}</text>
           : <text dy={12} textAnchor="middle" fontSize={11} fill={C.axis}>{payload.value}</text>}
-        {!slant && p?.status === 'current' && <text dy={25} textAnchor="middle" fontSize={9} fill="#1D4ED8" data-bp-in-progress>{t.inProgress}</text>}
+        {!slant && p?.status === 'current' && <text dy={25} textAnchor="middle" fontSize={9} fill="var(--a-blue-strong)" data-bp-in-progress>{t.inProgress}</text>}
       </g>
     )
   }
@@ -211,13 +211,13 @@ function PeriodBars({ title, rows, kind, metric, bestKey, lang, t, height = 'h-5
           <BarChart data={data} margin={{ top: 10, right: 6, left: slant ? 48 : 0, bottom: 0 }}>
             <defs>
               <pattern id={`h${id}`} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
-                <rect width="6" height="6" fill="#DBEAFE" /><line x1="0" y1="0" x2="0" y2="6" stroke={BLUE} strokeWidth="2" strokeOpacity="0.55" />
+                <rect width="6" height="6" fill="var(--a-blue-soft-3)" /><line x1="0" y1="0" x2="0" y2="6" stroke={BLUE} strokeWidth="2" strokeOpacity="0.55" />
               </pattern>
             </defs>
             <CartesianGrid stroke={C.grid} vertical={false} />
             <XAxis dataKey="name" {...axisProps} tick={tick} height={slant ? 58 : hasCurrent ? 34 : 24} reversed={rtl} interval={kind === 'day' ? 'preserveStartEnd' : 0} minTickGap={4} />
             <YAxis {...axisProps} axisLine={false} orientation={rtl ? 'right' : 'left'} width={money ? 46 : 32} tickFormatter={compact} allowDecimals={!['orders', 'pieces'].includes(metric)} />
-            <ReferenceLine y={0} stroke="#A8A29E" />
+            <ReferenceLine y={0} stroke="var(--a-faint)" />
             <Tooltip content={<TipBox kind={kind} lang={lang} t={t} />} cursor={{ fill: 'rgba(37,99,235,0.06)' }} />
             <Bar dataKey="v" name={t.metrics[metric]} maxBarSize={kind === 'day' ? 14 : 40} radius={[3, 3, 0, 0]} {...draw}>
               {data.map((p) => <Cell key={p.key} fill={fill(p)} stroke={p.status === 'current' ? BLUE : undefined} strokeOpacity={0.5} data-best={p.key === bestKey || undefined} />)}
@@ -255,7 +255,7 @@ function PeriodTable({ rows, kind, metric, lang, t, hide, first }) {
                 {METRICS.map((m) => (
                   <td key={m} className={`text-end ${p[m] < 0 ? 'text-red-700' : ''}`}>
                     {fmt(m, p[m], lang)}
-                    {ok(p) && bestOf[m] !== null && p[m] === bestOf[m] && (bestOf[m] !== 0) && <span className="ms-1 rounded bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-semibold text-[#047857]" data-bp-best={m}>{t.table.best}</span>}
+                    {ok(p) && bestOf[m] !== null && p[m] === bestOf[m] && (bestOf[m] !== 0) && <span className="ms-1 rounded bg-a-mint-soft px-1.5 py-0.5 text-[10px] font-semibold text-a-mint-text" data-bp-best={m}>{t.table.best}</span>}
                   </td>
                 ))}
               </tr>
@@ -305,7 +305,7 @@ export default function BestPeriods() {
     setBusy(true); setMsg('')
     try { await downloadFile(`/reports/best-periods.xlsx?${s.query}`, file) } catch (e) { setMsg(e.message) } finally { setBusy(false) }
   }
-  const seg = (on) => `min-h-11 rounded-full px-3.5 text-sm font-medium ${on ? 'bg-accent text-white' : 'text-gray-700 hover:bg-[#F5F5F4]'}`
+  const seg = (on) => `min-h-11 rounded-full px-3.5 text-sm font-medium ${on ? 'bg-accent text-white' : 'text-gray-700 hover:bg-a-chip'}`
 
   return (
     <div className="space-y-4" dir={rtl ? 'rtl' : 'ltr'} lang={s.lang} data-best-periods>
@@ -319,7 +319,7 @@ export default function BestPeriods() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-full border p-0.5" role="group" aria-label={t.lang}>
-            {[['en', 'EN'], ['ar', 'عربي']].map(([k, label]) => <button key={k} type="button" aria-pressed={s.lang === k} onClick={() => s.set({ lang: k === 'en' ? null : k })} className={`min-h-11 min-w-11 rounded-full px-3 text-sm ${s.lang === k ? 'bg-ink text-white' : 'text-gray-600 hover:bg-[#F5F5F4]'}`}>{label}</button>)}
+            {[['en', 'EN'], ['ar', 'عربي']].map(([k, label]) => <button key={k} type="button" aria-pressed={s.lang === k} onClick={() => s.set({ lang: k === 'en' ? null : k })} className={`min-h-11 min-w-11 rounded-full px-3 text-sm ${s.lang === k ? 'bg-ink text-white' : 'text-gray-600 hover:bg-a-chip'}`}>{label}</button>)}
           </div>
           <button type="button" onClick={exportXlsx} disabled={busy || !ready} className={`${btn.dark} min-h-11`} data-bp-export><Download size={15} aria-hidden="true" /> {t.export}</button>
         </div>
@@ -332,27 +332,27 @@ export default function BestPeriods() {
           <GlideTabs items={['year', 'month', 'all'].map((v) => ({ key: v, label: t.views[v], attrs: { 'data-bp-view': v } }))} value={s.view} onChange={(v) => s.set({ view: v })} idBase="nx-bp" label={t.title} wrap={false} />
           {s.view === 'year' && (
             <div className="flex items-center gap-1">
-              <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-[#F5F5F4]" aria-label={t.prevYear} onClick={() => s.set({ year: s.year - 1 })} disabled={s.year <= 2000}>{rtl ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}</button>
-              <select aria-label={t.year} className="min-h-11 rounded-lg border bg-white px-2 text-sm" value={s.year} onChange={(e) => s.set({ year: e.target.value })} data-bp-year>
+              <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-a-chip" aria-label={t.prevYear} onClick={() => s.set({ year: s.year - 1 })} disabled={s.year <= 2000}>{rtl ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}</button>
+              <select aria-label={t.year} className="min-h-11 rounded-lg border bg-a-card px-2 text-sm" value={s.year} onChange={(e) => s.set({ year: e.target.value })} data-bp-year>
                 {years.map((y) => <option key={y} value={y}>{y}</option>)}
               </select>
-              <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-[#F5F5F4] disabled:opacity-30" aria-label={t.nextYear} onClick={() => s.set({ year: s.year + 1 })} disabled={s.year >= thisYear}>{rtl ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}</button>
+              <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-a-chip disabled:opacity-30" aria-label={t.nextYear} onClick={() => s.set({ year: s.year + 1 })} disabled={s.year >= thisYear}>{rtl ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}</button>
             </div>
           )}
           {s.view === 'month' && (
             <div className="flex items-center gap-1">
-              <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-[#F5F5F4]" aria-label={t.prevMonth} onClick={() => shiftMonth(-1)}>{rtl ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}</button>
-              <input type="month" aria-label={t.month} className="min-h-11 rounded-lg border bg-white px-2 text-sm" value={s.month} max={s.today.slice(0, 7)} onChange={(e) => e.target.value && s.set({ month: e.target.value })} data-bp-month />
-              <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-[#F5F5F4] disabled:opacity-30" aria-label={t.nextMonth} onClick={() => shiftMonth(1)} disabled={s.month >= s.today.slice(0, 7)}>{rtl ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}</button>
+              <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-a-chip" aria-label={t.prevMonth} onClick={() => shiftMonth(-1)}>{rtl ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}</button>
+              <input type="month" aria-label={t.month} className="min-h-11 rounded-lg border bg-a-card px-2 text-sm" value={s.month} max={s.today.slice(0, 7)} onChange={(e) => e.target.value && s.set({ month: e.target.value })} data-bp-month />
+              <button type="button" className="grid h-11 w-11 place-items-center rounded-full hover:bg-a-chip disabled:opacity-30" aria-label={t.nextMonth} onClick={() => shiftMonth(1)} disabled={s.month >= s.today.slice(0, 7)}>{rtl ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}</button>
             </div>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap rounded-full bg-[#F5F5F4] p-0.5" role="group" aria-label={t.sortBy}>
+          <div className="flex flex-wrap rounded-full bg-a-chip p-0.5" role="group" aria-label={t.sortBy}>
             {METRICS.map((m) => <button key={m} type="button" aria-pressed={s.metric === m} onClick={() => s.set({ metric: m === 'profit' ? null : m })} className={seg(s.metric === m)} data-bp-metric={m}>{t.metrics[m]}</button>)}
           </div>
           <label className="flex min-h-11 cursor-pointer items-center gap-2 px-2 text-sm text-gray-700">
-            <input type="checkbox" className="h-4 w-4 accent-[#2563EB]" checked={s.hide} onChange={(e) => s.set({ hide: e.target.checked ? null : '0' })} data-bp-hide />
+            <input type="checkbox" className="h-4 w-4 accent-a-blue" checked={s.hide} onChange={(e) => s.set({ hide: e.target.checked ? null : '0' })} data-bp-hide />
             {t.hide}
           </label>
         </div>
@@ -444,7 +444,7 @@ function MonthlyLine({ rows, metric, lang, t }) {
             <CartesianGrid stroke={C.grid} vertical={false} />
             <XAxis dataKey="name" {...axisProps} reversed={rtl} interval="preserveStartEnd" minTickGap={16} />
             <YAxis {...axisProps} axisLine={false} orientation={rtl ? 'right' : 'left'} width={46} tickFormatter={compact} />
-            <ReferenceLine y={0} stroke="#A8A29E" />
+            <ReferenceLine y={0} stroke="var(--a-faint)" />
             <Tooltip content={<TipBox kind="month" lang={lang} t={t} />} />
             <Line type="monotone" dataKey="v" name={t.metrics[metric]} stroke={BLUE} strokeWidth={2.5} dot={data.length < 40 ? { r: 3, fill: BLUE } : false} {...draw} />
           </LineChart>

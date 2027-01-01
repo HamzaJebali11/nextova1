@@ -5,6 +5,7 @@ import { useStore } from '../storeContext'
 import { usePageMeta } from '../../lib/seo'
 import { WhatsAppIcon } from '../components/icons'
 import Recommendations from '../components/Recommendations'
+import { session } from '../../lib/safeStorage.js'
 
 export default function OrderSuccess() {
   const { t, money, settings, pick } = useStore()
@@ -20,7 +21,7 @@ export default function OrderSuccess() {
   let choices = []
   let bundles = []
   try {
-    const last = JSON.parse(sessionStorage.getItem('nx_last_order'))
+    const last = JSON.parse(session.get('nx_last_order'))
     if (last?.n === number) {
       orderedIds = last.ids || []; choices = last.choices || []
       bundles = (Array.isArray(last.bundles) ? last.bundles : []).filter((b) => typeof b?.text === 'string').slice(0, 30)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
+import { local } from '../../lib/safeStorage.js'
 
 // WEEKLY TEST PRODUCTS (client): the Dashboard card and the "Tests 1/3" pill read the SAME answer from
 // /test-products/week. One request at a time, kept 15 seconds, fetched again after every action and when another
@@ -147,12 +148,12 @@ const qNow = (now = Date.now()) => new Date(now + 3 * 3600 * 1000)
 export const qDay = (now = Date.now()) => qNow(now).toISOString().slice(0, 10)
 export function readChoice() {
   try {
-    const v = JSON.parse(localStorage.getItem(CHOICE) || 'null')
+    const v = JSON.parse(local.get(CHOICE) || 'null')
     return v && typeof v === 'object' && typeof v.open === 'boolean' ? { open: v.open, day: typeof v.day === 'string' ? v.day : '' } : null
   } catch { return null } // no storage, private mode, broken value
 }
 export function saveChoice(open, now = Date.now()) {
-  try { localStorage.setItem(CHOICE, JSON.stringify({ open: !!open, day: qDay(now) })) } catch { /* not kept: this visit only */ }
+  try { local.set(CHOICE, JSON.stringify({ open: !!open, day: qDay(now) })) } catch { /* not kept: this visit only */ }
 }
 // it opens by itself only: on Sunday while ad spend is due; on Thursday, Friday or Saturday while fewer than 3 tests run
 export function autoOpen(data, now = Date.now()) {

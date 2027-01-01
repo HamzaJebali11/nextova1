@@ -1,9 +1,10 @@
+import { local } from './safeStorage.js'
 // in production VITE_API_URL points to the API (for example https://nextova-api.onrender.com); locally it stays empty
 const BASE = (import.meta.env.VITE_API_URL || '') + '/api/v1'
 
-export const getToken = () => localStorage.getItem('nx_token')
+export const getToken = () => local.get('nx_token')
 export const setToken = (t) =>
-  t ? localStorage.setItem('nx_token', t) : localStorage.removeItem('nx_token')
+  t ? local.set('nx_token', t) : local.remove('nx_token')
 
 export async function api(path, { method = 'GET', body } = {}) {
   const token = getToken()

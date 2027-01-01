@@ -54,7 +54,7 @@ export default function ProductVideoField({ video, onChange }) {
         <div className="flex flex-col gap-2 text-sm">
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 nx-btn-primary">
             {uploading
-              ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+              ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-a-card border-t-transparent" />
               : <Film size={16} />}
             {uploading ? 'Uploading… (can take a minute)' : video?.url ? 'Replace video' : 'Upload video'}
             <input type="file" accept="video/*" hidden onChange={pick} disabled={uploading} />

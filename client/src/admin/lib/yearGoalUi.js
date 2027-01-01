@@ -5,17 +5,17 @@ import { MONTHS } from './periodText'
 
 // soft chart colours: fill, soft background, text
 export const KIND = {
-  above: { fill: '#3FB984', bg: '#DDF3E8', text: '#1F7A55' },
-  on: { fill: '#5B8DEF', bg: '#DDE8FD', text: '#2F5DC4' },
-  below: { fill: '#E5766F', bg: '#FBE4E2', text: '#B34742' },
-  prog: { fill: '#C5CCD8', bg: '#EEF1F6', text: '#5B6475' },
-  none: { fill: '#F3F5F9', bg: '#F7F8FB', text: '#8A93A3' },
+  above: { fill: 'var(--a-above)', bg: 'var(--a-above-soft)', text: 'var(--a-above-text)' },
+  on: { fill: 'var(--a-on)', bg: 'var(--a-info-soft)', text: 'var(--a-info-text)' },
+  below: { fill: 'var(--a-below)', bg: 'var(--a-below-soft)', text: 'var(--a-below-text)' },
+  prog: { fill: 'var(--a-prog)', bg: 'var(--a-grey-soft)', text: 'var(--a-muted-2)' },
+  none: { fill: 'var(--a-none)', bg: 'var(--a-none-soft)', text: 'var(--a-none-text)' },
 }
-export const TARGET_BLUE = '#5B8DEF'
+export const TARGET_BLUE = 'var(--a-on)'
 export const TONE = {
-  green: { bg: '#DDF3E8', text: '#1F7A55', icon: '#3FB984' },
-  blue: { bg: '#DDE8FD', text: '#2F5DC4', icon: '#5B8DEF' },
-  neutral: { bg: '#EEF1F6', text: '#5B6475', icon: '#8A93A3' },
+  green: { bg: 'var(--a-above-soft)', text: 'var(--a-above-text)', icon: 'var(--a-above)' },
+  blue: { bg: 'var(--a-info-soft)', text: 'var(--a-info-text)', icon: 'var(--a-on)' },
+  neutral: { bg: 'var(--a-grey-soft)', text: 'var(--a-muted-2)', icon: 'var(--a-none-text)' },
 }
 
 // "QAR 13,400" / "13,400 ر.ق" in whole riyals (a real minus sign for a loss)

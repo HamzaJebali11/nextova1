@@ -78,14 +78,14 @@ export function RevenueChart({ o }) {
           <ComposedChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="nxRevenueFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#2563EB" stopOpacity={0.18} />
-                <stop offset="100%" stopColor="#2563EB" stopOpacity={0} />
+                <stop offset="0%" stopColor="var(--a-chart-blue)" stopOpacity={0.18} />
+                <stop offset="100%" stopColor="var(--a-chart-blue)" stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid stroke={C.grid} strokeDasharray="0" vertical={false} />
             <XAxis dataKey="name" {...axisProps} interval="preserveStartEnd" minTickGap={24} />
             <YAxis {...axisProps} axisLine={false} tickFormatter={compact} width={44} />
-            <Tooltip content={<ChartTip titleFormat={(t) => rows.find((x) => x.name === t)?.full || t} />} cursor={{ stroke: '#93C5FD', strokeDasharray: '3 3' }} />
+            <Tooltip content={<ChartTip titleFormat={(t) => rows.find((x) => x.name === t)?.full || t} />} cursor={{ stroke: 'var(--a-chart-prev)', strokeDasharray: '3 3' }} />
             <Area type="monotone" dataKey="revenue" name="Revenue" hide={hidden.has('revenue')} stroke={C.revenue} strokeWidth={2.25} fill="url(#nxRevenueFill)" dot={lastDot(rows.length, C.revenue)} activeDot={activeDot(C.revenue)} {...draw} />
             <Line type="monotone" dataKey="profit" name="Profit" hide={hidden.has('profit')} stroke={C.profit} strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={activeDot(C.profit)} {...draw} />
             {cmp && <Line type="monotone" dataKey="prev_revenue" name="Revenue (compared)" hide={hidden.has('prev_revenue')} stroke={C.prevRevenue} strokeWidth={1.75} strokeDasharray="4 4" dot={false} activeDot={activeDot(C.prevRevenue)} {...draw} data-prev-series />}
@@ -180,7 +180,7 @@ export function RevenueSplit({ o }) {
             <YAxis {...axisProps} axisLine={false} tickFormatter={compact} width={44} />
             <Tooltip content={<ChartTip />} cursor={{ fill: 'rgba(37,99,235,0.06)' }} />
             {[['cogs', 'Base cost (stock bought)'], ['shipping', 'Shipping'], ['ads', 'Ad spend'], ['profit', 'Profit']].map(([key, name], i, all) => (
-              <Bar key={key} dataKey={key} name={name} stackId="a" hide={hidden.has(key)} fill={key === 'profit' ? '#FFFFFF' : C[key]} stroke={key === 'profit' ? C.revenue : '#FFFFFF'} strokeWidth={1}
+              <Bar key={key} dataKey={key} name={name} stackId="a" hide={hidden.has(key)} fill={key === 'profit' ? 'var(--a-card)' : C[key]} stroke={key === 'profit' ? C.revenue : 'var(--a-card)'} strokeWidth={1}
                 radius={i === all.length - 1 ? [4, 4, 0, 0] : 0} maxBarSize={28} {...draw} />
             ))}
           </BarChart>

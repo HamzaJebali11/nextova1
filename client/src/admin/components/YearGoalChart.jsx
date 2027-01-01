@@ -75,7 +75,7 @@ export default function YearGoalChart({ months, target, height = 170, lang = 'en
     {/* the target's label sits above the plot (never on top of a bar or a number); the info tip on the other side */}
     <div className="mb-1 flex min-h-6 items-center justify-between gap-2">
       {target > 0 ? (
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#2F5DC4]" data-target-label>
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-a-info-text" data-target-label>
           <svg width="18" height="6" aria-hidden="true"><line x1="1" x2="17" y1="3" y2="3" stroke={TARGET_BLUE} strokeWidth="1.5" strokeDasharray="1.5 4" strokeLinecap="round" /></svg>
           {t.targetLine(short(target))}
         </span>
@@ -86,7 +86,7 @@ export default function YearGoalChart({ months, target, height = 170, lang = 'en
       {W > 0 && (
         <svg width={W} height={height} role="img" aria-label={t.chartLabel(year)} className="block overflow-visible">
           {/* the zero line (the bars grow from it) */}
-          <line x1={0} x2={W} y1={y0} y2={y0} stroke={lo < 0 ? '#C5CCD8' : '#E7EAF3'} strokeWidth={1} />
+          <line x1={0} x2={W} y1={y0} y2={y0} stroke={lo < 0 ? 'var(--a-prog)' : 'var(--a-line)'} strokeWidth={1} />
           {months.map((m, i) => {
             const x = xOf(i)
             const name = monthName(lang, m.month)
@@ -112,7 +112,7 @@ export default function YearGoalChart({ months, target, height = 170, lang = 'en
                   initial={play ? { scaleY: 0 } : false} animate={{ scaleY: 1 }}
                   transition={{ duration: M.bars / 1000, ease: EASE, delay: (Math.min(i, M.staggerMax) * M.stagger) / 1000 }} />
                 {m.label && (
-                  <motion.text x={x + bw / 2} y={ly} textAnchor="middle" fontSize={fs} fontWeight={700} fill={c.text} direction="ltr" stroke="#FFFFFF" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round"
+                  <motion.text x={x + bw / 2} y={ly} textAnchor="middle" fontSize={fs} fontWeight={700} fill={c.text} direction="ltr" stroke="var(--a-card)" strokeWidth={3} paintOrder="stroke" strokeLinejoin="round"
                     style={{ fontVariantNumeric: 'tabular-nums' }} data-bar-label
                     initial={play ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: M.fadeIn / 1000, ease: EASE, delay: labelDelay }}>
                     {m.label}
@@ -129,7 +129,7 @@ export default function YearGoalChart({ months, target, height = 170, lang = 'en
           )}
           {months.map((m, i) => (
             <text key={`t${m.month}`} x={xOf(i) + bw / 2} y={height - 6} textAnchor="middle" fontSize={narrow ? 10 : 11}
-              fontWeight={m.kind === 'prog' ? 700 : 500} fill={m.kind === 'prog' ? '#111827' : '#5B6475'} data-month-tick>
+              fontWeight={m.kind === 'prog' ? 700 : 500} fill={m.kind === 'prog' ? 'var(--a-ink-2)' : 'var(--a-muted-2)'} data-month-tick>
               {monthTick(lang, m.month, narrow)}
             </text>
           ))}

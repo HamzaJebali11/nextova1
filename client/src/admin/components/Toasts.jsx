@@ -23,15 +23,15 @@ function Toast({ t, onDone }) {
   return (
     <motion.div initial={{ opacity: 0, x: from }} animate={{ opacity: 1, x: 0, transition: T.toastIn }}
       exit={{ opacity: 0, transition: T.toastOut }} data-toast={t.tone}
-      className="pointer-events-auto flex max-w-[min(92vw,22rem)] items-center gap-2.5 rounded-[20px] border border-[#E7EAF3] bg-white px-4 py-3 text-sm font-semibold text-[#111111] shadow-[0_24px_50px_rgba(15,23,42,0.22)]">
-      <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-white ${good ? 'bg-[#10B981]' : 'bg-[#2563EB]'}`} aria-hidden="true">
+      className="pointer-events-auto flex max-w-[min(92vw,22rem)] items-center gap-2.5 rounded-[20px] border border-a-line bg-a-card px-4 py-3 text-sm font-semibold text-a-ink shadow-[0_24px_50px_rgba(15,23,42,0.22)]">
+      <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-white ${good ? 'bg-a-mint' : 'bg-a-action'}`} aria-hidden="true">
         {good ? <PartyPopper size={13} /> : <Check size={13} strokeWidth={3} />}
       </span>
       <span className="min-w-0">{t.text}</span>
       {t.action && (
         <button type="button" data-toast-action
           onClick={() => { const f = t.action.onClick; doneRef.current(); f() }}
-          className="-my-1 ms-1 inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm font-bold text-[#2563EB] hover:bg-[#EFF4FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2563EB]">
+          className="-my-1 ms-1 inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm font-bold text-a-blue hover:bg-a-blue-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-a-blue">
           {t.action.label}
         </button>
       )}

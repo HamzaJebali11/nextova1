@@ -1,5 +1,6 @@
 import { getToken } from './api'
 import { whenIdle } from './idle'
+import { local } from './safeStorage.js'
 
 // "Live visitors" heartbeat (Step 42), storefront only.
 // Sends ONLY: the anonymous visitor id the shop already keeps (nx_vid), the kind of page, on a product page the slug of
@@ -23,7 +24,7 @@ let lastSent = 0
 let pendingChange = 0
 
 const visitorId = () => {
-  try { return localStorage.getItem('nx_vid') } catch { return null }
+  try { return local.get('nx_vid') } catch { return null }
 }
 
 function pageType() {
