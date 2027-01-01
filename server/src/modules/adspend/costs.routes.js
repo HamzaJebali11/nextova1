@@ -23,6 +23,7 @@ import { profitReport } from '../../utils/reportData.js'
 import { parseRange, rangeInfo, qToday, qDayOf, addDays, daysIn, isDayKey, startOf } from '../../utils/dateRange.js'
 import { clearChartsCache } from '../analytics/charts.js'
 import { PURCHASE_FIELDS, REAL_ADS, countsInCost, purchaseParts } from '../../utils/realCost.js'
+import * as PE from './purchaseEdit.js'
 
 const router = Router({ mergeParams: true })
 const DAY = 86400000
@@ -71,14 +72,14 @@ function once(req, key) {
   recent.set(k, now)
 }
 // the cost changes this page lists in its log
-const LOGGED = ['cost.purchase', 'cost.purchaseAdd', 'cost.purchaseDelete', 'cost.countsInCost', 'adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'adspend.manualTotal']
+const LOGGED = ['cost.purchase', 'cost.purchaseAdd', 'cost.purchaseDelete', 'cost.purchaseEdit', 'cost.purchaseRestore', 'cost.countsInCost', 'adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'adspend.manualTotal']
 const audit = (req, action, pid, name, details) => AuditLog.create({ action, by: who(req), product: pid, name: String(name || '').slice(0, 300), details })
 // every page reads the new numbers at once (the analytics answers are cached for 45 s)
 const changed = () => clearChartsCache()
 
 async function productOf(pid) {
   if (!isId(pid) || !mongoose.isValidObjectId(pid)) throw bad('Invalid product')
-  const p = await Product.findById(pid).select(`${PURCHASE_FIELDS} name images price stock soldCount isActive lifecycle bundleOnly createdAt`).lean()
+  const p = await Product.findById(pid).select(`${PURCHASE_FIELDS} +purchaseNote +deletedPurchases name images price stock soldCount isActive lifecycle bundleOnly createdAt`).lean()
   if (!p) throw httpError(404, 'Product not found')
   return p
 }
@@ -87,6 +88,9 @@ const entryOut = (a) => ({
   id: String(a._id), date: qDayOf(a.startDate), days: a.days || 1, amount: r2(a.amount || 0), platform: a.platform || '', note: a.note || '',
   source: SOURCE(a), countsInCost: countsInCost(a), ...(a.source === 'manual-total' ? { costType: a.costType || 'ads', periodFrom: a.periodFrom, periodTo: a.periodTo, reason: a.reason || '', by: a.by || '', calculated: a.calculated, total: a.total, at: a.updatedAt } : {}),
   createdAt: a.createdAt, updatedAt: a.updatedAt,
+  // Round 21: sent back with an edit: a change made meanwhile (another tab) is refused instead of overwritten
+  version: a.updatedAt ? new Date(a.updatedAt).toISOString() : '',
+  ...(a.product ? { product: String(a.product) } : {}),
 })
 
 // the calculated total of one cost type over a period, without the manual total being replaced (key)
@@ -151,9 +155,16 @@ router.get('/', asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'no-store')
   res.json({
     product: { id: pid, name: p.name?.en || '', nameAr: p.name?.ar || '', image: p.images?.[0]?.url || '', price: p.price, stock: p.stock || 0, active: p.isActive !== false },
-    purchase: { unitCost: r2(Number(p.costPrice) || 0), units: Number(p.unitsPurchased) || 0, unitsIsDefault: b.unitsPurchasedIsDefault, effectiveUnits: b.unitsPurchased, purchasedOn: p.batchPurchasedOn || '', baseCost: b.baseCostTotal, estimated: b.estimated, countsInCost: p.purchaseCountsInCost !== false, mainUnits: pp.parts[0].units, mainUnitsIsDefault: pp.parts[0].isDefault },
+    purchase: { version: PE.versionOf(PE.mainValues(p)), note: p.purchaseNote || '', rawUnitCost: Number(p.costPrice) || 0, unitCost: r2(Number(p.costPrice) || 0), units: Number(p.unitsPurchased) || 0, unitsIsDefault: b.unitsPurchasedIsDefault, effectiveUnits: b.unitsPurchased, purchasedOn: p.batchPurchasedOn || '', baseCost: b.baseCostTotal, estimated: b.estimated, countsInCost: p.purchaseCountsInCost !== false, mainUnits: pp.parts[0].units, mainUnitsIsDefault: pp.parts[0].isDefault },
     // Round 19: the purchases added on this page (each real or test only); the main one above is purchases[0] of the batch
-    purchases: pp.parts.filter((x) => !x.main).map((x) => ({ id: x.id, units: x.units, unitCost: r2(x.unitCost), total: r2(x.base), purchasedOn: x.day, countsInCost: x.counts, addedToStock: x.addedToStock, note: x.note, by: x.by, at: x.at })),
+    purchases: pp.parts.filter((x) => !x.main).map((x) => {
+      const raw = (p.purchases || []).find((y) => String(y._id) === x.id)
+      return { id: x.id, version: PE.versionOf(PE.batchValues(raw)), units: x.units, unitCost: PE.r3(x.unitCost), total: r2(x.base), purchasedOn: x.day, countsInCost: x.counts, addedToStock: x.addedToStock, note: x.note, by: x.by, at: x.at }
+    }),
+    // Round 21: removed purchases of the last 30 days (restorable); never in a total
+    deletedPurchases: (p.deletedPurchases || []).filter((x) => x && x.deletedAt && Date.now() - new Date(x.deletedAt).getTime() <= TRASH_DAYS * DAY)
+      .sort((a, b) => new Date(b.deletedAt) - new Date(a.deletedAt))
+      .map((x) => ({ id: String(x._id), units: x.units, unitCost: PE.r3(x.unitCost), total: r2(x.units * x.unitCost), purchasedOn: x.purchasedOn, countsInCost: countsInCost(x), addedToStock: !!x.addedToStock, note: x.note || '', deletedAt: x.deletedAt, deletedBy: x.deletedBy || '', stockRemoved: x.stockRemoved || 0, restoreUntil: new Date(new Date(x.deletedAt).getTime() + TRASH_DAYS * DAY) })),
     // Round 19: what is recorded but NOT counted (test only), all time; never in a total of this page
     notCounted: { purchases: r2(pp.testBase), units: pp.testUnits, ads: r2(testAds.reduce((s, a) => s + (a.amount || 0), 0)), adEntries: testAds.length, total: r2(pp.testBase + testAds.reduce((s, a) => s + (a.amount || 0), 0)), noRealPurchase: !(pp.units > 0) },
     batch: { ...b, baseAdjustments: baseAdj, adsOnly: r2(b.adSpendTotal - baseAdj), baseWithAdjustments: r2(b.baseCostTotal + baseAdj) },
@@ -293,26 +304,38 @@ router.post('/ads', asyncHandler(async (req, res) => {
 router.put('/ads/:id', asyncHandler(async (req, res) => {
   const { pid, id } = req.params
   if (!isId(id)) throw bad('Invalid entry')
-  const body = only(req.body, ['date', 'amount', 'platform', 'note', 'editNote'])
+  const body = only(req.body, ['date', 'amount', 'platform', 'note', 'editNote', 'countsInCost', 'product', 'version'])
   const cur = await AdSpend.findOne({ _id: id, product: pid }).lean()
-  if (!cur) throw httpError(404, 'Entry not found')
-  if (cur.source === 'manual-total') throw bad('A manual total is changed with "Set total manually" (or undone)')
+  if (!cur) throw httpError(404, 'Entry not found (it may have been deleted: reload)')
+  if (cur.source === 'manual-total') throw bad('A manual total is changed with its own Edit (or undone)')
+  // Round 21: the version the page showed (updatedAt); an entry saved meanwhile (another tab) is not overwritten
+  if (body.version !== undefined && (typeof body.version !== 'string' || new Date(cur.updatedAt).toISOString() !== body.version)) throw conflict()
   const set = {}
-  if (body.date !== undefined) set.startDate = startOf(day(body.date, 'Date'))
-  if (body.amount !== undefined) set.amount = money(body.amount, 'Amount')
+  const unset = {}
+  if (body.date !== undefined) set.startDate = startOf(day(PE.western(body.date), 'Date'))
+  if (body.amount !== undefined) set.amount = money(PE.western(String(body.amount)), 'Amount')
   if (body.platform !== undefined) set.platform = text(body.platform, 40, 'Platform') || 'Facebook'
   if (body.note !== undefined) set.note = text(body.note, 200, 'Note')
+  if (body.countsInCost !== undefined) { if (flag(body.countsInCost)) unset.countsInCost = 1; else set.countsInCost = false }
+  if (body.product !== undefined && String(body.product) !== String(cur.product)) {
+    if (!isId(body.product)) throw bad('Invalid product')
+    const to = await Product.exists({ _id: body.product })
+    if (!to) throw bad('That product does not exist')
+    set.product = new mongoose.Types.ObjectId(body.product)
+  }
   const editNote = text(body.editNote, 300, 'Note')
-  if (!Object.keys(set).length) throw bad('Nothing to change')
-  once(req, `edit:${id}:${JSON.stringify(set)}`)
+  if (!Object.keys(set).length && !Object.keys(unset).length) throw bad('Nothing to change')
+  once(req, `edit:${id}:${JSON.stringify([set, unset])}`)
   // atomic: only the version that was read is changed (a change made meanwhile by someone else is not overwritten)
-  const old = await AdSpend.findOneAndUpdate({ _id: id, product: pid, updatedAt: cur.updatedAt }, { $set: set }, { returnDocument: 'before', runValidators: true }).lean()
-  if (!old) throw httpError(409, 'This entry was changed meanwhile. Reload and try again.')
-  const pick = (a) => ({ date: qDayOf(a.startDate), amount: r2(a.amount), platform: a.platform || '', note: a.note || '' })
-  const after = { ...pick(old), ...(set.startDate ? { date: body.date } : {}), ...(set.amount !== undefined ? { amount: set.amount } : {}), ...(set.platform !== undefined ? { platform: set.platform } : {}), ...(set.note !== undefined ? { note: set.note } : {}) }
-  await audit(req, 'adspend.edit', old.product, '', { entry: id, source: SOURCE(old), old: pick(old), new: after, note: editNote })
+  const old = await AdSpend.findOneAndUpdate({ _id: id, product: pid, updatedAt: cur.updatedAt }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { returnDocument: 'before', runValidators: true }).lean()
+  if (!old) throw conflict()
+  const pick = (a) => ({ date: qDayOf(a.startDate), amount: r2(a.amount), platform: a.platform || '', note: a.note || '', countsInCost: countsInCost(a), product: a.product ? String(a.product) : null })
+  const after = { ...pick(old), ...(set.startDate ? { date: qDayOf(set.startDate) } : {}), ...(set.amount !== undefined ? { amount: set.amount } : {}), ...(set.platform !== undefined ? { platform: set.platform } : {}), ...(set.note !== undefined ? { note: set.note } : {}),
+    ...(body.countsInCost !== undefined ? { countsInCost: body.countsInCost } : {}), ...(set.product ? { product: String(set.product) } : {}) }
+  await audit(req, 'adspend.edit', old.product, '', { ref: id, entry: id, source: SOURCE(old), old: pick(old), new: after, note: editNote })
+  if (set.product) await audit(req, 'adspend.edit', set.product, '', { ref: id, entry: id, source: SOURCE(old), old: pick(old), new: after, note: editNote || 'Moved from another product' })
   changed()
-  res.json({ ok: true })
+  res.json({ ok: true, moved: !!set.product })
 }))
 
 // delete = moved to the trash collection (restorable for 30 days); the audit log keeps what it was
@@ -326,7 +349,7 @@ async function trashEntry(req, pid, id, note, action = 'adspend.delete') {
     await AdSpend.collection.insertOne(doc).catch(() => {}) // the trash copy failed: put the entry back as it was
     throw e
   }
-  await audit(req, action, doc.product, '', { entry: id, source: SOURCE(doc), old: entryOut(doc), note })
+  await audit(req, action, doc.product, '', { ref: id, entry: id, source: SOURCE(doc), old: entryOut(doc), note })
   changed()
   return doc
 }
@@ -337,10 +360,14 @@ router.delete('/ads/:id', asyncHandler(async (req, res) => {
   res.json({ ok: true })
 }))
 router.post('/ads/:id/restore', asyncHandler(async (req, res) => {
-  const { pid, id } = req.params
+  await restoreEntry(req, req.params.pid, req.params.id)
+  res.json({ ok: true })
+}))
+// pid null: any entry (Ads and costs page, general entries included)
+async function restoreEntry(req, pid, id) {
   if (!isId(id)) throw bad('Invalid entry')
-  const t = await AdSpendTrash.findOne({ product: new mongoose.Types.ObjectId(pid), 'entry._id': new mongoose.Types.ObjectId(id), restoredAt: null }).sort({ deletedAt: -1 })
-  if (!t) throw httpError(404, 'Deleted entry not found')
+  const t = await AdSpendTrash.findOne({ ...(pid ? { product: new mongoose.Types.ObjectId(pid) } : {}), 'entry._id': new mongoose.Types.ObjectId(id), restoredAt: null }).sort({ deletedAt: -1 })
+  if (!t) throw httpError(404, 'Deleted entry not found (it may already be restored)')
   once(req, `restore:${t._id}`) // per deleted copy: a second click on the same one is refused
   if (Date.now() - new Date(t.deletedAt).getTime() > TRASH_DAYS * DAY) throw bad(`Deleted more than ${TRASH_DAYS} days ago: it can no longer be restored`)
   const doc = t.entry
@@ -348,12 +375,19 @@ router.post('/ads/:id/restore', asyncHandler(async (req, res) => {
     const clash = await AdSpend.findOne({ product: doc.product, source: 'manual-total', costType: doc.costType, periodFrom: doc.periodFrom, periodTo: doc.periodTo }).lean()
     if (clash) throw httpError(409, 'A newer manual total exists for this period: undo it first')
   }
-  await AdSpend.collection.insertOne(doc) // the same document, same _id
-  await AdSpendTrash.updateOne({ _id: t._id }, { $set: { restoredAt: new Date() } })
-  await audit(req, 'adspend.restore', doc.product, '', { entry: id, source: SOURCE(doc), new: entryOut(doc) })
+  // claim the deleted copy first (atomic): a second restore (double click, two tabs) finds nothing to restore
+  const claim = await AdSpendTrash.updateOne({ _id: t._id, restoredAt: null }, { $set: { restoredAt: new Date() } })
+  if (!claim.modifiedCount) throw httpError(409, 'Already restored')
+  try {
+    await AdSpend.collection.insertOne(doc) // the same document, same _id
+  } catch (e) {
+    await AdSpendTrash.updateOne({ _id: t._id }, { $unset: { restoredAt: 1 } }).catch(() => {})
+    throw e.code === 11000 ? httpError(409, 'Already restored') : e
+  }
+  await audit(req, 'adspend.restore', doc.product, '', { ref: id, entry: id, source: SOURCE(doc), new: entryOut(doc) })
   changed()
-  res.json({ ok: true })
-}))
+  return doc
+}
 
 // ---------------------------------------------------------------- set total manually
 // preview: what is calculated for the type and period, and the adjustment the total would make
@@ -404,6 +438,31 @@ router.delete('/manual-total/:id', asyncHandler(async (req, res) => {
   await trashEntry(req, pid, id, 'Undo manual total')
   res.json({ ok: true })
 }))
+// Round 21: edit a manual total: the real total (the adjustment follows: total - calculated, for its own period) and
+// the reason. version: the one the page showed.
+router.put('/manual-total/:id', asyncHandler(async (req, res) => {
+  const { pid, id } = req.params
+  if (!isId(id)) throw bad('Invalid entry')
+  const body = only(req.body, ['total', 'reason', 'version'])
+  const cur = await AdSpend.findOne({ _id: id, product: pid, source: 'manual-total' }).lean()
+  if (!cur) throw httpError(404, 'Manual total not found (it may have been undone: reload)')
+  if (body.version !== undefined && (typeof body.version !== 'string' || new Date(cur.updatedAt).toISOString() !== body.version)) throw conflict()
+  const total = body.total !== undefined ? money(PE.western(String(body.total)), 'The real total') : cur.total
+  const reason = body.reason !== undefined ? text(body.reason, 300, 'Reason') : cur.reason || ''
+  if (reason.length < 3) throw bad('Write the reason (at least 3 characters)')
+  once(req, `manualEdit:${id}:${total}:${reason}`)
+  const batch = (await batchReport([pid])).rows[0]
+  const calculated = await calculatedTotal(pid, cur.costType || 'ads', cur.periodFrom, cur.periodTo, batch)
+  const adjustment = r2(total - calculated)
+  const old = await AdSpend.findOneAndUpdate({ _id: id, updatedAt: cur.updatedAt }, {
+    $set: { amount: adjustment, total, calculated, reason, by: who(req), note: `Manual total (${cur.costType === 'base' ? 'base cost' : 'ad spend'}): ${reason}` },
+  }, { returnDocument: 'before', runValidators: true }).lean()
+  if (!old) throw conflict()
+  await audit(req, 'adspend.manualTotal', cur.product, '', { ref: id, type: cur.costType || 'ads', from: cur.periodFrom, to: cur.periodTo, calculated, total, adjustment, reason,
+    old: { total: old.total, adjustment: old.amount, reason: old.reason, by: old.by }, replaced: true, edited: true })
+  changed()
+  res.json({ ok: true, calculated, total, adjustment })
+}))
 
 
 // ---------------------------------------------------------------- Round 19: real purchase or test only
@@ -418,46 +477,176 @@ const flag = (v, name = 'countsInCost') => {
 const setFlag = (v) => (v ? { $unset: { countsInCost: 1 } } : { $set: { countsInCost: false } })
 const setMainFlag = (v) => (v ? { $unset: { purchaseCountsInCost: 1 } } : { $set: { purchaseCountsInCost: false } })
 
+// ---------------------------------------------------------------- Round 21: purchases (add, edit, remove, restore)
+// ONE set of routes for every purchase of the batch: id 'main' = the product's own purchase (unit cost x units purchased,
+// stored on the product as before), any other id = a purchase added on this page (product.purchases). The stock rules
+// and the checks are in ./purchaseEdit.js (unit tested). Every change is logged with the old and new values.
+const stockLine = (s) => (s ? { old: s.old, new: s.new, applied: s.applied, ...(s.clamped ? { clamped: true } : {}) } : null)
+const conflict = () => Object.assign(httpError(409, 'This entry was changed, reload. (It was saved meanwhile, for example in another tab.)', 'تم تغيير هذا الإدخال، أعد التحميل. (حُفظ في الأثناء، مثلاً في تبويب آخر.)'), { payload: { code: 'conflict' } })
+const batchOut = (x) => ({ id: String(x._id), units: x.units, unitCost: x.unitCost, total: r2(x.units * x.unitCost), purchasedOn: x.purchasedOn, countsInCost: countsInCost(x), addedToStock: !!x.addedToStock, note: x.note || '' })
+const mainOut = (p) => ({ id: 'main', units: p.unitsPurchased ?? null, unitCost: p.costPrice ?? 0, purchasedOn: p.batchPurchasedOn || '', countsInCost: p.purchaseCountsInCost !== false, note: p.purchaseNote || '' })
+
 // add a purchase to the batch (units x unit cost on a day), real or test only; addToStock: its units go into the stock
 router.post('/purchases', asyncHandler(async (req, res) => {
   const { pid } = req.params
-  const body = only(req.body, ['units', 'unitCost', 'purchasedOn', 'countsInCost', 'addToStock', 'note'])
+  const body = only(req.body, ['units', 'unitCost', 'total', 'purchasedOn', 'countsInCost', 'addToStock', 'note', 'confirmZero'])
   const p = await productOf(pid)
-  const u = Number(body.units)
-  if (!(typeof body.units === 'number' || (typeof body.units === 'string' && /^\d+$/.test(body.units.trim()))) || !Number.isInteger(u) || u < 1) throw bad('Units: a whole number, at least 1')
-  if (u > MAX_UNITS) throw bad(`Units: at most ${MAX_UNITS.toLocaleString('en')}`)
-  const unitCost = money(body.unitCost, 'Unit cost', { max: MAX_UNIT_COST })
-  const purchasedOn = day(body.purchasedOn, 'Purchase date')
+  const u = PE.parseUnits(body.units)
+  const cost = PE.costOf({ units: u, unitCost: body.unitCost, total: body.total, confirmZero: body.confirmZero })
+  if (!cost) throw bad('Enter the unit cost or the total')
+  const purchasedOn = PE.parseDay(body.purchasedOn, qToday())
   const counts = body.countsInCost === undefined ? true : flag(body.countsInCost)
   const addToStock = body.addToStock === undefined ? true : flag(body.addToStock, 'addToStock')
-  const note = text(body.note, 300, 'Note')
-  once(req, `purchaseAdd:${pid}:${u}:${unitCost}:${purchasedOn}:${counts}`)
-  const entry = { units: u, unitCost, purchasedOn, countsInCost: counts, addedToStock: addToStock, by: who(req), at: new Date(), ...(note ? { note } : {}) }
+  const note = PE.parseNote(body.note)
+  once(req, `purchaseAdd:${pid}:${u}:${cost.unitCost}:${purchasedOn}:${counts}`)
+  const entry = { units: u, unitCost: cost.unitCost, purchasedOn, countsInCost: counts, addedToStock: addToStock, by: who(req), at: new Date(), ...(note ? { note } : {}) }
   const doc = await Product.findOneAndUpdate({ _id: p._id }, { $push: { purchases: entry }, ...(addToStock ? { $inc: { stock: u } } : {}) },
-    { returnDocument: 'after', runValidators: true, projection: { purchases: 1 } }).lean()
+    { returnDocument: 'after', runValidators: true, projection: { purchases: 1, stock: 1 } }).lean()
   if (!doc) throw httpError(404, 'Product not found')
   const made = doc.purchases.at(-1)
-  await audit(req, 'cost.purchaseAdd', p._id, p.name?.en, { new: { id: String(made._id), units: u, unitCost, purchasedOn, countsInCost: counts, addedToStock: addToStock }, stockBefore: p.stock || 0, note })
+  await audit(req, 'cost.purchaseAdd', p._id, p.name?.en, { ref: String(made._id), new: { id: String(made._id), units: u, unitCost: cost.unitCost, total: cost.total, purchasedOn, countsInCost: counts, addedToStock: addToStock, note }, stockBefore: p.stock || 0, stock: addToStock ? { old: doc.stock - u, new: doc.stock, applied: u } : null })
   changed()
-  res.status(201).json({ ok: true, id: String(made._id) })
+  res.status(201).json({ ok: true, id: String(made._id), stock: doc.stock })
 }))
 
-// remove an added purchase (logged with its values). removeFromStock: take its units off the stock again (never below 0)
+// edit any purchase: date, units, unit cost OR total, label, real / test, added to stock (batches). version: the one the
+// page showed (a purchase changed meanwhile is refused). clampStock: confirmed "set the stock to 0" (see purchaseEdit.js)
+router.put('/purchases/:id', asyncHandler(async (req, res) => {
+  const { pid, id } = req.params
+  const body = only(req.body, ['version', 'purchasedOn', 'units', 'unitCost', 'total', 'note', 'countsInCost', 'addToStock', 'confirmZero', 'clampStock', 'editNote', 'dryRun'])
+  if (typeof body.version !== 'string' || !body.version) throw bad('version is required (reload the page)')
+  const clampStock = body.clampStock === undefined ? false : flag(body.clampStock, 'clampStock')
+  const editNote = PE.parseNote(body.editNote, 'Why this change')
+  const p = await productOf(pid)
+  const today = qToday()
+
+  if (id === 'main') {
+    if (body.addToStock !== undefined) throw bad('The main purchase does not change the stock (the stock is set in the product form)')
+    if (PE.versionOf(PE.mainValues(p)) !== body.version) throw conflict()
+    const cur = mainOut(p)
+    const set = {}
+    const unset = {}
+    // units: a whole number; '' or null = "not entered" (stock + sold is used, as before)
+    let units = cur.units
+    if (body.units !== undefined) {
+      if (body.units === '' || body.units === null) { units = null; unset.unitsPurchased = 1 } else { units = PE.parseUnits(body.units, 'Units purchased'); set.unitsPurchased = units }
+    }
+    const base = units || purchaseParts(p).parts[0].units || 0
+    if (body.total !== undefined && !(base > 0)) throw bad('Enter the units first: the unit cost is the total divided by the units')
+    const cost = PE.costOf({ units: base || 1, unitCost: body.unitCost, total: body.total, confirmZero: body.confirmZero })
+    if (cost) set.costPrice = cost.unitCost
+    if (body.purchasedOn !== undefined) {
+      if (body.purchasedOn === '' || body.purchasedOn === null) unset.batchPurchasedOn = 1
+      else set.batchPurchasedOn = PE.parseDay(body.purchasedOn, today)
+    }
+    if (body.note !== undefined) { const n = PE.parseNote(body.note, 'Label'); if (n) set.purchaseNote = n; else unset.purchaseNote = 1 }
+    if (body.countsInCost !== undefined) { if (flag(body.countsInCost)) unset.purchaseCountsInCost = 1; else set.purchaseCountsInCost = false }
+    for (const k of Object.keys(set)) if (k in unset) delete unset[k]
+    const next = { ...cur, ...(body.units !== undefined ? { units } : {}), ...(cost ? { unitCost: cost.unitCost } : {}), ...(set.batchPurchasedOn ? { purchasedOn: set.batchPurchasedOn } : unset.batchPurchasedOn ? { purchasedOn: '' } : {}),
+      ...(body.note !== undefined ? { note: set.purchaseNote || '' } : {}), ...(body.countsInCost !== undefined ? { countsInCost: body.countsInCost } : {}) }
+    if (body.dryRun === true) return res.json({ ok: true, dryRun: true, old: cur, new: next, stock: null })
+    if (!Object.keys(set).length && !Object.keys(unset).length) throw bad('Nothing to change')
+    once(req, `purchaseEdit:${pid}:main:${JSON.stringify([set, unset])}`)
+    // atomic: only the values the page showed are changed (the product form or another tab may have saved meanwhile)
+    const r = await Product.updateOne({ _id: p._id, costPrice: PE.same(p.costPrice), unitsPurchased: PE.same(p.unitsPurchased), batchPurchasedOn: PE.same(p.batchPurchasedOn), purchaseCountsInCost: PE.same(p.purchaseCountsInCost), purchaseNote: PE.same(p.purchaseNote) },
+      { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { runValidators: true })
+    if (!r.matchedCount) throw conflict()
+    await audit(req, 'cost.purchaseEdit', p._id, p.name?.en, { ref: 'main', old: cur, new: next, edited: cost?.edited || null, stock: null, note: editNote })
+    changed()
+    return res.json({ ok: true, old: cur, new: next, stock: null })
+  }
+
+  if (!isId(id)) throw bad('Invalid purchase')
+  const x = (p.purchases || []).find((y) => String(y._id) === id)
+  if (!x) throw httpError(404, 'Purchase not found (it may have been removed: reload)')
+  if (PE.versionOf(PE.batchValues(x)) !== body.version) throw conflict()
+  const cur = batchOut(x)
+  const units = body.units !== undefined ? PE.parseUnits(body.units) : x.units
+  // a new number of units keeps the unit cost (the total follows) unless the unit cost or the total is sent too
+  const cost = PE.costOf({ units, unitCost: body.unitCost, total: body.total, confirmZero: body.confirmZero })
+  const next = {
+    ...cur, units, unitCost: cost ? cost.unitCost : x.unitCost,
+    purchasedOn: body.purchasedOn !== undefined ? PE.parseDay(body.purchasedOn, today) : x.purchasedOn,
+    note: body.note !== undefined ? PE.parseNote(body.note, 'Label') : cur.note,
+    countsInCost: body.countsInCost !== undefined ? flag(body.countsInCost) : cur.countsInCost,
+    addedToStock: body.addToStock !== undefined ? flag(body.addToStock, 'addToStock') : cur.addedToStock,
+  }
+  next.total = r2(next.units * next.unitCost)
+  const delta = PE.editDelta(cur, next)
+  const st = PE.applyStock(p.stock, delta, clampStock) // refused (409 stock_negative) when it would go below 0
+  const stock = delta ? { old: Math.max(0, Number(p.stock) || 0), new: st.stock, applied: st.applied, clamped: st.clamped } : null
+  if (body.dryRun === true) return res.json({ ok: true, dryRun: true, old: cur, new: next, stock })
+  const same = ['units', 'unitCost', 'purchasedOn', 'note', 'countsInCost', 'addedToStock'].every((k) => cur[k] === next[k])
+  if (same) throw bad('Nothing to change')
+  once(req, `purchaseEdit:${pid}:${id}:${JSON.stringify(next)}`)
+  const set = { 'purchases.$.units': next.units, 'purchases.$.unitCost': next.unitCost, 'purchases.$.purchasedOn': next.purchasedOn, 'purchases.$.countsInCost': next.countsInCost, 'purchases.$.addedToStock': next.addedToStock, 'purchases.$.editedAt': new Date(), 'purchases.$.editedBy': who(req) }
+  const upd = { $set: set }
+  if (next.note) set['purchases.$.note'] = next.note; else upd.$unset = { 'purchases.$.note': 1 }
+  if (st.applied) upd.$inc = { stock: st.applied }
+  // atomic: the purchase as the page showed it, and (when the stock goes down) enough stock for it right now
+  const filter = { _id: p._id, purchases: { $elemMatch: { _id: x._id, units: x.units, unitCost: x.unitCost, purchasedOn: x.purchasedOn, countsInCost: PE.same(x.countsInCost), addedToStock: PE.same(x.addedToStock), note: PE.same(x.note) } } }
+  if (st.applied < 0) filter.stock = { $gte: -st.applied }
+  const r = await Product.updateOne(filter, upd, { runValidators: true })
+  if (!r.matchedCount) {
+    const now = await productOf(pid)
+    const y = (now.purchases || []).find((z) => String(z._id) === id)
+    if (!y || PE.versionOf(PE.batchValues(y)) !== body.version) throw conflict()
+    PE.applyStock(now.stock, delta, false) // the stock changed meanwhile (an order): say so
+    throw conflict()
+  }
+  await audit(req, 'cost.purchaseEdit', p._id, p.name?.en, { ref: id, old: cur, new: next, edited: cost?.edited || null, stock: stockLine(stock), note: editNote })
+  changed()
+  res.json({ ok: true, old: cur, new: next, stock })
+}))
+
+// remove an added purchase = moved to product.deletedPurchases (same _id): in no total any more, restorable for 30 days
+// (Undo). Its units come off the stock when they were added to it (never below 0 without clampStock).
 router.delete('/purchases/:id', asyncHandler(async (req, res) => {
   const { pid, id } = req.params
+  if (id === 'main') throw bad('The main purchase cannot be removed: edit it (or mark it as test only)')
   if (!isId(id)) throw bad('Invalid purchase')
-  const removeFromStock = req.body?.removeFromStock === undefined ? false : flag(req.body.removeFromStock, 'removeFromStock')
-  const note = text(req.body?.note, 300, 'Note')
+  const b = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {}
+  for (const k of Object.keys(b)) if (!['version', 'clampStock', 'note', 'removeFromStock', 'dryRun'].includes(k)) throw bad(`Unknown field: ${k}`)
+  const clampStock = b.clampStock === undefined ? false : flag(b.clampStock, 'clampStock')
+  const note = PE.parseNote(b.note)
   const p = await productOf(pid)
   const x = (p.purchases || []).find((y) => String(y._id) === id)
-  if (!x) throw httpError(404, 'Purchase not found')
+  if (!x) throw httpError(404, 'Purchase not found (it may have been removed: reload)')
+  if (b.version !== undefined && PE.versionOf(PE.batchValues(x)) !== b.version) throw conflict()
+  const delta = -PE.inStock(x)
+  const st = PE.applyStock(p.stock, delta, clampStock)
+  const stock = delta ? { old: Math.max(0, Number(p.stock) || 0), new: st.stock, applied: st.applied, clamped: st.clamped } : null
+  if (b.dryRun === true) return res.json({ ok: true, dryRun: true, old: batchOut(x), stock })
   once(req, `purchaseDelete:${id}`)
-  const stock = removeFromStock ? Math.max(0, (Number(p.stock) || 0) - (Number(x.units) || 0)) : null
-  const r = await Product.updateOne({ _id: p._id, 'purchases._id': x._id }, { $pull: { purchases: { _id: x._id } }, ...(stock !== null ? { $set: { stock } } : {}) })
-  if (!r.modifiedCount) throw httpError(409, 'This purchase was changed meanwhile. Reload and try again.')
-  await audit(req, 'cost.purchaseDelete', p._id, p.name?.en, { old: { id, units: x.units, unitCost: x.unitCost, purchasedOn: x.purchasedOn, countsInCost: countsInCost(x), addedToStock: !!x.addedToStock }, stock: stock !== null ? { old: p.stock || 0, new: stock } : null, note })
+  const gone = { ...x, deletedAt: new Date(), deletedBy: who(req), stockRemoved: -st.applied, ...(note ? { deleteNote: note } : {}) }
+  const filter = { _id: p._id, 'purchases._id': x._id }
+  if (st.applied < 0) filter.stock = { $gte: -st.applied }
+  const r = await Product.updateOne(filter, { $pull: { purchases: { _id: x._id } }, $push: { deletedPurchases: gone }, ...(st.applied ? { $inc: { stock: st.applied } } : {}) })
+  if (!r.modifiedCount) throw conflict()
+  await audit(req, 'cost.purchaseDelete', p._id, p.name?.en, { ref: id, old: batchOut(x), stock: stockLine(stock), note })
   changed()
-  res.json({ ok: true })
+  res.json({ ok: true, stock })
+}))
+
+// put a removed purchase back (Undo, or Deleted entries): the same purchase, same _id, and the stock it took off comes
+// back exactly once (the move is atomic: a second restore finds nothing to restore)
+router.post('/purchases/:id/restore', asyncHandler(async (req, res) => {
+  const { pid, id } = req.params
+  if (!isId(id)) throw bad('Invalid purchase')
+  const p = await productOf(pid)
+  const g = (p.deletedPurchases || []).find((y) => y && String(y._id) === id)
+  if (!g) throw httpError(404, 'Removed purchase not found (it may already be restored)')
+  if (Date.now() - new Date(g.deletedAt).getTime() > TRASH_DAYS * DAY) throw bad(`Removed more than ${TRASH_DAYS} days ago: it can no longer be restored`)
+  const back = Number(g.stockRemoved) || 0
+  const { deletedAt: _a, deletedBy: _b, stockRemoved: _c, deleteNote: _d, ...entry } = g
+  entry._id = new mongoose.Types.ObjectId(id)
+  const r = await Product.updateOne({ _id: p._id, 'deletedPurchases._id': entry._id, 'purchases._id': { $ne: entry._id } },
+    { $pull: { deletedPurchases: { _id: entry._id } }, $push: { purchases: entry }, ...(back ? { $inc: { stock: back } } : {}) })
+  if (!r.modifiedCount) throw httpError(409, 'Already restored')
+  const stock = back ? { old: Number(p.stock) || 0, new: (Number(p.stock) || 0) + back, applied: back } : null
+  await audit(req, 'cost.purchaseRestore', p._id, p.name?.en, { ref: id, new: batchOut(entry), stock })
+  changed()
+  res.json({ ok: true, stock })
 }))
 
 // one record: { target: 'main' | 'purchase' | 'ad', id (purchase / ad entry), countsInCost }
@@ -571,5 +760,5 @@ router.post('/counts/undo/:logId', asyncHandler(async (req, res) => {
   res.json({ ok: true, changed: back.length })
 }))
 
-export { trashEntry }
+export { trashEntry, restoreEntry }
 export default router

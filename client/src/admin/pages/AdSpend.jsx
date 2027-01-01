@@ -9,6 +9,9 @@ import { useDateRange } from '../useDateRange'
 import { useBatchTrackers, sortByTracker } from '../lib/useBatch'
 import { PerPieceCell, RecoveredCell, SortTh } from '../components/BatchCells'
 import { CountsSwitch, TestTag } from '../components/CountsSwitch'
+import { AnimatePresence } from 'framer-motion'
+import { Sheet, ErrorBox, HistoryButton } from '../components/CostForms'
+import { useSubmit, toWestern, errText } from '../lib/costForm'
 
 const inputCls =
   'w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
@@ -60,6 +63,8 @@ export default function AdSpend() {
       : emptyForm()
   })
   const [editing, setEditing] = useState(null) // id of the entry being edited
+  const [version, setVersion] = useState('') // Round 21: the saved version of the entry being edited (two tabs)
+  const [confirm, setConfirm] = useState(null) // Round 21: the entry to delete (confirmation dialog)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
 
@@ -106,6 +111,7 @@ export default function AdSpend() {
 
   function startEdit(a) {
     setEditing(a._id)
+    setVersion(a.updatedAt ? new Date(a.updatedAt).toISOString() : '')
     setError('')
     setSaved('')
     setF({
@@ -130,10 +136,12 @@ export default function AdSpend() {
     setError('')
     setSaved('')
     const { counts, ...rest } = f
-    const body = { ...rest, days: Number(f.days), amount: Number(f.amount), product: f.product || '', countsInCost: counts !== false }
+    const amt = toWestern(f.amount)
+    if (!/^\d+(\.\d{1,2})?$/.test(amt)) { setError('Amount: a number, 0 or more, with at most 2 decimals'); return }
+    const body = { ...rest, days: Number(f.days), amount: Number(amt), product: f.product || '', countsInCost: counts !== false }
     try {
       if (editing) {
-        await api(`/adspend/${editing}`, { method: 'PUT', body })
+        await api(`/adspend/${editing}`, { method: 'PUT', body: { ...body, ...(version ? { version } : {}) } })
         setSaved('Entry updated ✓ Real cost per unit recalculated.')
         toast('Ad spend saved')
         setEditing(null)
@@ -146,19 +154,18 @@ export default function AdSpend() {
       }
       await load()
     } catch (err) {
-      setError(err.message)
+      setError(errText(err))
+      if (err?.data?.code === 'conflict') await load()
     }
   }
 
+  // Round 21: delete = a confirmation (the entry and its effect), then Undo for 10 s (a soft delete, restorable once)
   async function remove(id) {
-    if (!window.confirm('Delete this ad cost entry? It is kept for 30 days and can be restored from the product costs page (Deleted entries).')) return
-    try {
-      await api(`/adspend/${id}`, { method: 'DELETE' })
-      if (editing === id) cancelEdit()
-      await load()
-    } catch (err) {
-      window.alert(err.message)
-    }
+    await api(`/adspend/${id}`, { method: 'DELETE' })
+    if (editing === id) cancelEdit()
+    setConfirm(null)
+    await load()
+    toast('Ad spend entry deleted', { stay: 10000, action: { label: 'Undo', onClick: () => api(`/adspend/${id}/restore`, { method: 'POST' }).then(() => { toast('Entry restored'); return load() }).catch((e) => toast(errText(e))) } })
   }
 
   // spending this month
@@ -214,7 +221,7 @@ export default function AdSpend() {
           </label>
           <label className="block">
             <span className="mb-1 block text-xs font-medium">Total amount (QAR)</span>
-            <input type="number" min="0" step="0.01" required className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
+            <input inputMode="decimal" autoComplete="off" required className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: toWestern(e.target.value) })} data-amount />
           </label>
           <label className="block lg:col-span-2">
             <span className="mb-1 block text-xs font-medium">Product (optional)</span>
@@ -453,17 +460,42 @@ export default function AdSpend() {
                     {money(Math.round((a.amount / a.days) * 100) / 100)} per day){a.note ? ` · ${a.note}` : ''}
                   </div>
                 </div>
-                <div className="flex shrink-0 gap-1">
-                  <button type="button" onClick={() => startEdit(a)} title="Edit" aria-label="Edit entry"
-                    className="rounded-lg p-2 hover:bg-gray-100"><Pencil size={18} /></button>
-                  <button type="button" onClick={() => remove(a._id)} title="Delete" aria-label="Delete entry"
-                    className="rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={18} /></button>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                  <HistoryButton load={() => api(`/adspend/${a._id}/history`).then((d) => d.items)} label={`History of the entry of ${start}`} />
+                  <button type="button" onClick={() => startEdit(a)} title="Edit" aria-label={`Edit entry of ${start}`} data-edit-entry={a._id}
+                    className="grid h-11 w-11 place-items-center rounded-xl text-[#2563EB] hover:bg-[#EFF4FF]"><Pencil size={18} /></button>
+                  <button type="button" onClick={() => setConfirm(a)} title="Delete" aria-label={`Delete entry of ${start}`} data-delete-entry={a._id}
+                    className="grid h-11 w-11 place-items-center rounded-xl text-red-600 hover:bg-red-50"><Trash2 size={18} /></button>
                 </div>
               </li>
             )
           })}
         </ul>
       </div>
+      <AnimatePresence>
+        {confirm && <DeleteEntry key="del" entry={confirm} onClose={() => setConfirm(null)} onConfirm={() => remove(confirm._id)} />}
+      </AnimatePresence>
     </div>
+  )
+}
+
+// Round 21: the delete confirmation: the entry (date, days, amount) and what it changes
+function DeleteEntry({ entry, onClose, onConfirm }) {
+  const s = useSubmit(onConfirm, () => {})
+  const start = qDate(entry.startDate)
+  const real = entry.countsInCost !== false
+  return (
+    <Sheet title="Delete this ad spend entry?" onClose={onClose} data="delete-entry-dialog">
+      <form onSubmit={s.run} className="space-y-3" data-confirm>
+        <ErrorBox text={s.error} />
+        <p className="rounded-xl bg-[#F1F4FA] p-3 text-sm font-semibold"><span dir="ltr">{money(entry.amount)}</span> · {start} → {addDays(start, entry.days - 1)} ({entry.days} day{entry.days > 1 ? 's' : ''}) · {entry.platform}{entry.product?.name?.en ? ` · ${entry.product.name.en}` : ' · general'}</p>
+        <p className="text-sm" data-delete-effect>{real ? `Profit will change by ${money(entry.amount)} (the ad spend of these days goes down).` : 'Test only: no effect on cost or profit.'}</p>
+        <p className="text-xs text-gray-500">Undo for 10 seconds, then restorable for 30 days from the product costs page (Deleted entries).</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#E7EAF3] bg-white px-3 text-sm font-medium hover:bg-[#F1F4FA]">Cancel</button>
+          <button type="submit" disabled={s.busy} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60" data-confirm-yes>Delete</button>
+        </div>
+      </form>
+    </Sheet>
   )
 }

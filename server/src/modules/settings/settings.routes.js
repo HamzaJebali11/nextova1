@@ -5,6 +5,12 @@ import { cleanPixelId, pixelIdProblem } from '../../utils/pixelId.js'
 import { httpError } from '../../utils/httpError.js'
 import { protect, ownerOnly } from '../../middleware/auth.js'
 import { DEFAULT_RULES, RULES, parseRules, rulesOf } from '../../utils/scorecard.js'
+import AuditLog from '../system/audit.model.js'
+import { western } from '../adspend/purchaseEdit.js'
+
+// Round 21: the settings that are a cost (Reports: delivered x per delivery + failed x per failed; new orders' own cost)
+const COST_KEYS = ['deliveryCostPerOrder', 'failedDeliveryCost', 'shippingCostPerOrder']
+const COST_NAMES = { deliveryCostPerOrder: 'Delivery cost per delivered order', failedDeliveryCost: 'Cost of a failed delivery', shippingCostPerOrder: 'Default delivery cost of a new order' }
 
 const router = Router()
 
@@ -74,9 +80,32 @@ router.put('/', protect, ownerOnly, asyncHandler(async (req, res) => {
     if (bad) throw httpError(400, bad.en, bad.ar)
     update.pixelId = id
   }
+  // Round 21: the delivery costs (they change the profit): a number 0 .. 100,000 with at most 2 decimals; every change
+  // is logged with the old and new values (History in Settings)
+  const costChange = {}
+  for (const k of COST_KEYS) {
+    if (!(k in update)) continue
+    const raw = typeof update[k] === 'string' ? western(update[k]) : update[k]
+    const n = raw === '' || raw === null ? 0 : Number(raw)
+    if (!Number.isFinite(n) || n < 0 || n > 100000 || Math.abs(Math.round(n * 100) - n * 100) > 1e-6) throw httpError(400, `${COST_NAMES[k]}: a number from 0 to 100,000 with at most 2 decimals`)
+    update[k] = n
+  }
+  const before = await Settings.findOne({ key: 'main' }).select(COST_KEYS.join(' ')).lean()
   const s = await Settings.findOneAndUpdate({ key: 'main' }, { $set: update },
     { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true })
+  for (const k of COST_KEYS) if (k in update && (Number(before?.[k]) || 0) !== update[k]) costChange[k] = { old: Number(before?.[k]) || 0, new: update[k] }
+  if (Object.keys(costChange).length) {
+    await AuditLog.create({ action: 'settings.costs', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120),
+      details: { old: Object.fromEntries(Object.entries(costChange).map(([k, v]) => [k, v.old])), new: Object.fromEntries(Object.entries(costChange).map(([k, v]) => [k, v.new])) } })
+  }
   res.json(s)
+}))
+
+// Round 21: the last changes of the delivery costs (Settings > History)
+router.get('/cost-history', protect, asyncHandler(async (req, res) => {
+  const rows = await AuditLog.find({ action: 'settings.costs' }).sort({ at: -1 }).limit(20).lean()
+  res.set('Cache-Control', 'no-store')
+  res.json({ items: rows.map((l) => ({ id: String(l._id), action: l.action, by: l.by || '', at: l.at, details: l.details || {} })) })
 }))
 
 export default router

@@ -10,7 +10,8 @@ import { parseRange, rangeInfo, lastDays } from '../../utils/dateRange.js'
 import { z } from 'zod'
 import rateLimit from 'express-rate-limit'
 import { weeklyState, weekRows, saveWeek, snooze, searchProducts, MAX_ROWS } from './weekly.js'
-import costsRouter, { trashEntry } from './costs.routes.js'
+import costsRouter, { trashEntry, restoreEntry } from './costs.routes.js'
+import { western } from './purchaseEdit.js'
 import AuditLog from '../system/audit.model.js'
 import { clearChartsCache } from '../analytics/charts.js'
 
@@ -132,7 +133,8 @@ router.post('/', asyncHandler(async (req, res) => {
 // edit an entry (the real cost per unit follows automatically: it is calculated on every request)
 router.put('/:id', asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw httpError(400, 'Invalid entry')
-  const { startDate, days, amount, platform, note, product, countsInCost } = req.body
+  const { startDate, days, platform, note, product, countsInCost, version } = req.body
+  const amount = typeof req.body.amount === 'string' ? western(req.body.amount) : req.body.amount
   const update = {}
   if (countsInCost !== undefined && typeof countsInCost !== 'boolean') throw httpError(400, 'countsInCost must be true or false')
   if (startDate !== undefined) {
@@ -147,7 +149,8 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (amount !== undefined) {
     const amt = Number(amount)
     if (!Number.isFinite(amt) || amt < 0) throw httpError(400, 'Enter a valid amount')
-    update.amount = amt
+    if (amt > 1000000) throw httpError(400, 'Amount: at most 1,000,000')
+    update.amount = Math.round(amt * 100) / 100
   }
   if (platform !== undefined) update.platform = String(platform).slice(0, 40)
   if (note !== undefined) update.note = String(note).slice(0, 200)
@@ -160,14 +163,20 @@ router.put('/:id', asyncHandler(async (req, res) => {
     else unset.product = 1
   }
   const before = await AdSpend.findById(req.params.id).lean()
-  const doc = await AdSpend.findByIdAndUpdate(
-    req.params.id,
+  if (!before) return res.status(404).json({ message: 'Entry not found (it may have been deleted: reload)' })
+  if (before.source === 'manual-total') throw httpError(400, 'A manual total is edited on the product costs page')
+  // Round 21: the version the page showed (updatedAt): an entry saved meanwhile (another tab) is not overwritten
+  if (version !== undefined && (typeof version !== 'string' || new Date(before.updatedAt).toISOString() !== version)) {
+    throw Object.assign(httpError(409, 'This entry was changed, reload. (It was saved meanwhile, for example in another tab.)'), { payload: { code: 'conflict' } })
+  }
+  const doc = await AdSpend.findOneAndUpdate(
+    { _id: req.params.id, updatedAt: before.updatedAt },
     { $set: update, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
     { returnDocument: 'after', runValidators: true },
   ).populate('product', 'name')
-  if (!doc) return res.status(404).json({ message: 'Entry not found' })
+  if (!doc) throw Object.assign(httpError(409, 'This entry was changed, reload.'), { payload: { code: 'conflict' } })
   const pick = (a) => ({ date: a.startDate, days: a.days, amount: a.amount, platform: a.platform || '', note: a.note || '', product: a.product?._id || a.product || null, countsInCost: a.countsInCost !== false })
-  await AuditLog.create({ action: 'adspend.edit', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120), product: doc.product?._id || doc.product, details: { entry: req.params.id, old: before ? pick(before) : null, new: pick(doc) } })
+  await AuditLog.create({ action: 'adspend.edit', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120), product: doc.product?._id || doc.product, details: { ref: req.params.id, entry: req.params.id, old: before ? pick(before) : null, new: pick(doc) } })
   clearChartsCache()
   res.json(doc)
 }))
@@ -177,6 +186,21 @@ router.delete('/:id', asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw httpError(400, 'Invalid entry')
   await trashEntry(req, null, String(req.params.id), '')
   res.json({ message: 'Deleted' })
+}))
+// Round 21: Undo of a delete on this page (general entries too): the same entry, same _id, once
+router.post('/:id/restore', asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw httpError(400, 'Invalid entry')
+  await restoreEntry(req, null, String(req.params.id))
+  res.json({ ok: true })
+}))
+// Round 21: the last changes of one entry (History): who, when, old and new values
+router.get('/:id/history', asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw httpError(400, 'Invalid entry')
+  const id = String(req.params.id)
+  const rows = await AuditLog.find({ action: { $in: ['adspend.create', 'adspend.edit', 'adspend.delete', 'adspend.restore', 'cost.countsInCost', 'adspend.manualTotal'] }, $or: [{ 'details.ref': id }, { 'details.entry': id }, { 'details.changes.id': id }] })
+    .sort({ at: -1 }).limit(20).lean()
+  res.set('Cache-Control', 'no-store')
+  res.json({ items: rows.map((l) => ({ id: String(l._id), action: l.action, by: l.by || '', at: l.at, details: l.details || {} })) })
 }))
 
 export default router

@@ -127,6 +127,12 @@ const productSchema = new mongoose.Schema({
     select: false,
     default: undefined,
   },
+  // Round 21: a purchase removed on the Product costs page is MOVED here whole (same _id), with when, who and the stock it
+  // took off, so it can be restored (Undo, or Deleted entries for 30 days) exactly once. Never read by a cost function
+  // (they read purchases only), so a removed purchase is in no total. No default: older products have no such list.
+  deletedPurchases: { type: [mongoose.Schema.Types.Mixed], select: false, default: undefined },
+  // Round 21: the label of the main purchase (for example "1st batch (supplier)"). No default.
+  purchaseNote: { type: String, maxlength: 300, select: false },
   sku: String,
   stock: { type: Number, default: 0, min: 0 },
   lowStockAlert: { type: Number, default: 5 },

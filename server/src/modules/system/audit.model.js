@@ -10,7 +10,9 @@ const auditSchema = new mongoose.Schema({
     // Round 19: purchases added / removed, and the "counts in cost" switch (one row or "Mark all"), old and new values
     'cost.purchaseAdd', 'cost.purchaseDelete', 'cost.countsInCost',
     // Round 20: the yearly profit goal set or changed (Settings > Goals): the year, old and new amount and margin
-    'goal.yearly'] },
+    'goal.yearly',
+    // Round 21: a purchase edited / restored (main or batch), the delivery cost settings and one order's delivery cost
+    'cost.purchaseEdit', 'cost.purchaseRestore', 'settings.costs', 'order.shippingCost'] },
   by: { type: String, maxlength: 120 },   // the admin who pressed "Not winning" (name or e-mail), or "cleanup"
   confirmedBy: { type: String, maxlength: 120 },
   product: { type: mongoose.Schema.Types.ObjectId, index: true },

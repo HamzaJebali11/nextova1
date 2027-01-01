@@ -18,6 +18,7 @@ import MotionCard from '../components/MotionCard'
 import ScorecardRulesCard from '../components/ScorecardRulesCard'
 import YearGoalSettings from '../components/YearGoalSettings'
 import DeliveryAreasCard from '../components/DeliveryAreasCard'
+import { HistoryButton } from '../components/CostForms'
 
 const inputCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-gray-900'
 
@@ -468,6 +469,11 @@ export default function Settings() {
             <Field label="Cost of a failed delivery (QAR)">
               <input type="number" min="0" step="0.5" className={inputCls} value={s.failedDeliveryCost ?? 0} onChange={(e) => set('failedDeliveryCost', e.target.value)} />
             </Field>
+            {/* Round 21: every change of a delivery cost is logged (who, when, old and new): 0 = none */}
+            <div className="flex items-center gap-2 text-xs text-gray-500 sm:col-span-2" data-delivery-cost-history>
+              <span>Set 0 to stop counting a delivery cost.</span>
+              <HistoryButton load={() => api('/settings/cost-history').then((d) => d.items)} label="History of the delivery costs" />
+            </div>
             <Field label="Last restock date (optional)" hint="Adds a “Since last restock” choice to every date range (from this day to today). Empty or in the future = the choice is hidden. It only picks dates: no profit or cost number changes. A product's own “Batch purchased on” date is used first in product views.">
               <span className="flex gap-2">
                 <input type="date" className={inputCls} value={s.lastRestockDate || ''} onChange={(e) => set('lastRestockDate', e.target.value)} data-last-restock />

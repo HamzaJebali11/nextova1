@@ -27,6 +27,8 @@ import { REACHABLE, isListed } from '../../utils/visibility.js'
 import { archivedLabels } from '../../utils/visibility.js'
 import { goalCheckSoon } from '../goals/goals.js'
 import { resolveArea, withArea, areaFee } from '../../utils/areas.js'
+import AuditLog from '../system/audit.model.js'
+import { western } from '../adspend/purchaseEdit.js'
 
 const router = Router()
 
@@ -673,10 +675,16 @@ router.patch('/:id/notes', protect, asyncHandler(async (req, res) => {
 
 // what delivery cost you for this order
 router.patch('/:id/costs', protect, asyncHandler(async (req, res) => {
-  const shippingCost = Number(req.body.shippingCost)
-  if (!Number.isFinite(shippingCost) || shippingCost < 0) throw httpError(400, 'Invalid shipping cost')
-  const order = await Order.findByIdAndUpdate(req.params.id, { shippingCost }, { returnDocument: 'after' })
+  const raw = req.body?.shippingCost
+  const shippingCost = Number(typeof raw === 'string' ? western(raw) : raw)
+  if (!Number.isFinite(shippingCost) || shippingCost < 0 || shippingCost > 100000 || Math.abs(Math.round(shippingCost * 100) - shippingCost * 100) > 1e-6) throw httpError(400, 'Delivery cost: a number from 0 to 100,000 with at most 2 decimals')
+  const order = await Order.findByIdAndUpdate(req.params.id, { shippingCost }, { returnDocument: 'before' })
   if (!order) return res.status(404).json({ message: 'Order not found' })
+  // Round 21: logged with the old and new value (who, when)
+  if ((Number(order.shippingCost) || 0) !== shippingCost) {
+    await AuditLog.create({ action: 'order.shippingCost', by: String(req.admin?.name || req.admin?.email || 'admin').slice(0, 120), name: String(order.orderNumber || ''), details: { ref: String(order._id), old: { shippingCost: Number(order.shippingCost) || 0 }, new: { shippingCost } } })
+  }
+  order.shippingCost = shippingCost
   await order.populate('items.product', 'slug isActive lifecycle')
   res.json(await withRealCost(order.toObject()))
 }))

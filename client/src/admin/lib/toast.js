@@ -5,11 +5,12 @@
 const listeners = new Set()
 let last = { text: '', at: 0 }
 let n = 0
-export function toast(text, { tone = 'ok' } = {}) {
+// Round 21: action { label, onClick } adds a button (Undo); stay: how long it stays (ms), e.g. 10000 for an Undo
+export function toast(text, { tone = 'ok', action = null, stay = 0 } = {}) {
   const now = Date.now()
-  if (!text || (text === last.text && now - last.at < 1500)) return
+  if (!text || (!action && text === last.text && now - last.at < 1500)) return
   last = { text, at: now }
-  const t = { id: ++n, text: String(text), tone }
+  const t = { id: ++n, text: String(text), tone, action, stay }
   listeners.forEach((f) => f(t))
 }
 export function onToast(f) {

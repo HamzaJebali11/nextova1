@@ -1,24 +1,24 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ChevronLeft, History, Pencil, Plus, RotateCcw, Trash2, Undo2, X } from 'lucide-react'
+import { ChevronLeft, History, Pencil, Plus, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { money as baseMoney } from '../../lib/constants'
 import { optimizeImg } from '../../lib/image'
-import { useDialogFocus } from '../../lib/useDialogFocus'
 import { RangeHeader } from '../components/DateRange'
 import { useDateRange, forgetFirstDays } from '../useDateRange'
 import CountUp from '../components/CountUp'
 import { ChartTip } from '../components/ChartKit'
 import { C, axisProps, compact, dayLabel } from '../chartStyle'
-import { T as TR, useReducedMotion } from '../lib/motion'
+import { useReducedMotion } from '../lib/motion'
 import { forgetBatch } from '../lib/useBatch'
 import { ScorecardBadge } from '../components/VerdictBadge'
 import { toast } from '../lib/toast'
 import { adminLangNow, useAdminLang } from '../lib/adminLang'
 import { CountsSwitch, CountsToggle, TestTag } from '../components/CountsSwitch'
+import { Sheet, Field, ErrorBox, PurchaseEditor, HistoryButton, ConflictNote } from '../components/CostForms'
+import { useSubmit, logFor, toWestern, errText } from '../lib/costForm'
 
 // PRODUCT COSTS (Round 16, Parts 4 + 5): /admin/ads-costs/<productId>
 // - the batch tracker (all time): progress to break-even, profit so far, the figures of utils/batch.js trackerOf
@@ -41,90 +41,10 @@ const ACTION = {
   // Round 19
   'cost.purchaseAdd': ['Purchase added', 'إضافة شراء'], 'cost.purchaseDelete': ['Purchase removed', 'حذف شراء'],
   'cost.countsInCost': ['Counts in cost changed', 'تغيير الحساب في التكلفة'],
+  // Round 21
+  'cost.purchaseEdit': ['Purchase edited', 'تعديل شراء'], 'cost.purchaseRestore': ['Purchase restored', 'استرجاع شراء'],
 }
 const today = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10)
-
-// ---------------------------------------------------------------- dialog (bottom sheet on phone)
-function Sheet({ title, onClose, children }) {
-  const ref = useRef(null)
-  const id = useId()
-  useDialogFocus(ref, true)
-  const reduce = useReducedMotion()
-  useEffect(() => {
-    const on = (e) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', on)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { window.removeEventListener('keydown', on); document.body.style.overflow = prev }
-  }, [onClose])
-  return createPortal(
-    <motion.div className="fixed inset-0 z-[var(--z-modal)] flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={TR.panel} onClick={onClose}>
-      <motion.div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} onClick={(e) => e.stopPropagation()}
-        initial={reduce ? false : { y: 32 }} animate={{ y: 0 }} exit={reduce ? undefined : { y: 32 }} transition={TR.panel}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-t-[20px] bg-white shadow-[var(--a-modal-shadow)] sm:rounded-[20px]">
-        <div className="flex items-center justify-between border-b border-[#E7EAF3] px-4 py-3">
-          <h2 id={id} className="text-lg font-bold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label={tx('Close', 'إغلاق')} className="grid h-11 w-11 place-items-center rounded-xl hover:bg-[#F1F4FA]"><X size={18} /></button>
-        </div>
-        <div className="overflow-y-auto px-4 py-4">{children}</div>
-      </motion.div>
-    </motion.div>,
-    document.body,
-  )
-}
-function Field({ label, hint, children }) {
-  return (
-    <label className="block text-sm">
-      <span className="mb-1 block font-medium text-ink">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-xs text-gray-500">{hint}</span>}
-    </label>
-  )
-}
-const ErrorBox = ({ text }) => text ? <p role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{text}</p> : null
-
-// a form that can be sent ONCE at a time (double click / double tap: the second is ignored; the server refuses it too)
-function useSubmit(fn, onDone) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const lock = useRef(false)
-  const run = async (e) => {
-    e?.preventDefault?.()
-    if (lock.current) return
-    lock.current = true
-    setBusy(true); setError('')
-    try { await fn(); onDone() } catch (err) { setError(err.message || 'Error') } finally { lock.current = false; setBusy(false) }
-  }
-  return { busy, error, run }
-}
-
-// ---------------------------------------------------------------- forms
-function PurchaseForm({ pid, purchase, onClose, onSaved }) {
-  const [f, setF] = useState({ unitCost: String(purchase.unitCost ?? ''), units: purchase.units ? String(purchase.units) : '', purchasedOn: purchase.purchasedOn || '', note: '' })
-  const s = useSubmit(() => {
-    const body = { unitCost: f.unitCost.trim(), purchasedOn: f.purchasedOn, ...(f.units.trim() ? { units: f.units.trim() } : {}), ...(f.note.trim() ? { note: f.note.trim() } : {}) }
-    return api(`/adspend/product/${pid}/purchase`, { method: 'PATCH', body })
-  }, () => { onSaved(tx('Purchase saved', 'تم حفظ الشراء')) })
-  const base = (Number(f.unitCost) || 0) * (Number(f.units) || purchase.effectiveUnits || 0)
-  return (
-    <Sheet title={tx('Edit purchase', 'تعديل الشراء')} onClose={onClose}>
-      <form onSubmit={s.run} className="space-y-3" data-purchase-form>
-        <ErrorBox text={s.error} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={tx('Unit cost (QAR)', 'تكلفة القطعة (ر.ق)')}><input className={field} inputMode="decimal" required value={f.unitCost} onChange={(e) => setF({ ...f, unitCost: e.target.value })} data-unit-cost /></Field>
-          <Field label={tx('Units purchased', 'القطع المشتراة')} hint={purchase.unitsIsDefault ? tx(`Empty now: stock + sold (${purchase.effectiveUnits}) is used`, `فارغ: يُستخدم المخزون + المباع (${purchase.effectiveUnits})`) : undefined}>
-            <input className={field} inputMode="numeric" value={f.units} onChange={(e) => setF({ ...f, units: e.target.value })} data-units /></Field>
-          <Field label={tx('Purchase date', 'تاريخ الشراء')}><input type="date" max={today()} className={field} value={f.purchasedOn} onChange={(e) => setF({ ...f, purchasedOn: e.target.value })} /></Field>
-          <div className="self-end rounded-xl bg-[#F1F4FA] p-3 text-sm">{tx('Base cost', 'التكلفة الأساسية')}: <b className="tabular-nums">{money(base)}</b></div>
-        </div>
-        <Field label={tx('Note (optional)', 'ملاحظة (اختياري)')} hint={tx('Saved in the change log with the old and new values.', 'تُحفظ في سجل التغييرات مع القيم القديمة والجديدة.')}>
-          <input className={field} maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
-        <button type="submit" disabled={s.busy} className={`${btnPrimary} w-full`} data-save>{s.busy ? tx('Saving…', 'جارٍ الحفظ…') : tx('Save', 'حفظ')}</button>
-      </form>
-    </Sheet>
-  )
-}
 
 // split a total over n days to the cent (the same rule as the server): the first days get the extra cents
 const splitCents = (amount, n) => {
@@ -132,21 +52,28 @@ const splitCents = (amount, n) => {
   const each = Math.floor(cents / n)
   return { each: each / 100, extra: cents - each * n }
 }
-function AdForm({ pid, entry, onClose, onSaved }) {
+function AdForm({ pid, entry, onClose, onSaved, onReload }) {
   const lang = useAdminLang()
+  const [products, setProducts] = useState(null)
+  useEffect(() => {
+    if (!entry) return undefined
+    let off = false
+    api('/products/admin/all?limit=100').then((d) => { if (!off) setProducts(d.items || []) }).catch(() => { if (!off) setProducts([]) })
+    return () => { off = true }
+  }, [entry])
   const [f, setF] = useState(() => entry
-    ? { from: entry.date, to: entry.date, amount: String(entry.amount), platform: entry.platform || 'Facebook', note: entry.note || '', editNote: '', range: false }
+    ? { from: entry.date, to: entry.date, amount: String(entry.amount), platform: entry.platform || 'Facebook', note: entry.note || '', editNote: '', range: false, counts: entry.countsInCost !== false, product: pid }
     : { from: today(), to: today(), amount: '', platform: 'Facebook', note: '', range: false, counts: true })
   const s = useSubmit(() => (entry
-    ? api(`/adspend/product/${pid}/ads/${entry.id}`, { method: 'PUT', body: { date: f.from, amount: f.amount.trim(), platform: f.platform, note: f.note, ...(f.editNote.trim() ? { editNote: f.editNote.trim() } : {}) } })
-    : api(`/adspend/product/${pid}/ads`, { method: 'POST', body: { from: f.from, to: f.range ? f.to : f.from, amount: f.amount.trim(), platform: f.platform, countsInCost: f.counts !== false, ...(f.note.trim() ? { note: f.note.trim() } : {}) } })),
+    ? api(`/adspend/product/${pid}/ads/${entry.id}`, { method: 'PUT', body: { version: entry.version, date: f.from, amount: toWestern(f.amount), platform: f.platform, note: f.note, countsInCost: f.counts !== false, ...(f.product && f.product !== pid ? { product: f.product } : {}), ...(f.editNote.trim() ? { editNote: f.editNote.trim() } : {}) } })
+    : api(`/adspend/product/${pid}/ads`, { method: 'POST', body: { from: f.from, to: f.range ? f.to : f.from, amount: toWestern(f.amount), platform: f.platform, countsInCost: f.counts !== false, ...(f.note.trim() ? { note: f.note.trim() } : {}) } })),
   () => onSaved(entry ? tx('Entry saved', 'تم حفظ الإدخال') : tx('Ad spend added', 'تمت إضافة الإنفاق')))
   const n = f.range && f.from && f.to && f.from <= f.to ? Math.round((Date.parse(f.to) - Date.parse(f.from)) / 86400000) + 1 : 1
   const sp = splitCents(f.amount, n)
   return (
     <Sheet title={entry ? tx('Edit ad spend', 'تعديل الإنفاق الإعلاني') : tx('Add ad spend', 'إضافة إنفاق إعلاني')} onClose={onClose}>
       <form onSubmit={s.run} className="space-y-3" data-ad-form>
-        <ErrorBox text={s.error} />
+        <ErrorBox text={s.error}><ConflictNote err={s.err} onReload={() => { onClose(); onReload?.() }} /></ErrorBox>
         {!entry && (
           <div className="flex rounded-xl border border-[#E7EAF3] p-1 text-sm" role="radiogroup" aria-label={tx('Days', 'الأيام')}>
             {[[false, tx('One day', 'يوم واحد')], [true, tx('A range, split evenly', 'فترة، مقسّمة بالتساوي')]].map(([v, l]) => (
@@ -159,7 +86,7 @@ function AdForm({ pid, entry, onClose, onSaved }) {
           <Field label={f.range ? tx('From', 'من') : tx('Date', 'التاريخ')}><input type="date" required max={today()} className={field} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
           {f.range && <Field label={tx('To', 'إلى')}><input type="date" required min={f.from} max={today()} className={field} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>}
           <Field label={f.range ? tx('Total amount (QAR)', 'المبلغ الإجمالي (ر.ق)') : tx('Amount (QAR)', 'المبلغ (ر.ق)')}>
-            <input className={field} inputMode="decimal" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} data-amount /></Field>
+            <input className={field} inputMode="decimal" required value={f.amount} onChange={(e) => setF({ ...f, amount: toWestern(e.target.value) })} data-amount /></Field>
           <Field label={tx('Platform', 'المنصة')}><input className={field} maxLength={40} value={f.platform} onChange={(e) => setF({ ...f, platform: e.target.value })} /></Field>
         </div>
         {f.range && n > 1 && Number(f.amount) > 0 && (
@@ -168,7 +95,15 @@ function AdForm({ pid, entry, onClose, onSaved }) {
             {sp.extra > 0 && tx(` (the first ${sp.extra} get 0.01 more)`, ` (أول ${sp.extra} تزيد 0.01)`)}{tx(': they add up to exactly ', ': مجموعها بالضبط ')}<b>{money(Math.round(Number(f.amount) * 100) / 100)}</b>.
           </p>
         )}
-        {!entry && <CountsSwitch kind="ads" name="adCounts" lang={lang} value={f.counts !== false} onChange={(v) => setF({ ...f, counts: v })} />}
+        <CountsSwitch kind="ads" name="adCounts" lang={lang} value={f.counts !== false} onChange={(v) => setF({ ...f, counts: v })} />
+        {entry && (
+          <Field label={tx('Product', 'المنتج')} hint={f.product !== pid ? tx('The entry moves to that product (and off this page).', 'ينتقل الإدخال إلى ذلك المنتج (ويختفي من هذه الصفحة).') : undefined}>
+            <select className={field} value={f.product} onChange={(e) => setF({ ...f, product: e.target.value })} data-ad-product disabled={!products}>
+              <option value={pid}>{tx('This product', 'هذا المنتج')}</option>
+              {(products || []).filter((p) => p._id !== pid).map((p) => <option key={p._id} value={p._id}>{isAr() && p.name?.ar ? p.name.ar : p.name?.en || p.name}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label={tx('Note (optional)', 'ملاحظة (اختياري)')}><input className={field} maxLength={200} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
         {entry && <Field label={tx('Why this change (optional)', 'سبب التعديل (اختياري)')} hint={tx('Saved in the change log with the old and new values.', 'تُحفظ في سجل التغييرات مع القيم القديمة والجديدة.')}>
           <input className={field} maxLength={300} value={f.editNote} onChange={(e) => setF({ ...f, editNote: e.target.value })} /></Field>}
@@ -234,14 +169,35 @@ function ManualTotalForm({ pid, onClose, onSaved }) {
   )
 }
 
-function ConfirmDelete({ title, text, onClose, onConfirm, label, tone = 'bad' }) {
+// Round 21: edit a manual total (the real total and the reason; the adjustment follows for its own period)
+function ManualTotalEdit({ pid, entry, onClose, onSaved, onReload }) {
+  const [f, setF] = useState({ total: String(entry.total ?? ''), reason: entry.reason || '' })
+  const s = useSubmit(() => api(`/adspend/product/${pid}/manual-total/${entry.id}`, { method: 'PUT', body: { version: entry.version, total: toWestern(f.total), reason: f.reason.trim() } }),
+    () => onSaved(tx('Manual total saved', 'تم حفظ الإجمالي اليدوي')))
+  const bad = !/^\d+(\.\d{1,2})?$/.test(toWestern(f.total)) ? tx('A number, 0 or more, at most 2 decimals', 'رقم، 0 أو أكثر، حتى منزلتين') : ''
+  return (
+    <Sheet title={tx('Edit manual total', 'تعديل الإجمالي اليدوي')} onClose={onClose} data="manual-edit">
+      <form onSubmit={s.run} className="space-y-3" data-manual-edit-form>
+        <ErrorBox text={s.error}><ConflictNote err={s.err} onReload={() => { onClose(); onReload?.() }} /></ErrorBox>
+        <p className="text-sm text-gray-600">{entry.costType === 'base' ? tx('Base cost', 'التكلفة الأساسية') : tx('Ad spend', 'الإنفاق الإعلاني')} {entry.periodFrom} → {entry.periodTo} · {tx('calculated', 'المحسوب')} {money(entry.calculated)}</p>
+        <Field label={tx('The real total (QAR)', 'الإجمالي الحقيقي (ر.ق)')} error={f.total && bad}><input className={field} inputMode="decimal" required value={f.total} onChange={(e) => setF({ ...f, total: toWestern(e.target.value) })} data-total /></Field>
+        <Field label={tx('Reason (required)', 'السبب (مطلوب)')}><input className={field} required minLength={3} maxLength={300} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} data-reason /></Field>
+        <p className="rounded-xl bg-[#F1F4FA] p-3 text-sm">{tx('The adjustment is recalculated when you save: the total you set minus what is calculated now for this period.', 'يُعاد حساب التعديل عند الحفظ: الإجمالي الذي تحدده ناقص المحسوب الآن لهذه الفترة.')}</p>
+        <button type="submit" disabled={s.busy || !!bad || f.reason.trim().length < 3} className={`${btnPrimary} w-full`} data-save>{s.busy ? tx('Saving…', 'جارٍ الحفظ…') : tx('Save changes', 'حفظ التغييرات')}</button>
+      </form>
+    </Sheet>
+  )
+}
+
+function ConfirmDelete({ title, text, onClose, onConfirm, label, tone = 'bad', children }) {
   const [note, setNote] = useState('')
   const s = useSubmit(() => onConfirm(note.trim()), onClose)
   return (
     <Sheet title={title} onClose={onClose}>
       <form onSubmit={s.run} className="space-y-3" data-confirm>
         <ErrorBox text={s.error} />
-        <p className="text-sm text-gray-700">{text}</p>
+        <div className="text-sm text-gray-700" data-confirm-text>{text}</div>
+        {children}
         <Field label={tx('Note (optional)', 'ملاحظة (اختياري)')}><input className={field} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={`${btnGhost} flex-1`}>{tx('Cancel', 'إلغاء')}</button>
@@ -252,36 +208,6 @@ function ConfirmDelete({ title, text, onClose, onConfirm, label, tone = 'bad' })
   )
 }
 
-
-// Round 19: add a purchase to the batch, real or test only; "Also add these units to stock" (default on)
-function AddPurchaseForm({ pid, onClose, onSaved }) {
-  const lang = useAdminLang()
-  const [f, setF] = useState({ units: '', unitCost: '', purchasedOn: today(), counts: true, addToStock: true, note: '' })
-  const s = useSubmit(() => api(`/adspend/product/${pid}/purchases`, { method: 'POST', body: {
-    units: f.units.trim(), unitCost: f.unitCost.trim(), purchasedOn: f.purchasedOn, countsInCost: f.counts, addToStock: f.addToStock, ...(f.note.trim() ? { note: f.note.trim() } : {}),
-  } }), () => onSaved(tx('Purchase added', 'تمت إضافة الشراء')))
-  const total = (Number(f.units) || 0) * (Number(f.unitCost) || 0)
-  return (
-    <Sheet title={tx('Add purchase', 'إضافة شراء')} onClose={onClose}>
-      <form onSubmit={s.run} className="space-y-3" data-add-purchase-form>
-        <ErrorBox text={s.error} />
-        <CountsSwitch name="addPurchaseCounts" lang={lang} value={f.counts} onChange={(v) => setF({ ...f, counts: v })} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={tx('Units', 'القطع')}><input className={field} inputMode="numeric" required value={f.units} onChange={(e) => setF({ ...f, units: e.target.value })} data-units /></Field>
-          <Field label={tx('Unit cost (QAR)', 'تكلفة القطعة (ر.ق)')}><input className={field} inputMode="decimal" required value={f.unitCost} onChange={(e) => setF({ ...f, unitCost: e.target.value })} data-unit-cost /></Field>
-          <Field label={tx('Purchase date', 'تاريخ الشراء')}><input type="date" required max={today()} className={field} value={f.purchasedOn} onChange={(e) => setF({ ...f, purchasedOn: e.target.value })} data-date /></Field>
-          <div className={`self-end rounded-xl p-3 text-sm ${f.counts ? 'bg-[#F1F4FA]' : 'bg-[#F6F7F9] text-gray-500'}`}>{f.counts ? tx('Base cost', 'التكلفة الأساسية') : tx('Not counted (test)', 'غير محسوب (تجريبي)')}: <b className="tabular-nums">{money(total)}</b></div>
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-[#2563EB]" checked={f.addToStock} onChange={(e) => setF({ ...f, addToStock: e.target.checked })} data-add-to-stock />
-          {tx('Also add these units to stock', 'أضف هذه القطع إلى المخزون أيضاً')}
-        </label>
-        <Field label={tx('Note (optional)', 'ملاحظة (اختياري)')}><input className={field} maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
-        <button type="submit" disabled={s.busy} className={`${btnPrimary} w-full`} data-save>{s.busy ? tx('Saving…', 'جارٍ الحفظ…') : tx('Add purchase', 'إضافة شراء')}</button>
-      </form>
-    </Sheet>
-  )
-}
 
 // a per-row "Counts in cost" switch: PATCH /counts (logged; Undo in the change log)
 function RowCounts({ pid, target, id, on, onDone }) {
@@ -425,6 +351,11 @@ export default function ProductCosts() {
   }, [pid, tick])
 
   const done = (msg) => { setDialog(null); forgetBatch(); forgetFirstDays(); reload(); if (msg) toast(msg) }
+  // Round 21: a delete shows an Undo for 10 s (it is a soft delete: the same entry comes back, once)
+  const doneUndo = (msg, undo) => {
+    setDialog(null); forgetBatch(); forgetFirstDays(); reload()
+    toast(msg, { stay: 10000, action: { label: tx('Undo', 'تراجع'), onClick: () => undo().then(() => done(tx('Restored', 'تم الاسترجاع'))).catch((e) => toast(errText(e), { tone: 'error' })) } })
+  }
   const close = useCallback(() => setDialog(null), [])
 
   if (error && !data) return <div className={card}><p className="text-sm text-red-700" role="alert">{error}</p><Link to="/admin/ads" className="mt-2 inline-block text-sm underline">{tx('Back to Ads & costs', 'العودة إلى الإعلانات والتكاليف')}</Link></div>
@@ -435,6 +366,10 @@ export default function ProductCosts() {
   const r2c = (n) => Math.round((Number(n) || 0) * 100) / 100
   const sm = summary
   const manualTotals = entries.filter((e) => e.source === 'manual-total')
+  const deletedPurchases = data.deletedPurchases || []
+  // the main purchase in the shape of a purchase row, for THE purchase form (the saved unit cost, not the rounded one)
+  const mainEntry = { main: true, id: 'main', version: purchase.version, purchasedOn: purchase.purchasedOn, units: purchase.units || null, unitCost: purchase.rawUnitCost ?? purchase.unitCost,
+    note: purchase.note || '', countsInCost: purchase.countsInCost, mainUnitsIsDefault: !purchase.units, effectiveUnits: purchase.mainUnits }
 
   return (
     <div className="space-y-5 pb-10" dir={lang === 'ar' ? 'rtl' : undefined} lang={lang} data-product-costs>
@@ -488,19 +423,24 @@ export default function ProductCosts() {
         </div>
       </section>
 
-      {/* purchases: the product's batch (Round 19: each one real or test only; only the real ones count) */}
+      {/* purchases: the product's batch (Round 19: each one real or test only; only the real ones count).
+          Round 21: every purchase, the main one included, has Edit (the same form as Add purchase) and History;
+          an added one has Delete (Undo for 10 s, then "Deleted entries" for 30 days). */}
       <section className={card} data-purchases>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">{tx('Purchases', 'المشتريات')}</h2>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={btnPrimary} onClick={() => setDialog({ kind: 'addPurchase' })} data-add-purchase><Plus size={16} aria-hidden="true" /> {tx('Add purchase', 'إضافة شراء')}</button>
-            <button type="button" className={btnGhost} onClick={() => setDialog({ kind: 'purchase' })} data-edit-purchase><Pencil size={15} aria-hidden="true" /> {tx('Edit', 'تعديل')}</button>
-          </div>
+          <h2 className="font-semibold">{tx('Purchases', 'المشتريات')} <span className="text-sm font-normal text-gray-500">· {tx('stock', 'المخزون')} <b className="tabular-nums" data-stock-now>{product.stock}</b></span></h2>
+          <button type="button" className={btnPrimary} onClick={() => setDialog({ kind: 'addPurchase' })} data-add-purchase><Plus size={16} aria-hidden="true" /> {tx('Add purchase', 'إضافة شراء')}</button>
         </div>
         <div className={`rounded-2xl ${purchase.countsInCost ? '' : 'opacity-60'}`} data-main-purchase={purchase.countsInCost ? 'real' : 'test'}>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="font-medium">{tx('Main purchase', 'الشراء الرئيسي')}{!purchase.countsInCost && <TestTag lang={lang} />}</span>
-            <RowCounts pid={pid} target="main" on={purchase.countsInCost} onDone={done} />
+            <span className="min-w-0 font-medium">{tx('Main purchase', 'الشراء الرئيسي')}{!purchase.countsInCost && <TestTag lang={lang} />}
+              {purchase.note && <span className="ms-2 text-xs font-normal text-gray-500" data-main-note>{purchase.note}</span>}</span>
+            <span className="flex flex-wrap items-center gap-1">
+              <RowCounts pid={pid} target="main" on={purchase.countsInCost} onDone={done} />
+              <HistoryButton items={logFor(log, 'main')} label={tx('History of the main purchase', 'سجل الشراء الرئيسي')} />
+              <button type="button" className={btnGhost} onClick={() => setDialog({ kind: 'editPurchase', entry: mainEntry })} data-edit-purchase="main"
+                aria-label={tx('Edit main purchase', 'تعديل الشراء الرئيسي')}><Pencil size={15} aria-hidden="true" /> {tx('Edit', 'تعديل')}</button>
+            </span>
           </div>
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Box label={tx('Date', 'التاريخ')} value={purchase.purchasedOn || '–'} />
@@ -512,16 +452,31 @@ export default function ProductCosts() {
         {purchases.length > 0 && (
           <ul className="mt-3 divide-y divide-[#E7EAF3] rounded-2xl border border-[#E7EAF3]" data-purchase-list>
             {purchases.map((x) => (
-              <li key={x.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm ${x.countsInCost ? '' : 'bg-[#F6F7F9] text-gray-500'}`} data-purchase-row={x.countsInCost ? 'real' : 'test'}>
-                <span className="tabular-nums">{x.purchasedOn}</span>
-                <span className="tabular-nums" dir="ltr">{x.units} × {money(x.unitCost)} = <b>{money(x.total)}</b></span>
+              <li key={x.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm ${x.countsInCost ? '' : 'bg-[#F6F7F9] text-gray-500'}`} data-purchase-row={x.countsInCost ? 'real' : 'test'} data-purchase-id={x.id}>
+                <span className="tabular-nums" data-row-date>{x.purchasedOn}</span>
+                <span className="tabular-nums" dir="ltr" data-row-math>{x.units} × {money(x.unitCost)} = <b>{money(x.total)}</b></span>
                 {!x.countsInCost && <TestTag lang={lang} />}
                 {x.addedToStock && <span className="text-xs text-gray-500">{tx('added to stock', 'أضيف إلى المخزون')}</span>}
-                {x.note && <span className="w-full text-xs text-gray-500">{x.note}</span>}
-                <span className="ms-auto flex items-center gap-1">
+                {x.note && <span className="w-full break-words text-xs text-gray-500" data-row-note>{x.note}</span>}
+                <span className="ms-auto flex flex-wrap items-center gap-1">
                   <RowCounts pid={pid} target="purchase" id={x.id} on={x.countsInCost} onDone={done} />
-                  <button type="button" onClick={() => setDialog({ kind: 'deletePurchase', entry: x })} aria-label={tx(`Remove purchase of ${x.purchasedOn}`, `حذف شراء ${x.purchasedOn}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
+                  <HistoryButton items={logFor(log, x.id)} label={tx(`History of the purchase of ${x.purchasedOn}`, `سجل شراء ${x.purchasedOn}`)} />
+                  <button type="button" onClick={() => setDialog({ kind: 'editPurchase', entry: x })} aria-label={tx(`Edit purchase of ${x.purchasedOn}`, `تعديل شراء ${x.purchasedOn}`)} data-edit-purchase={x.id}
+                    className="inline-grid h-11 w-11 place-items-center rounded-xl text-[#2563EB] hover:bg-[#EFF4FF]"><Pencil size={16} /></button>
+                  <button type="button" onClick={() => setDialog({ kind: 'deletePurchase', entry: x })} aria-label={tx(`Delete purchase of ${x.purchasedOn}`, `حذف شراء ${x.purchasedOn}`)} data-delete-purchase={x.id}
+                    className="inline-grid h-11 w-11 place-items-center rounded-xl text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
                 </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {showDeleted && deletedPurchases.length > 0 && (
+          <ul className="mt-3 space-y-2" data-deleted-purchases>
+            {deletedPurchases.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#E7EAF3] p-3 text-sm text-gray-600" data-deleted-purchase={x.id}>
+                <span className="tabular-nums line-through" dir="ltr">{x.units} × {money(x.unitCost)} = {money(x.total)}</span><span>{x.purchasedOn}</span>
+                <span className="text-xs">{tx('deleted by', 'حذفه')} {x.deletedBy} · {tx('restorable until', 'قابل للاسترجاع حتى')} {new Date(x.restoreUntil).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'Asia/Qatar' })}{x.stockRemoved ? ` · ${tx(`stock +${x.stockRemoved} when restored`, `المخزون +${x.stockRemoved} عند الاسترجاع`)}` : ''}</span>
+                <RestorePurchase pid={pid} entry={x} onDone={done} />
               </li>
             ))}
           </ul>
@@ -554,7 +509,8 @@ export default function ProductCosts() {
                 <span>{m.costType === 'base' ? tx('Base cost', 'التكلفة الأساسية') : tx('Ad spend', 'الإنفاق الإعلاني')} {m.periodFrom} → {m.periodTo}: <b className="tabular-nums">{money(m.total)}</b>
                   <span className="text-gray-600"> ({tx('calculated', 'المحسوب')} {money(m.calculated)}, {tx('adjustment', 'التعديل')} {money(m.amount)})</span></span>
                 <span className="basis-full text-xs text-gray-600 sm:basis-auto">{m.reason} · {m.by}{m.at ? ` · ${new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Qatar' })}` : ''}</span>
-                <span className="ms-auto"><RowCounts pid={pid} target="ad" id={m.id} on={m.countsInCost} onDone={done} /></span>
+                <span className="ms-auto flex items-center gap-1"><RowCounts pid={pid} target="ad" id={m.id} on={m.countsInCost} onDone={done} /><HistoryButton items={logFor(log, m.id)} /></span>
+                <button type="button" className={btnGhost} onClick={() => setDialog({ kind: 'manualEdit', entry: m })} data-edit-total={m.id}><Pencil size={15} aria-hidden="true" /> {tx('Edit', 'تعديل')}</button>
                 <button type="button" className={btnGhost} onClick={() => setDialog({ kind: 'undo', entry: m })} data-undo-total><Undo2 size={15} aria-hidden="true" /> {tx('Undo', 'تراجع')}</button>
               </li>
             ))}
@@ -570,7 +526,8 @@ export default function ProductCosts() {
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-600"><span className="rounded-full bg-[#F1F4FA] px-2 py-0.5">{tx(...SOURCE[e.source])}</span>{e.platform}{e.note && <span className="w-full">{e.note}</span>}</div>
                   <div className="mt-2 flex gap-2">
                     <RowCounts pid={pid} target="ad" id={e.id} on={e.countsInCost} onDone={done} />
-                    <button type="button" className={`${btnGhost} flex-1`} onClick={() => setDialog({ kind: 'ad', entry: e })}><Pencil size={15} aria-hidden="true" /> {tx('Edit', 'تعديل')}</button>
+                    <HistoryButton items={logFor(log, e.id)} />
+                    <button type="button" className={`${btnGhost} flex-1`} onClick={() => setDialog({ kind: 'ad', entry: e })} data-edit-ad={e.id}><Pencil size={15} aria-hidden="true" /> {tx('Edit', 'تعديل')}</button>
                     <button type="button" className={`${btnGhost} flex-1 text-red-700`} onClick={() => setDialog({ kind: 'delete', entry: e })}><Trash2 size={15} aria-hidden="true" /> {tx('Delete', 'حذف')}</button>
                   </div>
                 </li>
@@ -578,7 +535,7 @@ export default function ProductCosts() {
             </ul>
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-sm">
-                <thead><tr className="border-b border-[#E7EAF3] text-xs text-gray-500"><th className="py-2 text-start">{tx('Date', 'التاريخ')}</th><th className="text-end">{tx('Amount', 'المبلغ')}</th><th className="ps-4 text-start">{tx('Source', 'المصدر')}</th><th className="text-start">{tx('Platform', 'المنصة')}</th><th className="text-start">{tx('Note', 'ملاحظة')}</th><th className="text-start">{tx('Counts in cost', 'يُحسب في التكلفة')}</th><th className="w-28"><span className="sr-only">{tx('Actions', 'إجراءات')}</span></th></tr></thead>
+                <thead><tr className="border-b border-[#E7EAF3] text-xs text-gray-500"><th className="py-2 text-start">{tx('Date', 'التاريخ')}</th><th className="text-end">{tx('Amount', 'المبلغ')}</th><th className="ps-4 text-start">{tx('Source', 'المصدر')}</th><th className="text-start">{tx('Platform', 'المنصة')}</th><th className="text-start">{tx('Note', 'ملاحظة')}</th><th className="text-start">{tx('Counts in cost', 'يُحسب في التكلفة')}</th><th className="w-48"><span className="sr-only">{tx('Actions', 'إجراءات')}</span></th></tr></thead>
                 <tbody className="divide-y divide-[#E7EAF3]">
                   {entries.filter((e) => e.source !== 'manual-total').map((e) => (
                     <tr key={e.id} data-entry={e.id} data-counts={e.countsInCost ? 'real' : 'test'} className={e.countsInCost ? '' : 'bg-[#F6F7F9] text-gray-500'}>
@@ -588,8 +545,9 @@ export default function ProductCosts() {
                       <td className="text-gray-600">{e.platform}</td>
                       <td className="max-w-[16rem] truncate text-gray-600" title={e.note}>{e.note}</td>
                       <td><RowCounts pid={pid} target="ad" id={e.id} on={e.countsInCost} onDone={done} /></td>
-                      <td className="text-end">
-                        <button type="button" onClick={() => setDialog({ kind: 'ad', entry: e })} aria-label={tx(`Edit entry of ${e.date}`, `تعديل إدخال ${e.date}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-gray-600 hover:bg-[#F1F4FA]"><Pencil size={16} /></button>
+                      <td className="whitespace-nowrap text-end">
+                        <HistoryButton items={logFor(log, e.id)} />
+                        <button type="button" onClick={() => setDialog({ kind: 'ad', entry: e })} data-edit-ad={e.id} aria-label={tx(`Edit entry of ${e.date}`, `تعديل إدخال ${e.date}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-gray-600 hover:bg-[#F1F4FA]"><Pencil size={16} /></button>
                         <button type="button" onClick={() => setDialog({ kind: 'delete', entry: e })} aria-label={tx(`Delete entry of ${e.date}`, `حذف إدخال ${e.date}`)} className="inline-grid h-11 w-11 place-items-center rounded-xl text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>
                       </td>
                     </tr>
@@ -637,14 +595,14 @@ export default function ProductCosts() {
       </details>
 
       <AnimatePresence>
-        {dialog?.kind === 'purchase' && <PurchaseForm key="p" pid={pid} purchase={purchase} onClose={close} onSaved={done} />}
-        {dialog?.kind === 'ad' && <AdForm key="a" pid={pid} entry={dialog.entry} onClose={close} onSaved={done} />}
+        {dialog?.kind === 'editPurchase' && <PurchaseEditor key="ep" pid={pid} purchase={dialog.entry} stock={product.stock} onClose={close} onSaved={done} onReload={reload} />}
+        {dialog?.kind === 'ad' && <AdForm key="a" pid={pid} entry={dialog.entry} onClose={close} onSaved={done} onReload={reload} />}
+        {dialog?.kind === 'manualEdit' && <ManualTotalEdit key="me" pid={pid} entry={dialog.entry} onClose={close} onSaved={done} onReload={reload} />}
         {dialog?.kind === 'manual' && <ManualTotalForm key="m" pid={pid} onClose={close} onSaved={done} />}
-        {dialog?.kind === 'addPurchase' && <AddPurchaseForm key="ap" pid={pid} onClose={close} onSaved={done} />}
+        {dialog?.kind === 'addPurchase' && <PurchaseEditor key="ap" pid={pid} purchase={null} stock={product.stock} onClose={close} onSaved={done} />}
         {dialog?.kind === 'deletePurchase' && (
-          <ConfirmDelete key="dp" title={tx('Remove this purchase?', 'حذف هذا الشراء؟')} label={tx('Remove', 'حذف')} onClose={close}
-            text={tx(`${dialog.entry.units} × ${money(dialog.entry.unitCost)} on ${dialog.entry.purchasedOn}. The change log keeps its values. The stock is not changed.`, `${dialog.entry.units} × ${money(dialog.entry.unitCost)} بتاريخ ${dialog.entry.purchasedOn}. يحتفظ سجل التغييرات بقيمه. لا يتغير المخزون.`)}
-            onConfirm={(note) => api(`/adspend/product/${pid}/purchases/${dialog.entry.id}`, { method: 'DELETE', body: note ? { note } : {} }).then(() => done(tx('Purchase removed', 'تم حذف الشراء')))} />
+          <DeletePurchase key="dp" pid={pid} entry={dialog.entry} stock={product.stock} onClose={close}
+            onDeleted={() => doneUndo(tx('Purchase deleted', 'تم حذف الشراء'), () => api(`/adspend/product/${pid}/purchases/${dialog.entry.id}/restore`, { method: 'POST' }))} />
         )}
         {dialog?.kind === 'markAll' && (
           <ConfirmDelete key="ma" tone={dialog.value ? 'ok' : 'bad'} onClose={close}
@@ -657,8 +615,12 @@ export default function ProductCosts() {
         )}
         {dialog?.kind === 'delete' && (
           <ConfirmDelete key="d" title={tx('Delete ad spend entry?', 'حذف إدخال الإنفاق؟')} label={tx('Delete', 'حذف')} onClose={close}
-            text={tx(`${money(dialog.entry.amount)} on ${dialog.entry.date}. It is kept for 30 days and can be restored from "Deleted entries".`, `${money(dialog.entry.amount)} بتاريخ ${dialog.entry.date}. يُحفظ لمدة 30 يومًا ويمكن استرجاعه من "الإدخالات المحذوفة".`)}
-            onConfirm={(note) => api(`/adspend/product/${pid}/ads/${dialog.entry.id}`, { method: 'DELETE', body: note ? { note } : {} }).then(() => done(tx('Entry deleted (restorable)', 'تم الحذف (قابل للاسترجاع)')))} />
+            text={<>
+              <p><b dir="ltr">{money(dialog.entry.amount)}</b> · {dialog.entry.date} · {dialog.entry.platform}{dialog.entry.note ? ` · ${dialog.entry.note}` : ''}</p>
+              <p className="mt-1" data-delete-effect>{dialog.entry.countsInCost ? tx(`Profit will change by ${money(dialog.entry.amount)} (the cost of ${dialog.entry.date} goes down).`, `سيتغير الربح بمقدار ${money(dialog.entry.amount)} (تنخفض تكلفة ${dialog.entry.date}).`) : tx('Test only: no effect on cost or profit.', 'تجريبي فقط: لا أثر على التكلفة أو الربح.')}</p>
+              <p className="mt-1 text-xs text-gray-500">{tx('Undo for 10 seconds, then "Deleted entries" for 30 days.', 'تراجع لمدة 10 ثوانٍ، ثم "الإدخالات المحذوفة" لمدة 30 يومًا.')}</p>
+            </>}
+            onConfirm={(note) => api(`/adspend/product/${pid}/ads/${dialog.entry.id}`, { method: 'DELETE', body: note ? { note } : {} }).then(() => doneUndo(tx('Entry deleted', 'تم حذف الإدخال'), () => api(`/adspend/product/${pid}/ads/${dialog.entry.id}/restore`, { method: 'POST' })))} />
         )}
         {dialog?.kind === 'undo' && (
           <ConfirmDelete key="u" title={tx('Undo manual total?', 'التراجع عن الإجمالي اليدوي؟')} label={tx('Undo', 'تراجع')} onClose={close}
@@ -678,6 +640,53 @@ function UndoCounts({ pid, logId, onDone }) {
       <button type="button" disabled={s.busy} onClick={s.run} className={btnGhost} data-undo-counts><Undo2 size={15} aria-hidden="true" /> {tx('Undo', 'تراجع')}</button>
       {s.error && <span className="text-xs text-red-700" role="alert">{s.error}</span>}
     </span>
+  )
+}
+
+function RestorePurchase({ pid, entry, onDone }) {
+  const s = useSubmit(() => api(`/adspend/product/${pid}/purchases/${entry.id}/restore`, { method: 'POST' }), () => onDone(tx('Purchase restored', 'تم استرجاع الشراء')))
+  return (
+    <span className="ms-auto flex items-center gap-2">
+      {s.error && <span className="text-xs text-red-700" role="alert">{s.error}</span>}
+      <button type="button" disabled={s.busy} onClick={s.run} className={btnGhost} data-restore-purchase><RotateCcw size={15} aria-hidden="true" /> {tx('Restore', 'استرجاع')}</button>
+    </span>
+  )
+}
+
+// Round 21: delete an added purchase: what it is, what it does (stock, profit), then Undo for 10 s
+function DeletePurchase({ pid, entry, stock, onClose, onDeleted }) {
+  const [note, setNote] = useState('')
+  const [clamp, setClamp] = useState(false)
+  const now = Math.max(0, Number(stock) || 0)
+  const off = entry.addedToStock ? entry.units : 0
+  const negative = now - off < 0
+  const s = useSubmit(() => api(`/adspend/product/${pid}/purchases/${entry.id}`, { method: 'DELETE', body: { version: entry.version, ...(clamp ? { clampStock: true } : {}), ...(note.trim() ? { note: note.trim() } : {}) } }), onDeleted)
+  return (
+    <Sheet title={tx('Delete this purchase?', 'حذف هذا الشراء؟')} onClose={onClose} data="delete-purchase-dialog">
+      <form onSubmit={s.run} className="space-y-3" data-confirm>
+        <ErrorBox text={s.error} />
+        <div className="rounded-xl bg-[#F1F4FA] p-3 text-sm">
+          <p className="font-semibold tabular-nums" dir="ltr">{entry.purchasedOn} · {entry.units} × {money(entry.unitCost)} = {money(entry.total)}</p>
+          {entry.note && <p className="mt-1 text-xs text-gray-600">{entry.note}</p>}
+        </div>
+        <ul className="space-y-1 text-sm" data-delete-effect>
+          <li>{off ? (negative ? tx(`Stock will decrease by ${off}, but it is only ${now}.`, `سينخفض المخزون بمقدار ${off}، لكنه ${now} فقط.`) : tx(`Stock will decrease by ${off} (from ${now} to ${now - off})`, `سينخفض المخزون بمقدار ${off} (من ${now} إلى ${now - off})`)) : tx('Stock does not change (these units were not added to stock).', 'لا يتغير المخزون (لم تُضف هذه القطع إلى المخزون).')}</li>
+          <li>{entry.countsInCost ? tx(`Profit will change by ${money(entry.total)} (the cost of ${entry.purchasedOn} goes down).`, `سيتغير الربح بمقدار ${money(entry.total)} (تنخفض تكلفة ${entry.purchasedOn}).`) : tx('Test only: no effect on cost or profit.', 'تجريبي فقط: لا أثر على التكلفة أو الربح.')}</li>
+          <li className="text-xs text-gray-500">{tx('Undo for 10 seconds, then "Deleted entries" for 30 days.', 'تراجع لمدة 10 ثوانٍ، ثم "الإدخالات المحذوفة" لمدة 30 يومًا.')}</li>
+        </ul>
+        {negative && (
+          <label className="flex min-h-11 items-center gap-2 rounded-xl bg-[#FEF2F2] p-3 text-sm font-medium text-[#B91C1C]">
+            <input type="checkbox" className="h-5 w-5 accent-[#DC2626]" checked={clamp} onChange={(e) => setClamp(e.target.checked)} data-clamp />
+            {tx(`Stock cannot go below 0: set it to 0 (from ${now}). Orders already placed keep their quantities.`, `لا يمكن أن ينزل المخزون تحت 0: اجعله 0 (من ${now}). الطلبات المسجلة تحتفظ بكمياتها.`)}
+          </label>
+        )}
+        <Field label={tx('Note (optional)', 'ملاحظة (اختياري)')}><input className={field} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className={`${btnGhost} flex-1`}>{tx('Cancel', 'إلغاء')}</button>
+          <button type="submit" disabled={s.busy || (negative && !clamp)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60" data-confirm-yes>{tx('Delete', 'حذف')}</button>
+        </div>
+      </form>
+    </Sheet>
   )
 }
 

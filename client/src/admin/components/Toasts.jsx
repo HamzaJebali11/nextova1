@@ -15,9 +15,9 @@ function Toast({ t, onDone }) {
   const doneRef = useRef(onDone)
   useEffect(() => { doneRef.current = onDone })
   useEffect(() => {
-    const id = setTimeout(() => doneRef.current(), M.toastStay)
+    const id = setTimeout(() => doneRef.current(), t.stay || M.toastStay)
     return () => clearTimeout(id)
-  }, [])
+  }, [t.stay])
   const good = t.tone === 'good'
   const from = rtlPage() ? -40 : 40
   return (
@@ -28,6 +28,13 @@ function Toast({ t, onDone }) {
         {good ? <PartyPopper size={13} /> : <Check size={13} strokeWidth={3} />}
       </span>
       <span className="min-w-0">{t.text}</span>
+      {t.action && (
+        <button type="button" data-toast-action
+          onClick={() => { const f = t.action.onClick; doneRef.current(); f() }}
+          className="-my-1 ms-1 inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm font-bold text-[#2563EB] hover:bg-[#EFF4FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2563EB]">
+          {t.action.label}
+        </button>
+      )}
     </motion.div>
   )
 }
